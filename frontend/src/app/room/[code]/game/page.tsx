@@ -1,0 +1,1191 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { io } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
+import { useAuthStore } from '@/store/authStore';
+import api from '@/lib/api';
+import type { Card, PublicGameState, PublicPlayer, ShowdownData, WinnerInfo } from '@/types/game';
+import { sounds } from '@/lib/sounds';
+
+// ─── constants ────────────────────────────────────────────────────────────────
+
+// Symmetric seat positions: rx=36%, ry=38% around the oval center (50%,50%).
+// Seat 0 is always bottom-center (local player). Positions increase clockwise.
+function computeSeatPositions(n: number): [number, number][] {
+  const rx = 36, ry = 38;
+  return Array.from({ length: n }, (_, i) => {
+    const angle = (2 * Math.PI * i) / n;
+    return [
+      Math.round((50 + rx * Math.sin(angle)) * 10) / 10,
+      Math.round((50 + ry * Math.cos(angle)) * 10) / 10,
+    ] as [number, number];
+  });
+}
+
+const CHAT_COLORS = [
+  'text-blue-400', 'text-yellow-400', 'text-purple-400',
+  'text-pink-400', 'text-cyan-400', 'text-orange-400', 'text-amber-400',
+];
+function chatColorFor(username: string, myUsername?: string): string {
+  if (username === myUsername) return 'text-green-400';
+  let h = 0;
+  for (let i = 0; i < username.length; i++) h = (h * 31 + username.charCodeAt(i)) & 0xffff;
+  return CHAT_COLORS[h % CHAT_COLORS.length];
+}
+
+const SUIT_CHAR: Record<string, string> = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const RANK_DISPLAY: Record<string, string> = { T: '10', J: 'J', Q: 'Q', K: 'K', A: 'A' };
+const PHASE_LABEL: Record<string, string> = {
+  PREFLOP: 'Pre-Flop', FLOP: 'Flop', TURN: 'Turn', RIVER: 'River', SHOWDOWN: 'Showdown',
+};
+
+// ─── types ────────────────────────────────────────────────────────────────────
+
+interface ChipFlight {
+  id: string;
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+}
+
+interface ShowdownDisplay {
+  winners: WinnerInfo[];
+  revealedCards: Record<string, Card[]>;
+  countdown: number;         // 3 → 2 → 1 → 0 then next hand fires
+  chipsFlashing: boolean;    // true after chips arrive at winner seat
+}
+
+interface DisplayCard {
+  card: Card;
+  flipped: boolean;
+}
+
+interface ChatMessage {
+  id: string;
+  username: string;
+  message: string;
+  timestamp: string;
+  isSystem: boolean;
+}
+
+// ─── sub-components ───────────────────────────────────────────────────────────
+
+function CardFace({ card, size = 'md' }: { card: Card; size?: 'sm' | 'md' | 'lg' }) {
+  const isRed = card.suit === 'H' || card.suit === 'D';
+  const rank = RANK_DISPLAY[card.rank] ?? card.rank;
+  const suit = SUIT_CHAR[card.suit];
+  const color = isRed ? '#dc2626' : '#111827';
+  const cfg = {
+    sm: { w: 32, h: 48, corner: 8,  suit: 22, pad: 2 },
+    md: { w: 48, h: 72, corner: 12, suit: 32, pad: 3 },
+    lg: { w: 64, h: 96, corner: 15, suit: 42, pad: 4 },
+  }[size];
+  return (
+    <div
+      style={{ width: cfg.w, height: cfg.h, color, flexShrink: 0 }}
+      className="relative bg-white rounded-lg border border-slate-200 shadow-md select-none overflow-hidden"
+    >
+      {/* Top-left corner: rank + suit stacked */}
+      <div className="absolute flex flex-col items-center font-bold leading-none"
+        style={{ top: cfg.pad, left: cfg.pad, gap: 0 }}>
+        <span style={{ fontSize: cfg.corner }}>{rank}</span>
+        <span style={{ fontSize: cfg.corner - 1 }}>{suit}</span>
+      </div>
+      {/* Center suit */}
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+        <span style={{ fontSize: cfg.suit, lineHeight: 1 }}>{suit}</span>
+      </div>
+      {/* Bottom-right corner: rotated 180° */}
+      <div className="absolute flex flex-col items-center font-bold leading-none rotate-180"
+        style={{ bottom: cfg.pad, right: cfg.pad, gap: 0 }}>
+        <span style={{ fontSize: cfg.corner }}>{rank}</span>
+        <span style={{ fontSize: cfg.corner - 1 }}>{suit}</span>
+      </div>
+    </div>
+  );
+}
+
+function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
+  const cfg = {
+    sm: { w: 32, h: 48 },
+    md: { w: 48, h: 72 },
+    lg: { w: 64, h: 96 },
+  }[size];
+  return (
+    <div
+      style={{
+        width: cfg.w,
+        height: cfg.h,
+        flexShrink: 0,
+        background: [
+          'repeating-linear-gradient(45deg,  transparent, transparent 3px, rgba(255,255,255,0.06) 3px, rgba(255,255,255,0.06) 4px)',
+          'repeating-linear-gradient(-45deg, transparent, transparent 3px, rgba(255,255,255,0.06) 3px, rgba(255,255,255,0.06) 4px)',
+          'linear-gradient(150deg, #1e3a8a 0%, #1e40af 50%, #1e3a8a 100%)',
+        ].join(', '),
+      }}
+      className="relative rounded-lg border-2 border-blue-950 shadow-md select-none overflow-hidden"
+    >
+      {/* Inset border ring */}
+      <div className="absolute inset-0.75 rounded border border-blue-400/25 pointer-events-none" />
+    </div>
+  );
+}
+
+// Community card slot — 3-D flip animation reusing CardFace / CardBack
+function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' }) {
+  const cfg = size === 'sm' ? { w: 32, h: 48 } : { w: 48, h: 72 };
+  return (
+    <div style={{ width: cfg.w, height: cfg.h, perspective: 700, flexShrink: 0 }} className="relative select-none">
+      <div
+        style={{
+          position: 'absolute', inset: 0,
+          transformStyle: 'preserve-3d',
+          transition: 'transform 400ms ease-in-out',
+          transform: dc.flipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
+        }}
+      >
+        {/* Back face — visible at 0° */}
+        <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden' }}>
+          <CardBack size={size} />
+        </div>
+        {/* Front face — visible at 180° */}
+        <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
+          <CardFace card={dc.card} size={size} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PlayerSeat({
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge,
+}: {
+  player: PublicPlayer;
+  isMe: boolean;
+  isActive: boolean;
+  isDealer: boolean;
+  isWinner?: boolean;
+  showCrown?: boolean;
+  holeCards?: Card[];
+  holeCardFlipCount?: number;
+  revealedCards?: Card[];
+  flashChips?: boolean;
+  isThinking?: boolean;
+  actionBadge?: { action: string; amount?: number; id: number };
+}) {
+  const avatar = player.avatar ?? '🦁';
+  const ring = isWinner
+    ? 'ring-2 ring-yellow-400 ring-offset-1 ring-offset-[#0f4d1e] shadow-[0_0_40px_12px_rgba(250,204,21,0.85)]'
+    : isActive
+    ? 'ring-2 ring-yellow-400 ring-offset-1 ring-offset-[#0f4d1e] shadow-[0_0_28px_8px_rgba(250,204,21,0.6)]'
+    : player.isFolded
+    ? 'opacity-40'
+    : '';
+
+  return (
+    <div className="relative flex flex-col items-center">
+      {/* Crown drops in above winner */}
+      {showCrown && (
+        <div className="crown-drop absolute pointer-events-none text-xl"
+          style={{ top: '-28px', left: '50%' }}>
+          👑
+        </div>
+      )}
+
+      {/* Action badge — pops in and fades out over 2.2s */}
+      {actionBadge && <ActionBadge key={actionBadge.id} badge={actionBadge} />}
+
+      {/* Seat card — lifts and glows when winning */}
+      <div
+        className={`flex flex-col items-center gap-1 ${ring} rounded-xl px-2 py-1 transition-shadow duration-300 ${isWinner ? 'winner-lift' : ''}`}
+      >
+        {/* Avatar */}
+        <span className="text-lg leading-none select-none">{avatar}</span>
+
+        {/* Cards */}
+        <div className="flex gap-0.5">
+          {player.isFolded
+            ? null
+            : holeCardFlipCount !== undefined
+            ? [0, 1].map(i => {
+                const card = holeCards?.[i];
+                return card != null
+                  ? <FlipCard key={i} dc={{ card, flipped: i < holeCardFlipCount }} size="sm" />
+                  : <CardBack key={i} size="sm" />;
+              })
+            : holeCards?.length
+            ? holeCards.map((c, i) => <CardFace key={i} card={c} size="sm" />)
+            : revealedCards
+            ? revealedCards.map((c, i) => <CardFace key={i} card={c} size="sm" />)
+            : [0, 1].map(i => <CardBack key={i} size="sm" />)
+          }
+        </div>
+
+        {/* Name */}
+        <div className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold shadow
+          ${isMe ? 'bg-green-800 text-green-100' : 'bg-slate-800 text-slate-200'}
+          ${isWinner ? 'brightness-125' : ''}`}>
+          {isDealer && (
+            <span
+              className="inline-flex items-center justify-center w-4 h-4 rounded-full mr-0.5 text-[8px] font-black leading-none shadow-sm flex-none"
+              style={{ background: 'radial-gradient(circle at 38% 32%, #fff 0%, #d0d0d0 100%)', border: '1.5px solid #111', color: '#111' }}
+            >
+              D
+            </span>
+          )}
+          <span className="max-w-18 truncate">{player.username}</span>
+        </div>
+
+        {/* Thinking indicator — animated dots while bot is deciding */}
+        {isThinking && (
+          <div className="flex items-center gap-0.75 h-3">
+            {[0, 1, 2].map(i => (
+              <div
+                key={i}
+                className="w-1.5 h-1.5 rounded-full bg-slate-400"
+                style={{ animation: `thinkingDot 1.1s ease-in-out ${i * 0.18}s infinite` }}
+              />
+            ))}
+          </div>
+        )}
+
+        {/* Chips */}
+        <div
+          key={flashChips ? 'flash' : 'normal'}
+          className={`flex items-center gap-0.5 text-xs ${flashChips ? 'chip-count-up' : ''}`}
+        >
+          <span className="text-yellow-500">🪙</span>
+          <span className={`font-medium ${isWinner ? 'text-yellow-200' : 'text-yellow-300'}`}>
+            {player.chips.toLocaleString()}
+          </span>
+        </div>
+
+        {/* Current bet */}
+        {player.currentBet > 0 && (
+          <div className="bg-yellow-900/70 border border-yellow-700 rounded-full px-2 py-0.5 text-xs text-yellow-300">
+            {player.currentBet.toLocaleString()}
+          </div>
+        )}
+
+        {player.isAllIn && <span className="text-orange-400 text-[10px] font-bold">ALL-IN</span>}
+      </div>
+    </div>
+  );
+}
+
+function ActionBadge({ badge }: { badge: { action: string; amount?: number; id: number } }) {
+  const { action, amount } = badge;
+  let label: string;
+  let cls: string;
+  switch (action) {
+    case 'fold':  label = 'Fold';                                                          cls = 'bg-red-900    border-red-700    text-red-300';    break;
+    case 'check': label = 'Check';                                                         cls = 'bg-slate-700  border-slate-500  text-slate-300';  break;
+    case 'call':  label = amount ? `Call ${amount.toLocaleString()}`  : 'Call';           cls = 'bg-green-900  border-green-700  text-green-300';  break;
+    case 'raise': label = amount ? `Raise ${amount.toLocaleString()}` : 'Raise';          cls = 'bg-orange-900 border-orange-700 text-orange-300'; break;
+    case 'allin': label = amount ? `All In ${amount.toLocaleString()}` : 'ALL IN';        cls = 'bg-purple-900 border-purple-700 text-purple-300'; break;
+    default:      label = amount ? `Bet ${amount.toLocaleString()}`   : action;           cls = 'bg-yellow-900 border-yellow-700 text-yellow-300'; break;
+  }
+  return (
+    <div
+      className={`action-badge absolute left-1/2 z-10 whitespace-nowrap text-[10px] font-bold px-2 py-0.5 rounded-full border pointer-events-none ${cls}`}
+      style={{ top: '-24px' }}
+    >
+      {label}
+    </div>
+  );
+}
+
+function GhostSeat() {
+  return (
+    <div className="flex flex-col items-center gap-1 pointer-events-none" style={{ opacity: 0.22 }}>
+      <div className="flex gap-0.5">
+        <div className="h-12 w-8 rounded-lg border border-dashed border-slate-400" />
+        <div className="h-12 w-8 rounded-lg border border-dashed border-slate-400" />
+      </div>
+      <div
+        className="rounded-full px-2 py-0.5 text-[10px] text-slate-400 border border-dashed border-slate-500 font-medium"
+        style={{ background: 'rgba(15,25,20,0.5)' }}
+      >
+        Empty
+      </div>
+    </div>
+  );
+}
+
+// Flying chip coin rendered inside the table container
+function ChipFlightEl({ flight }: { flight: ChipFlight }) {
+  const dx = flight.endX - flight.startX;
+  const dy = flight.endY - flight.startY;
+  return (
+    <div
+      className="chip-fly"
+      style={{
+        position: 'absolute',
+        left: flight.startX,
+        top: flight.startY,
+        '--chip-dx': `${dx}px`,
+        '--chip-dy': `${dy}px`,
+        zIndex: 25,
+        pointerEvents: 'none',
+        fontSize: '18px',
+        lineHeight: 1,
+      } as React.CSSProperties}
+    >
+      🪙
+    </div>
+  );
+}
+
+// ─── main page ────────────────────────────────────────────────────────────────
+
+export default function GamePage() {
+  const params = useParams();
+  const code = (typeof params.code === 'string' ? params.code : '').toUpperCase();
+  const router = useRouter();
+  const { user, token, logout } = useAuthStore();
+
+  const socketRef           = useRef<Socket | null>(null);
+  const tableRef            = useRef<HTMLDivElement>(null);
+  const chatEndRef          = useRef<HTMLDivElement>(null);
+  const chatInputRef        = useRef<HTMLInputElement>(null);
+  const seatPosMapRef       = useRef<Map<string, [number, number]>>(new Map());
+  const lastActionKeyRef    = useRef('');
+  const showdownTimers      = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const lastHandNumberRef   = useRef<number>(-1);
+  const cardFlipTimers      = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const prevCardCountRef    = useRef(0);
+  const holeFlipTimers      = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const animationTimers     = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const prevPhaseRef        = useRef('');
+  const lastBadgeKeyRef     = useRef('');
+  const badgeTimers         = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  const [gameState,       setGameState]       = useState<PublicGameState | null>(null);
+  const [myCards,         setMyCards]         = useState<Card[]>([]);
+  const [showdown,        setShowdown]        = useState<ShowdownDisplay | null>(null);
+  const [chipFlights,     setChipFlights]     = useState<ChipFlight[]>([]);
+  const [potPulseKey,     setPotPulseKey]     = useState(0);
+  const [displayCards,    setDisplayCards]    = useState<DisplayCard[]>([]);
+  const [thinkingBotId,   setThinkingBotId]   = useState<string | null>(null);
+  const [raiseAmount,     setRaiseAmount]     = useState(0);
+  const [selectedPreset,  setSelectedPreset]  = useState<string | null>(null);
+  const [error,           setError]           = useState('');
+  const [socketStatus,    setSocketStatus]    = useState<'connecting' | 'connected' | 'error'>('connecting');
+  const [roomMaxPlayers,  setRoomMaxPlayers]  = useState(0);
+  const [holeFlipCount,   setHoleFlipCount]   = useState(2); // 2 = fully revealed; 0/1 = mid-animation
+  const [isDealing,       setIsDealing]       = useState(false);
+  const [isAnimating,     setIsAnimating]     = useState(false); // blocks actions during community card flips
+  const [actionBadges,    setActionBadges]    = useState<Record<string, { action: string; amount?: number; id: number } | undefined>>({});
+  const [chatMessages,    setChatMessages]    = useState<ChatMessage[]>([]);
+  const [chatInput,       setChatInput]       = useState('');
+  const [chatOpen,        setChatOpen]        = useState(false);
+  const [muted,           setMuted]           = useState(false);
+  // Prevents server/client HTML mismatch: localStorage is unavailable on the server,
+  // so the Zustand store starts with token=null. We show a neutral loading screen
+  // until the component mounts and the real auth state is readable.
+  const [mounted,         setMounted]         = useState(false);
+
+  const prevIsMyTurnRef = useRef(false);
+
+  // ── redirect if no auth ────────────────────────────────────────────────────
+  useEffect(() => { setMounted(true); setMuted(sounds.isMuted); }, []);
+  useEffect(() => {
+    if (mounted && !token) router.replace('/login');
+  }, [mounted, token, router]);
+
+  // ── fetch room maxPlayers (needed to render empty ghost seats) ─────────────
+  useEffect(() => {
+    if (!token || !code) return;
+    api.get<{ maxPlayers: number }>(`/rooms/${code}`)
+      .then(({ data }) => setRoomMaxPlayers(data.maxPlayers))
+      .catch(() => { /* ignore; falls back to player count */ });
+  }, [token, code]);
+
+  // ── chip flight helper ─────────────────────────────────────────────────────
+  const addChipFlights = useCallback((
+    fromPct: [number, number],
+    toPct: [number, number],
+    count: number,
+  ) => {
+    const rect = tableRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const jitter = () => (Math.random() - 0.5) * 14;
+    const flights: ChipFlight[] = Array.from({ length: count }, (_, i) => ({
+      id: `${Date.now()}-${i}-${Math.random()}`,
+      startX: (fromPct[0] / 100) * rect.width  + jitter(),
+      startY: (fromPct[1] / 100) * rect.height + jitter(),
+      endX:   (toPct[0]  / 100) * rect.width  + jitter(),
+      endY:   (toPct[1]  / 100) * rect.height + jitter(),
+    }));
+    setChipFlights(prev => [...prev, ...flights]);
+    setTimeout(() => {
+      setChipFlights(prev => prev.filter(f => !flights.some(n => n.id === f.id)));
+    }, 950);
+  }, []);
+
+  // ── socket setup ───────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!token || !code) return;
+
+    const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:3001';
+    const socket = io(backendUrl, { auth: { token } });
+    socketRef.current = socket;
+
+    socket.on('connect', () => {
+      setSocketStatus('connected');
+      socket.emit('game:join', { roomCode: code });
+    });
+
+    socket.on('connect_error', (err) => {
+      setSocketStatus('error');
+      setError(`Cannot reach game server: ${err.message}`);
+    });
+
+    socket.on('disconnect', (reason) => {
+      if (reason !== 'io client disconnect') setSocketStatus('connecting');
+    });
+
+    socket.on('game:state', (state: PublicGameState) => {
+      // Any state update means a bot finished thinking — clear the indicator
+      setThinkingBotId(null);
+
+      // Bet chip animation: fire when someone calls/bets/raises
+      if (state.lastAction) {
+        const { userId, action } = state.lastAction;
+        const actionKey = `${userId}-${action}-${state.handNumber}-${state.pot}`;
+        if (actionKey !== lastActionKeyRef.current) {
+          lastActionKeyRef.current = actionKey;
+          if (['call', 'bet', 'raise', 'allin'].includes(action)) {
+            const pos = seatPosMapRef.current.get(userId);
+            if (pos) {
+              // slight delay so the seat map is updated from this render first
+              setTimeout(() => {
+                addChipFlights(pos, [50, 50], 2);
+                setPotPulseKey(k => k + 1);
+                sounds.chipBet();
+              }, 60);
+            }
+          } else if (action === 'check') {
+            sounds.check();
+          } else if (action === 'fold') {
+            sounds.fold();
+          }
+        }
+      }
+      setGameState(state);
+
+      // ── New hand ─────────────────────────────────────────────────────────
+      if (state.phase === 'PREFLOP' && state.handNumber !== lastHandNumberRef.current) {
+        lastHandNumberRef.current = state.handNumber;
+        setShowdown(null);
+        setMyCards([]);
+        // Clear any lingering community-card animation block from the previous hand
+        animationTimers.current.forEach(clearTimeout);
+        animationTimers.current = [];
+        setIsAnimating(false);
+        // Clear all action badges
+        lastBadgeKeyRef.current = '';
+        setActionBadges({});
+        badgeTimers.current.forEach(t => clearTimeout(t));
+        badgeTimers.current = new Map();
+        // Hole-card flip sequence: face-down → flip card 1 at 800ms → card 2 at 1300ms
+        setHoleFlipCount(0);
+        setIsDealing(true);
+        holeFlipTimers.current.forEach(clearTimeout);
+        holeFlipTimers.current = [
+          setTimeout(() => { setHoleFlipCount(1); sounds.dealCard(); }, 800),
+          setTimeout(() => { setHoleFlipCount(2); sounds.dealCard(); }, 1300),
+          setTimeout(() => setIsDealing(false), 1700),
+        ];
+        prevPhaseRef.current = state.phase;
+        return; // skip phase-transition check below for new hands
+      }
+
+      // ── Community-card phase transition blocking ──────────────────────────
+      if (state.phase !== prevPhaseRef.current && prevPhaseRef.current !== '') {
+        const delay =
+          state.phase === 'FLOP'                          ? 3000 :
+          state.phase === 'TURN' || state.phase === 'RIVER' ? 2200 : 0;
+        if (delay > 0) {
+          setIsAnimating(true);
+          animationTimers.current.forEach(clearTimeout);
+          animationTimers.current = [setTimeout(() => setIsAnimating(false), delay)];
+        }
+      }
+      prevPhaseRef.current = state.phase;
+
+      // ── Action badge ──────────────────────────────────────────────────────
+      if (state.lastAction) {
+        const { userId, action, amount } = state.lastAction;
+        const badgeKey = `${state.handNumber}-${userId}-${action}-${state.pot}`;
+        if (badgeKey !== lastBadgeKeyRef.current) {
+          lastBadgeKeyRef.current = badgeKey;
+          const id = Date.now();
+          setActionBadges(prev => ({ ...prev, [userId]: { action, amount, id } }));
+          const existing = badgeTimers.current.get(userId);
+          if (existing) clearTimeout(existing);
+          badgeTimers.current.set(userId, setTimeout(() => {
+            setActionBadges(prev => { const next = { ...prev }; delete next[userId]; return next; });
+          }, 2400));
+        }
+      }
+    });
+
+    socket.on('game:bot-thinking', ({ userId }: { userId: string }) => {
+      setThinkingBotId(userId);
+    });
+
+    socket.on('game:private-cards', ({ holeCards }: { holeCards: Card[] }) => {
+      setMyCards(holeCards);
+    });
+
+    socket.on('game:showdown', (data: ShowdownData) => {
+      // Clear any existing showdown timers from a previous hand
+      showdownTimers.current.forEach(clearTimeout);
+      showdownTimers.current = [];
+
+      const revealedCards: Record<string, Card[]> = {};
+      data.players.forEach(p => { revealedCards[p.userId] = p.holeCards; });
+
+      setShowdown({ winners: data.winners, revealedCards, countdown: 3, chipsFlashing: false });
+
+      // Fire chips from center pot → winner seat(s) after a short pause
+      showdownTimers.current.push(
+        setTimeout(() => {
+          data.winners.forEach(winner => {
+            const pos = seatPosMapRef.current.get(winner.userId);
+            if (pos) addChipFlights([50, 50], pos, 4);
+          });
+          sounds.chipWin();
+        }, 350),
+      );
+
+      // Flash chip counts when chips arrive (~800ms)
+      showdownTimers.current.push(
+        setTimeout(() => {
+          setShowdown(s => s ? { ...s, chipsFlashing: true } : s);
+        }, 850),
+      );
+
+      // Countdown: 3 → 2 → 1 (play tick on each number)
+      sounds.countdown();
+      showdownTimers.current.push(setTimeout(() => { setShowdown(s => s ? { ...s, countdown: 2 } : s); sounds.countdown(); }, 1100));
+      showdownTimers.current.push(setTimeout(() => { setShowdown(s => s ? { ...s, countdown: 1 } : s); sounds.countdown(); }, 2100));
+
+      // Auto-advance to next hand
+      showdownTimers.current.push(
+        setTimeout(() => {
+          socketRef.current?.emit('game:next-hand', { roomCode: code });
+        }, 3300),
+      );
+    });
+
+    socket.on('game:not-found', () => {
+      router.replace(`/room/${code}`);
+    });
+
+    socket.on('game:over', () => {
+      setTimeout(() => router.push('/lobby'), 4000);
+    });
+
+    socket.on('game:error', ({ message }: { message: string }) => {
+      setError(message);
+      setTimeout(() => setError(''), 3000);
+    });
+
+    socket.on('chat:message', (msg: Omit<ChatMessage, 'id'>) => {
+      setChatMessages(prev => [
+        ...prev,
+        { ...msg, id: `${Date.now()}-${Math.random()}` },
+      ].slice(-50));
+    });
+
+    return () => {
+      socket.disconnect();
+      showdownTimers.current.forEach(clearTimeout);
+      cardFlipTimers.current.forEach(clearTimeout);
+      holeFlipTimers.current.forEach(clearTimeout);
+      animationTimers.current.forEach(clearTimeout);
+      badgeTimers.current.forEach(t => clearTimeout(t));
+    };
+  }, [token, code, router, addChipFlights]);
+
+  // ── raise amount defaults ──────────────────────────────────────────────────
+  useEffect(() => {
+    if (!gameState || !user) return;
+    const myPlayer = gameState.players.find(p => p.userId === user.id);
+    if (!myPlayer) return;
+    const minTarget = gameState.currentBet + gameState.minRaise;
+    const maxTarget = myPlayer.chips + myPlayer.currentBet;
+    setRaiseAmount(Math.min(minTarget, maxTarget));
+    setSelectedPreset(null);
+  }, [gameState?.currentBet, gameState?.minRaise, user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── community card flip animation ─────────────────────────────────────────
+  useEffect(() => {
+    if (!gameState) return;
+
+    const hand  = gameState.handNumber;
+    const count = gameState.communityCards.length;
+
+    // New hand — reset the display and all pending timers
+    if (hand !== lastHandNumberRef.current || count === 0) {
+      if (count === 0) {
+        cardFlipTimers.current.forEach(clearTimeout);
+        cardFlipTimers.current = [];
+        prevCardCountRef.current = 0;
+        setDisplayCards([]);
+      }
+      return;
+    }
+
+    const prevCount = prevCardCountRef.current;
+    if (count <= prevCount) return;                     // no new cards
+
+    prevCardCountRef.current = count;
+    const newCards = gameState.communityCards.slice(prevCount);
+
+    // Show new cards face-down immediately
+    setDisplayCards(prev => [
+      ...prev,
+      ...newCards.map(card => ({ card, flipped: false })),
+    ]);
+
+    // Flip each card: 1 s pause, then 600 ms stagger (400 ms flip + 200 ms gap)
+    cardFlipTimers.current.forEach(clearTimeout);
+    cardFlipTimers.current = newCards.map((_, i) =>
+      setTimeout(() => {
+        setDisplayCards(prev =>
+          prev.map((dc, idx) =>
+            idx === prevCount + i ? { ...dc, flipped: true } : dc
+          )
+        );
+        sounds.flipCard();
+      }, 1000 + i * 600)
+    );
+  }, [gameState?.communityCards.length, gameState?.handNumber]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── your-turn sound ───────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!gameState || !user) return;
+    const myIdx = gameState.players.findIndex(p => p.userId === user.id);
+    const nowMyTurn = myIdx >= 0 && gameState.currentPlayerIndex === myIdx && gameState.phase !== 'SHOWDOWN';
+    if (nowMyTurn && !prevIsMyTurnRef.current) sounds.yourTurn();
+    prevIsMyTurnRef.current = nowMyTurn;
+  }, [gameState?.currentPlayerIndex, gameState?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── actions ────────────────────────────────────────────────────────────────
+  const sendAction = useCallback((action: string, amount?: number) => {
+    socketRef.current?.emit('game:action', { roomCode: code, action, amount });
+  }, [code]);
+
+  const sendRebuy = useCallback(() => {
+    socketRef.current?.emit('game:rebuy', { roomCode: code });
+  }, [code]);
+
+  const sendChat = useCallback((message: string) => {
+    const msg = message.trim();
+    if (!msg) return;
+    socketRef.current?.emit('chat:message', { roomCode: code, message: msg });
+  }, [code]);
+
+  // ── chat auto-scroll ───────────────────────────────────────────────────────
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatMessages]);
+
+  // ── loading / error states ─────────────────────────────────────────────────
+  // Before mount: both server and client render the same neutral screen so
+  // React can hydrate without a mismatch, then re-render with real auth state.
+  if (!mounted || !token) {
+    return (
+      <div className="min-h-screen game-bg flex items-center justify-center">
+        <p className="text-slate-500 text-sm animate-pulse">Loading…</p>
+      </div>
+    );
+  }
+
+  if (socketStatus !== 'connected' || !gameState) {
+    return (
+      <div className="min-h-screen game-bg flex flex-col items-center justify-center gap-3">
+        {socketStatus === 'error' ? (
+          <>
+            <p className="text-red-400 text-sm">{error || 'Connection failed'}</p>
+            <button onClick={() => router.push(`/room/${code}`)} className="text-green-500 hover:text-green-400 text-sm transition-colors">
+              ← Back to room
+            </button>
+          </>
+        ) : (
+          <p className="text-slate-500 text-sm animate-pulse">
+            {socketStatus === 'connecting' ? 'Connecting to game server…' : 'Loading game state…'}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  // ── derived state ──────────────────────────────────────────────────────────
+  const myPlayerIndex = gameState.players.findIndex(p => p.userId === (user?.id ?? ''));
+  const myPlayer = myPlayerIndex >= 0 ? gameState.players[myPlayerIndex] : null;
+  const isMyTurn = myPlayerIndex >= 0
+    && gameState.currentPlayerIndex === myPlayerIndex
+    && gameState.phase !== 'SHOWDOWN';
+
+  // seatNumbers are 1-indexed. We rotate so the local player always sits at
+  // display position 0 (bottom-center). Empty seats become ghost slots.
+  const maxPlayers = roomMaxPlayers || gameState.players.length;
+  const seatPositions = computeSeatPositions(maxPlayers);
+  const myOffset = myPlayer?.seatNumber ?? 1;  // 1-indexed
+
+  const seatSlots = Array.from({ length: maxPlayers }, (_, i) => {
+    const seatNumber = ((myOffset - 1 + i) % maxPlayers) + 1;
+    const player = gameState.players.find(p => p.seatNumber === seatNumber) ?? null;
+    return { displayPos: i, seatNumber, player };
+  });
+
+  const dealerPlayer = gameState.players[gameState.dealerIndex];
+  const dealerDisplayPos = dealerPlayer
+    ? ((dealerPlayer.seatNumber - myOffset + maxPlayers) % maxPlayers)
+    : -1;
+
+  // Keep seat position map in sync (used by chip animations)
+  const newMap = new Map<string, [number, number]>();
+  seatSlots.forEach(({ player, displayPos }) => {
+    if (player) newMap.set(player.userId, seatPositions[displayPos]);
+  });
+  seatPosMapRef.current = newMap;
+
+  const canCheck = myPlayer && myPlayer.currentBet === gameState.currentBet;
+  const callAmount = myPlayer ? gameState.currentBet - myPlayer.currentBet : 0;
+  const minRaiseTarget = gameState.currentBet + gameState.minRaise;
+  const maxRaiseTarget = myPlayer ? myPlayer.chips + myPlayer.currentBet : 0;
+  const canRaise = myPlayer && myPlayer.chips > 0 && maxRaiseTarget > gameState.currentBet;
+
+  const winnerIds = new Set(showdown?.winners.map(w => w.userId) ?? []);
+  const isShowdownActive = !!showdown;
+
+  // First winner for the announcement text in the table center
+  const firstWinner = showdown?.winners[0];
+
+  const showActionPanel = isMyTurn && !!myPlayer && !myPlayer.isFolded && !myPlayer.isAllIn && !isShowdownActive && !isDealing && !isAnimating;
+
+  return (
+    <div className="h-screen overflow-hidden game-bg flex flex-col select-none">
+
+      {/* ── Header ──────────────────────────────────────────────────────────── */}
+      <header className="flex-none bg-[#0d1a10] border-b border-[#1a3320] px-3 sm:px-4 py-2 flex items-center justify-between text-sm">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <button onClick={() => router.push(`/room/${code}`)} className="text-slate-500 hover:text-slate-300 transition-colors shrink-0">←</button>
+          <span className="text-white font-semibold truncate max-w-20 sm:max-w-none">
+            <span className="hidden sm:inline">Room </span>{code}
+          </span>
+          <span className="text-slate-500 hidden sm:inline">Hand #{gameState.handNumber}</span>
+          <span className="bg-yellow-900/50 text-yellow-400 border border-yellow-800/50 text-xs px-2 py-0.5 rounded-full shrink-0">
+            {PHASE_LABEL[gameState.phase] ?? gameState.phase}
+          </span>
+        </div>
+        <div className="flex items-center gap-3">
+          {myPlayer && (
+            <div className="flex items-center gap-1.5 bg-[#101e13] border border-[#1a3320] rounded-lg px-2 py-1">
+              <span className="text-yellow-500">🪙</span>
+              <span className="text-yellow-400 font-semibold">{myPlayer.chips.toLocaleString()}</span>
+            </div>
+          )}
+          <span className="text-slate-400 hidden sm:inline">{user?.username ?? myPlayer?.username}</span>
+          <button
+            className="sm:hidden text-slate-400 hover:text-slate-200 text-lg leading-none"
+            onClick={() => setChatOpen(o => !o)}
+            aria-label="Toggle chat"
+          >
+            💬
+          </button>
+          <button
+            onClick={() => setMuted(sounds.toggleMute())}
+            aria-label={muted ? 'Unmute' : 'Mute'}
+            className="text-slate-400 hover:text-slate-200 text-lg leading-none transition-colors"
+          >
+            {muted ? '🔇' : '🔊'}
+          </button>
+          <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Sign out</button>
+        </div>
+      </header>
+
+      {/* ── Error banner ───────────────────────────────────────────────────── */}
+      {error && (
+        <div className="flex-none bg-red-950 border-b border-red-800 text-red-300 text-sm text-center py-2 px-4">
+          {error}
+        </div>
+      )}
+
+      {/* ── Game area ─────────────────────────────────────────────────────── */}
+      <div className="flex-1 min-h-0 relative overflow-hidden">
+
+        {/* Table — centered with responsive aspect ratio */}
+        <div
+          className="absolute inset-0 flex items-center justify-center p-2"
+        >
+          <div
+            ref={tableRef}
+            className="relative w-full max-w-240"
+            style={{ aspectRatio: '7/4', maxHeight: '100%' }}
+          >
+          {/* Wood rail oval */}
+          <div
+            className="absolute left-[5.5%] right-[5.5%] top-[2.5%] bottom-[2.5%] rounded-[50%]"
+            style={{
+              background: 'linear-gradient(145deg, #7a4420 0%, #4d2a0e 40%, #6b3818 70%, #3d2008 100%)',
+              boxShadow: '0 0 80px rgba(0,0,0,0.85), 0 4px 40px rgba(0,0,0,0.6)',
+            }}
+          />
+          {/* Gold ring */}
+          <div
+            className="absolute left-[6.5%] right-[6.5%] top-[3.5%] bottom-[3.5%] rounded-[50%]"
+            style={{ background: 'linear-gradient(135deg, #c9a227 0%, #b8860b 40%, #d4a832 70%, #a07010 100%)' }}
+          />
+          {/* Felt oval */}
+          <div
+            className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%]"
+            style={{
+              background: 'radial-gradient(ellipse at 50% 42%, #21663a 0%, #1a7a2e 28%, #166328 55%, #0f4d1e 78%, #0a3d18 100%)',
+              boxShadow: 'inset 0 0 60px rgba(0,0,0,0.45), inset 0 0 120px rgba(0,0,0,0.25)',
+            }}
+          />
+
+          {/* Center info */}
+          <div className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%] flex flex-col items-center justify-center gap-1.5 pointer-events-none">
+
+            {/* Community cards — flip-animated; face-down until 1 s after dealt */}
+            <div className="flex sm:hidden gap-1 items-center">
+              {[0, 1, 2, 3, 4].map(i =>
+                displayCards[i]
+                  ? <FlipCard key={i} dc={displayCards[i]} size="sm" />
+                  : <div key={i} className="h-12 w-8 rounded-lg border-2 border-dashed border-[#2a5a30] opacity-40" />
+              )}
+            </div>
+            <div className="hidden sm:flex gap-1.5 items-center">
+              {[0, 1, 2, 3, 4].map(i =>
+                displayCards[i]
+                  ? <FlipCard key={i} dc={displayCards[i]} size="md" />
+                  : <div key={i} className="h-18 w-12 rounded-lg border-2 border-dashed border-[#2a5a30] opacity-40" />
+              )}
+            </div>
+
+            {/* Pot — re-mounts on each potPulseKey change to replay the pulse animation */}
+            <div
+              key={`pot-${potPulseKey}`}
+              className={potPulseKey > 0 ? 'pot-pulse-anim' : ''}
+            >
+              <div
+                className="flex items-center gap-2 rounded-full px-4 py-1.5 border border-yellow-900/50 shadow-[0_2px_14px_rgba(0,0,0,0.7)]"
+                style={{ background: 'linear-gradient(135deg, rgba(0,0,0,0.72) 0%, rgba(20,12,0,0.78) 100%)' }}
+              >
+                {/* Stacked chip icon */}
+                <div className="flex flex-col items-center gap-px flex-none">
+                  <div className="w-5 h-1.5 rounded-full" style={{ background: '#eab308' }} />
+                  <div className="w-5 h-1.5 rounded-full" style={{ background: '#dc2626' }} />
+                  <div className="w-5 h-1.5 rounded-full" style={{ background: '#1d4ed8' }} />
+                </div>
+                <span className="text-yellow-200 font-bold text-sm">
+                  {gameState.pot > 0 ? `Pot: ${gameState.pot.toLocaleString()}` : `${gameState.smallBlind}/${gameState.bigBlind} blinds`}
+                </span>
+              </div>
+            </div>
+
+            {/* Winner announcement + countdown (no overlay — displayed in table center) */}
+            {isShowdownActive && firstWinner && (
+              <div className="flex flex-col items-center gap-0.5 mt-1">
+                <span className="text-yellow-300 text-xs font-bold drop-shadow-lg">
+                  {firstWinner.username} wins!
+                </span>
+                {firstWinner.handDescription !== 'Won uncontested' && (
+                  <span className="text-slate-400 text-[10px] italic">{firstWinner.handDescription}</span>
+                )}
+              </div>
+            )}
+
+            {/* Countdown */}
+            {isShowdownActive && showdown.countdown > 0 && (
+              <div
+                key={`countdown-${showdown.countdown}`}
+                className="countdown-pop text-slate-500 text-[10px] font-mono mt-0.5"
+              >
+                next hand in {showdown.countdown}…
+              </div>
+            )}
+          </div>
+
+          {/* Player seats + ghost seats */}
+          {seatSlots.map(({ displayPos, player }) => {
+            const [left, top] = seatPositions[displayPos];
+            const isLocalPlayer = player?.userId === (user?.id ?? '');
+
+            if (!player) {
+              return (
+                <div
+                  key={`ghost-${displayPos}`}
+                  className="absolute"
+                  style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%, -50%)' }}
+                >
+                  <div className="scale-75 sm:scale-100 origin-center">
+                    <GhostSeat />
+                  </div>
+                </div>
+              );
+            }
+
+            const isCurrentPlayer = gameState.players[gameState.currentPlayerIndex]?.userId === player.userId;
+            const isWinner = winnerIds.has(player.userId);
+            return (
+              <div
+                key={player.userId}
+                className="absolute"
+                style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%, -50%)' }}
+              >
+                {/* Local player is ~1.4× larger than others */}
+                <div className={isLocalPlayer ? 'scale-[1.05] sm:scale-[1.4] origin-center' : 'scale-75 sm:scale-100 origin-center'}>
+                  <PlayerSeat
+                    player={player}
+                    isMe={isLocalPlayer}
+                    isActive={isCurrentPlayer && gameState.phase !== 'SHOWDOWN'}
+                    isDealer={displayPos === dealerDisplayPos}
+                    isWinner={isWinner && isShowdownActive}
+                    showCrown={isWinner && isShowdownActive}
+                    holeCards={isLocalPlayer ? myCards : undefined}
+                    holeCardFlipCount={isLocalPlayer ? holeFlipCount : undefined}
+                    revealedCards={showdown?.revealedCards[player.userId]}
+                    flashChips={isWinner && !!showdown?.chipsFlashing}
+                    isThinking={thinkingBotId === player.userId}
+                    actionBadge={actionBadges[player.userId]}
+                  />
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Chip flight animations */}
+          {chipFlights.map(flight => <ChipFlightEl key={flight.id} flight={flight} />)}
+          </div>
+        </div>
+
+        {/* Waiting indicator */}
+        {!isMyTurn && !isShowdownActive && gameState.phase !== 'SHOWDOWN' && myPlayer && !myPlayer.isFolded && (
+          <p className="absolute bottom-4 left-1/2 -translate-x-1/2 text-slate-600 text-sm whitespace-nowrap">
+            Waiting for {gameState.players[gameState.currentPlayerIndex]?.username ?? '…'}…
+          </p>
+        )}
+      </div>
+
+      {/* ── Action panel — fixed overlay, bottom-right desktop / full-width mobile ── */}
+      {showActionPanel && (
+        <div className="fixed z-40 bottom-3 inset-x-3 sm:inset-x-auto sm:right-3 sm:w-80 bg-[#0d1a10]/95 backdrop-blur-md border border-[#1a3320] rounded-2xl p-3 shadow-2xl space-y-3">
+          <p className="text-center text-green-400 text-sm font-semibold">Your turn</p>
+
+            {/* Raise controls */}
+            {canRaise && (() => {
+              const clampedRaise = Math.max(minRaiseTarget, Math.min(raiseAmount, maxRaiseTarget));
+
+              const rawPresets: { label: string; amount: number }[] = [
+                { label: '2BB',    amount: gameState.bigBlind * 2 },
+                { label: '3BB',    amount: gameState.bigBlind * 3 },
+                { label: '4BB',    amount: gameState.bigBlind * 4 },
+                { label: '⅓ Pot', amount: gameState.currentBet + Math.round(gameState.pot / 3) },
+                { label: '½ Pot', amount: gameState.currentBet + Math.round(gameState.pot / 2) },
+                { label: 'Pot',    amount: gameState.currentBet + gameState.pot },
+                { label: 'All-in', amount: maxRaiseTarget },
+              ];
+              const seen = new Set<number>();
+              const presets = rawPresets
+                .map(p => ({ ...p, amount: Math.min(Math.max(p.amount, minRaiseTarget), maxRaiseTarget) }))
+                .filter(p => {
+                  if (p.amount < minRaiseTarget || p.amount > maxRaiseTarget) return false;
+                  if (seen.has(p.amount)) return false;
+                  seen.add(p.amount);
+                  return true;
+                });
+
+              return (
+                <div className="space-y-2.5">
+                  {presets.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {presets.map(preset => {
+                        const isSelected = selectedPreset === preset.label;
+                        return (
+                          <button
+                            key={preset.label}
+                            onClick={() => { setRaiseAmount(preset.amount); setSelectedPreset(preset.label); }}
+                            className={`flex-1 min-w-13 min-h-9 text-xs font-semibold rounded-lg transition-all duration-150
+                              ${isSelected
+                                ? 'bg-[#1a4a2a] border-2 border-green-500 text-green-300 shadow-[0_0_8px_rgba(34,197,94,0.3)]'
+                                : 'bg-[#0f2218] hover:bg-[#1a3320] active:bg-[#0a1a10] border border-[#2a4a30] text-slate-400 hover:text-slate-200'
+                              }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-xs text-slate-400">
+                      <span>Raise to</span>
+                      <span className="text-yellow-400 font-semibold">{clampedRaise.toLocaleString()}</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={minRaiseTarget}
+                      max={maxRaiseTarget}
+                      value={clampedRaise}
+                      onChange={e => { setRaiseAmount(+e.target.value); setSelectedPreset(null); }}
+                      className="w-full accent-green-500 h-2"
+                    />
+                    <div className="flex justify-between text-xs text-slate-600">
+                      <span>{minRaiseTarget.toLocaleString()}</span>
+                      <span>{maxRaiseTarget.toLocaleString()}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Action buttons */}
+            <div className="grid grid-cols-2 sm:flex gap-2">
+              <button
+                onClick={() => sendAction('fold')}
+                className="min-h-12 bg-red-900 hover:bg-red-800 active:bg-red-950 text-red-200 font-semibold py-3 rounded-xl text-sm transition-colors"
+              >
+                Fold
+              </button>
+
+              {canCheck ? (
+                <button
+                  onClick={() => sendAction('check')}
+                  className="min-h-12 bg-slate-700 hover:bg-slate-600 active:bg-slate-800 text-white font-semibold py-3 rounded-xl text-sm transition-colors"
+                >
+                  Check
+                </button>
+              ) : (
+                <button
+                  onClick={() => sendAction('call')}
+                  className="min-h-12 bg-blue-800 hover:bg-blue-700 active:bg-blue-900 text-blue-100 font-semibold py-3 rounded-xl text-sm transition-colors"
+                >
+                  Call {callAmount.toLocaleString()}
+                </button>
+              )}
+
+              {canRaise && (
+                <button
+                  onClick={() => sendAction('raise', Math.max(minRaiseTarget, Math.min(raiseAmount, maxRaiseTarget)))}
+                  className="min-h-12 bg-orange-800 hover:bg-orange-700 active:bg-orange-900 text-orange-100 font-semibold py-3 rounded-xl text-sm transition-colors"
+                >
+                  Raise {Math.max(minRaiseTarget, Math.min(raiseAmount, maxRaiseTarget)).toLocaleString()}
+                </button>
+              )}
+
+              <button
+                onClick={() => sendAction('allin')}
+                className="min-h-12 bg-yellow-800 hover:bg-yellow-700 active:bg-yellow-900 text-yellow-100 font-bold py-3 rounded-xl text-sm transition-colors"
+              >
+                All-in
+              </button>
+            </div>
+        </div>
+      )}
+
+      {/* ── Rebuy — fixed bottom-center ───────────────────────────────────── */}
+      {myPlayer && myPlayer.chips === 0 && (
+        <div className="fixed z-40 bottom-3 left-1/2 -translate-x-1/2">
+          <button
+            onClick={sendRebuy}
+            className="px-6 py-3 min-h-12 bg-amber-800 hover:bg-amber-700 active:bg-amber-900 text-amber-100 font-bold rounded-xl text-sm transition-colors border border-amber-700 shadow-2xl"
+          >
+            Rebuy 1,000 chips
+          </button>
+        </div>
+      )}
+
+      {/* ── Chat panel — fixed left side, starts at 50 % of screen height ── */}
+      <div
+        className={[
+          'fixed z-30 left-2 top-1/2 bottom-3 w-64 flex flex-col',
+          'bg-[#0d1a10]/95 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl',
+          'transition-transform duration-300',
+          chatOpen ? 'translate-x-0' : '-translate-x-[calc(100%+10px)]',
+          'sm:translate-x-0', // always visible on desktop
+        ].join(' ')}
+      >
+        {/* Panel header */}
+        <div className="flex-none flex items-center justify-between px-3 py-2 border-b border-[#1a3320]">
+          <span className="text-slate-300 text-xs font-semibold tracking-wide uppercase">Chat</span>
+          <button
+            className="sm:hidden text-slate-500 hover:text-slate-300 text-sm leading-none"
+            onClick={() => setChatOpen(false)}
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Message list */}
+        <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0">
+          {chatMessages.map(msg =>
+            msg.isSystem ? (
+              <p key={msg.id} className="text-slate-500 italic text-[10px] text-center py-0.5">
+                {msg.message}
+              </p>
+            ) : (
+              <div key={msg.id} className="text-[11px] leading-snug wrap-break-word">
+                <span className={`font-bold ${chatColorFor(msg.username, user?.username)}`}>
+                  {msg.username}
+                </span>
+                <span className="text-slate-600 ml-1 text-[9px]">{msg.timestamp}</span>
+                <span className="text-slate-300 ml-1">{msg.message}</span>
+              </div>
+            )
+          )}
+          <div ref={chatEndRef} />
+        </div>
+
+        {/* Quick emoji reactions */}
+        <div className="flex-none flex justify-around px-2 py-1.5 border-t border-[#1a3320]">
+          {['👍', '😂', '😮', '😢', '😡', '🔥'].map(emoji => (
+            <button
+              key={emoji}
+              onClick={() => sendChat(emoji)}
+              className="text-base hover:scale-125 active:scale-95 transition-transform"
+              aria-label={emoji}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+
+        {/* Text input */}
+        <div className="flex-none flex gap-1.5 px-2 pb-2 pt-1">
+          <input
+            ref={chatInputRef}
+            value={chatInput}
+            onChange={e => setChatInput(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                sendChat(chatInput);
+                setChatInput('');
+              }
+            }}
+            placeholder="Type a message…"
+            maxLength={200}
+            className="flex-1 min-w-0 bg-[#101e13] border border-[#1a3320] focus:border-[#2a5a30] rounded-lg px-2 py-1.5 text-[11px] text-slate-200 placeholder-slate-600 outline-none transition-colors"
+          />
+          <button
+            onClick={() => { sendChat(chatInput); setChatInput(''); }}
+            className="flex-none bg-green-800 hover:bg-green-700 active:bg-green-900 text-white text-sm font-bold px-2.5 rounded-lg transition-colors"
+          >
+            ↑
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

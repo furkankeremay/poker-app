@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+:root {
+  --poker-bg: #060d08;
+  --poker-surface: #0d1a10;
+  --poker-card: #101e13;
+  --poker-border: #1a3320;
+  --poker-green: #16a34a;
+  --poker-green-dark: #15803d;
+  --poker-gold: #d97706;
+  --poker-text: #e2e8f0;
+  --poker-muted: #64748b;
+}
+
+@theme inline {
+  --color-poker-bg: var(--poker-bg);
+  --color-poker-surface: var(--poker-surface);
+  --color-poker-card: var(--poker-card);
+  --color-poker-border: var(--poker-border);
+  --color-poker-green: var(--poker-green);
+  --color-poker-green-dark: var(--poker-green-dark);
+  --color-poker-gold: var(--poker-gold);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--poker-bg);
+  color: var(--poker-text);
+  font-family: var(--font-geist-sans), Arial, sans-serif;
+}
+
+/* ─── Poker game animations ──────────────────────────────────────────────── */
+
+/* Chip slides from its start position toward (startX + --chip-dx, startY + --chip-dy) */
+@keyframes chipFly {
+  0%   { opacity: 1;   transform: translate(-50%, -50%) scale(1.0); }
+  65%  { opacity: 0.9; transform: translate(calc(-50% + var(--chip-dx)), calc(-50% + var(--chip-dy))) scale(0.85); }
+  100% { opacity: 0;   transform: translate(calc(-50% + var(--chip-dx)), calc(-50% + var(--chip-dy))) scale(0.55); }
+}
+
+@keyframes potPulse {
+  0%   { transform: scale(1);    }
+  30%  { transform: scale(1.22); }
+  65%  { transform: scale(1.07); }
+  100% { transform: scale(1);    }
+}
+
+/* Spring bounce upward and hold at -10px */
+@keyframes winnerLift {
+  0%   { transform: translateY(0px);   }
+  35%  { transform: translateY(-14px); }
+  60%  { transform: translateY(-8px);  }
+  100% { transform: translateY(-10px); }
+}
+
+@keyframes crownDrop {
+  0%   { opacity: 0; transform: translateX(-50%) translateY(-16px) scale(0.4); }
+  65%  { opacity: 1; transform: translateX(-50%) translateY(3px)   scale(1.1); }
+  100% { opacity: 1; transform: translateX(-50%) translateY(0px)   scale(1.0); }
+}
+
+@keyframes chipCountUp {
+  0%   { transform: scale(1.6); filter: brightness(2.2); }
+  100% { transform: scale(1.0); filter: brightness(1.0); }
+}
+
+@keyframes countdownPop {
+  0%   { transform: scale(0.5); opacity: 0; }
+  55%  { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(1.0); opacity: 1; }
+}
+
+@keyframes thinkingDot {
+  0%, 80%, 100% { transform: scale(0); opacity: 0.3; }
+  40%            { transform: scale(1); opacity: 1;   }
+}
+
+/* Action badge: pop in, hold, then fade out — total 2.2s */
+@keyframes actionBadge {
+  0%   { opacity: 0; transform: translateX(-50%) scale(0.55); }
+  12%  { opacity: 1; transform: translateX(-50%) scale(1.1);  }
+  20%  { opacity: 1; transform: translateX(-50%) scale(1.0);  }
+  80%  { opacity: 1; transform: translateX(-50%) scale(1.0);  }
+  100% { opacity: 0; transform: translateX(-50%) scale(0.85); }
+}
+
+.action-badge { animation: actionBadge 2.2s ease-in-out forwards; }
+.chip-fly     { animation: chipFly      0.75s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+.pot-pulse-anim { animation: potPulse     0.55s ease-out; }
+.winner-lift    { animation: winnerLift   0.5s  cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+.crown-drop     { animation: crownDrop    0.45s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+.chip-count-up  { animation: chipCountUp  0.65s ease-out; }
+.countdown-pop  { animation: countdownPop 0.3s  cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+
+/* Game page background — dark charcoal with subtle grain */
+.game-bg {
+  background-color: #0d1117;
+  background-image:
+    repeating-linear-gradient(0deg,   transparent 0, transparent 2px, rgba(255,255,255,0.007) 2px, rgba(255,255,255,0.007) 3px),
+    repeating-linear-gradient(90deg,  transparent 0, transparent 2px, rgba(255,255,255,0.007) 2px, rgba(255,255,255,0.007) 3px);
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0px 1000px #101e13 inset;
+  -webkit-text-fill-color: #e2e8f0;
+  transition: background-color 5000s ease-in-out 0s;
+}

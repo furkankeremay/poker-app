@@ -1,0 +1,16 @@
+# ── Claude Code internal session data (never commit) ──────────────────────────
+.claude/
+
+# ── OS / editor ───────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ── Catch-all safety nets (subdirectory gitignores handle the details) ────────
+**/node_modules/
+**/.env
+**/.env.local
+**/dist/
+**/.next/
+**/build/

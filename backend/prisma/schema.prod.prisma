@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  email        String   @unique
+  passwordHash String
+  chipBalance  Int      @default(10000)
+  avatar       String   @default("🦁")
+  createdAt    DateTime @default(now())
+
+  roomsHosted  Room[]       @relation("RoomHost")
+  roomPlayers  RoomPlayer[]
+  gamePlayers  GamePlayer[]
+}
+
+model Room {
+  id         String   @id @default(uuid())
+  code       String   @unique
+  name       String
+  hostId     String
+  maxPlayers Int      @default(9)
+  smallBlind Int      @default(5)
+  bigBlind   Int      @default(10)
+  status     String   @default("WAITING")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  host        User         @relation("RoomHost", fields: [hostId], references: [id])
+  roomPlayers RoomPlayer[]
+  games       Game[]
+}
+
+model RoomPlayer {
+  id         String  @id @default(uuid())
+  roomId     String
+  userId     String
+  seatNumber Int
+  chips      Int
+  isReady    Boolean @default(false)
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([roomId, userId])
+  @@unique([roomId, seatNumber])
+}
+
+model Game {
+  id             String   @id @default(uuid())
+  roomId         String
+  pot            Int      @default(0)
+  communityCards String   @default("[]")
+  currentRound   String   @default("PREFLOP")
+  status         String   @default("ACTIVE")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  room        Room         @relation(fields: [roomId], references: [id])
+  gamePlayers GamePlayer[]
+}
+
+model GamePlayer {
+  id         String  @id @default(uuid())
+  gameId     String
+  userId     String
+  seatNumber Int
+  chips      Int
+  holeCards  String  @default("[]")
+  totalBet   Int     @default(0)
+  isActive   Boolean @default(true)
+  isFolded   Boolean @default(false)
+  isAllIn    Boolean @default(false)
+
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([gameId, userId])
+}

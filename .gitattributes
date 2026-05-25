@@ -1,0 +1,13 @@
+# Normalize line endings to LF on check-in (critical for Dockerfile / shell scripts)
+* text=auto eol=lf
+
+# Binary files — no conversion
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.svg text eol=lf
+*.db binary
+*.db-shm binary
+*.db-wal binary

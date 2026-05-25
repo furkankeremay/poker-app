@@ -1,0 +1,449 @@
+import {
+  WebSocketGateway,
+  WebSocketServer,
+  SubscribeMessage,
+  OnGatewayConnection,
+  OnGatewayDisconnect,
+} from '@nestjs/websockets';
+import { JwtService } from '@nestjs/jwt';
+import type { Server, Socket } from 'socket.io';
+import { PrismaService } from '../../prisma/prisma.service';
+import { RedisStateService } from '../game/redis-state.service';
+import { BotService } from '../game/bot.service';
+import {
+  initGame,
+  startHand,
+  processAction,
+} from '../game/game-engine';
+import type { GameState, GamePlayer, PlayerAction, WinnerInfo } from '../game/game-engine';
+import type { Card } from '../game/deck';
+
+export interface PublicPlayer {
+  userId: string;
+  username: string;
+  avatar: string;
+  seatNumber: number;
+  chips: number;
+  currentBet: number;
+  totalBet: number;
+  isFolded: boolean;
+  isAllIn: boolean;
+  isActive: boolean;
+  hasActed: boolean;
+}
+
+export interface PublicGameState {
+  gameId: string;
+  roomCode: string;
+  phase: GameState['phase'];
+  players: PublicPlayer[];
+  communityCards: Card[];
+  pot: number;
+  dealerIndex: number;
+  currentPlayerIndex: number;
+  smallBlind: number;
+  bigBlind: number;
+  currentBet: number;
+  minRaise: number;
+  handNumber: number;
+  winners?: WinnerInfo[];
+  lastAction?: GameState['lastAction'];
+}
+
+@WebSocketGateway({
+  cors: { origin: 'http://localhost:3000', credentials: true },
+})
+export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
+  @WebSocketServer() server!: Server;
+
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly redisState: RedisStateService,
+    private readonly botService: BotService,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  handleConnection(client: Socket) {
+    const token = client.handshake.auth?.token as string | undefined;
+    if (!token) { client.disconnect(); return; }
+    try {
+      const payload = this.jwtService.verify<{ sub: string; username: string }>(token);
+      client.data.userId = payload.sub as string;
+      client.data.username = payload.username as string;
+    } catch {
+      client.disconnect();
+    }
+  }
+
+  handleDisconnect(client: Socket) {
+    const roomCode = client.data.roomCode as string | undefined;
+    const userId = client.data.userId as string | undefined;
+    if (!roomCode || !userId) return;
+    // 10 s grace period — let the player reconnect before folding their hand
+    setTimeout(() => void this.foldOnDisconnect(roomCode, userId), 10_000);
+  }
+
+  @SubscribeMessage('game:join')
+  async handleJoinRoom(client: Socket, data: { roomCode: string }) {
+    const code = (data?.roomCode ?? '').toUpperCase();
+    client.data.roomCode = code;
+    await client.join(`room:${code}`);
+    await client.join(`user:${client.data.userId as string}`);
+
+    let state: GameState | null = null;
+    try {
+      state = await this.redisState.getGameState(code);
+    } catch {
+      client.emit('game:not-found');
+      return;
+    }
+
+    if (!state) {
+      client.emit('game:not-found');
+      return;
+    }
+
+    client.emit('game:state', this.toPublicState(state));
+
+    const me = state.players.find(p => p.userId === (client.data.userId as string));
+    if (me?.holeCards.length) {
+      client.emit('game:private-cards', { holeCards: me.holeCards });
+    }
+
+    if (state.phase === 'SHOWDOWN' && state.winners) {
+      client.emit('game:showdown', this.buildShowdownPayload(state));
+    }
+
+    this.server.to(`room:${code}`).emit('chat:message', {
+      username: 'System',
+      message: `${client.data.username as string} joined the table`,
+      timestamp: new Date().toTimeString().slice(0, 5),
+      isSystem: true,
+    });
+  }
+
+  @SubscribeMessage('game:action')
+  async handleAction(
+    client: Socket,
+    data: { roomCode: string; action: PlayerAction; amount?: number },
+  ) {
+    const code = (data?.roomCode ?? '').toUpperCase();
+    const userId = client.data.userId as string;
+
+    const state = await this.redisState.getGameState(code);
+    if (!state) { client.emit('game:error', { message: 'Game not found' }); return; }
+
+    const current = state.players[state.currentPlayerIndex];
+    if (!current || current.userId !== userId) {
+      client.emit('game:error', { message: 'Not your turn' });
+      return;
+    }
+
+    try {
+      const prevPhase = state.phase;
+      const next = processAction(state, userId, data.action, data.amount);
+      await this.redisState.saveGameState(code, next);
+      this.server.to(`room:${code}`).emit('game:state', this.toPublicState(next));
+      if (next.phase === 'SHOWDOWN') {
+        await this.persistShowdownResult(next);
+        this.server.to(`room:${code}`).emit('game:showdown', this.buildShowdownPayload(next));
+      } else {
+        this.scheduleBotAction(code, this.getBotDelay(prevPhase, next.phase, 1400));
+      }
+    } catch (err) {
+      client.emit('game:error', { message: err instanceof Error ? err.message : 'Action failed' });
+    }
+  }
+
+  @SubscribeMessage('chat:message')
+  handleChatMessage(client: Socket, data: { roomCode: string; message: string }) {
+    const code = (data?.roomCode ?? '').toUpperCase();
+    const username = client.data.username as string | undefined;
+    if (!username || !code) return;
+    const message = (data.message ?? '').trim().slice(0, 200);
+    if (!message) return;
+    const timestamp = new Date().toTimeString().slice(0, 5);
+    this.server.to(`room:${code}`).emit('chat:message', { username, message, timestamp, isSystem: false });
+  }
+
+  @SubscribeMessage('game:rebuy')
+  async handleRebuy(client: Socket, data: { roomCode: string }) {
+    const code = (data?.roomCode ?? '').toUpperCase();
+    const userId = client.data.userId as string;
+    const state = await this.redisState.getGameState(code);
+    if (!state) return;
+
+    const playerIdx = state.players.findIndex(p => p.userId === userId);
+    if (playerIdx < 0) return;
+    if (this.botService.isBot(state.players[playerIdx].username)) return;
+    if (state.players[playerIdx].chips > 0) return; // only allow when bust
+
+    const REBUY = 1000;
+    state.players[playerIdx].chips = REBUY;
+    state.players[playerIdx].isActive = true;
+
+    await this.redisState.saveGameState(code, state);
+
+    try {
+      await this.prisma.gamePlayer.updateMany({
+        where: { gameId: state.gameId, userId },
+        data: { chips: REBUY },
+      });
+    } catch (err) {
+      console.error('Rebuy persistence error:', err);
+    }
+
+    this.server.to(`room:${code}`).emit('game:state', this.toPublicState(state));
+  }
+
+  @SubscribeMessage('game:next-hand')
+  async handleNextHand(client: Socket, data: { roomCode: string }) {
+    const code = (data?.roomCode ?? '').toUpperCase();
+    const state = await this.redisState.getGameState(code);
+    if (!state || state.phase !== 'SHOWDOWN') return;
+
+    const updated: GameState = {
+      ...state,
+      players: state.players.map((p: GamePlayer) => ({
+        ...p,
+        isActive: p.isActive && p.chips > 0,
+      })),
+    };
+
+    const stillIn = updated.players.filter(p => p.isActive);
+    if (stillIn.length < 2) {
+      // Persist final P&L to User accounts before closing the game
+      await this.syncChipBalances(updated.players);
+
+      if (stillIn.length === 1 && !this.botService.isBot(stillIn[0].username)) {
+        this.server.to(`room:${code}`).emit('game:over', { winner: stillIn[0] });
+      } else {
+        this.server.to(`room:${code}`).emit('game:over', { winner: stillIn[0] ?? null });
+      }
+      await this.redisState.deleteGameState(code);
+      await this.resetRoom(code);
+      return;
+    }
+
+    const next = startHand(updated);
+    await this.redisState.saveGameState(code, next);
+    this.server.to(`room:${code}`).emit('game:state', this.toPublicState(next));
+
+    for (const player of next.players) {
+      if (player.holeCards.length > 0) {
+        this.server.to(`user:${player.userId}`).emit('game:private-cards', {
+          holeCards: player.holeCards,
+        });
+      }
+    }
+
+    this.server.to(`room:${code}`).emit('chat:message', {
+      username: 'System',
+      message: `Hand #${next.handNumber} starting`,
+      timestamp: new Date().toTimeString().slice(0, 5),
+      isSystem: true,
+    });
+
+    // 2000ms delay so all clients finish their 1700ms hole-card flip animation
+    // before the first bot action fires.
+    this.scheduleBotAction(code, 2000);
+  }
+
+  async initializeHand(
+    roomCode: string,
+    gameId: string,
+    players: Array<{ userId: string; username: string; avatar: string; seatNumber: number; chips: number }>,
+    smallBlind: number,
+    bigBlind: number,
+  ): Promise<void> {
+    const state = initGame(players, smallBlind, bigBlind, gameId, roomCode);
+    const hand = startHand(state);
+    await this.redisState.saveGameState(roomCode, hand);
+    this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(hand));
+    for (const player of hand.players) {
+      if (player.holeCards.length > 0) {
+        this.server.to(`user:${player.userId}`).emit('game:private-cards', {
+          holeCards: player.holeCards,
+        });
+      }
+    }
+    // 2000ms delay so all clients finish their 1700ms hole-card flip animation
+    // before the first bot action fires.
+    this.scheduleBotAction(roomCode, 2000);
+  }
+
+  // ── disconnect fold ──────────────────────────────────────────────────────────
+
+  private async foldOnDisconnect(roomCode: string, userId: string): Promise<void> {
+    // Abort if the player has reconnected with any socket in the last 10 s
+    const sockets = await this.server.in(`user:${userId}`).fetchSockets();
+    if (sockets.length > 0) return;
+
+    const state = await this.redisState.getGameState(roomCode);
+    if (!state || state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
+
+    const current = state.players[state.currentPlayerIndex];
+    if (!current || current.userId !== userId) return;
+
+    try {
+      const prevPhase = state.phase;
+      const next = processAction(state, userId, 'fold');
+      await this.redisState.saveGameState(roomCode, next);
+      this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(next));
+      if (next.phase === 'SHOWDOWN') {
+        await this.persistShowdownResult(next);
+        this.server.to(`room:${roomCode}`).emit('game:showdown', this.buildShowdownPayload(next));
+      } else {
+        this.scheduleBotAction(roomCode, this.getBotDelay(prevPhase, next.phase, 1400));
+      }
+    } catch (err) {
+      console.error(`Disconnect fold error in room ${roomCode}:`, err);
+    }
+  }
+
+  // ── bot auto-play ────────────────────────────────────────────────────────────
+
+  // delayMs = pause before the bot acts; thinking indicator fires at ~120ms
+  private scheduleBotAction(code: string, delayMs = 1400): void {
+    // Emit thinking indicator shortly after scheduling so the UI can show dots
+    setTimeout(async () => {
+      const state = await this.redisState.getGameState(code);
+      if (!state || state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
+      const current = state.players[state.currentPlayerIndex];
+      if (current && this.botService.isBot(current.username)) {
+        this.server.to(`room:${code}`).emit('game:bot-thinking', { userId: current.userId });
+      }
+    }, 120);
+
+    setTimeout(() => void this.executeBotAction(code), delayMs);
+  }
+
+  private async executeBotAction(code: string): Promise<void> {
+    const state = await this.redisState.getGameState(code);
+    if (!state || state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
+
+    const current = state.players[state.currentPlayerIndex];
+    if (!current || !this.botService.isBot(current.username)) return;
+
+    const { action, amount } = this.botService.decideAction(state, current.userId);
+    try {
+      const prevPhase = state.phase;
+      const next = processAction(state, current.userId, action, amount);
+      await this.redisState.saveGameState(code, next);
+      this.server.to(`room:${code}`).emit('game:state', this.toPublicState(next));
+      if (next.phase === 'SHOWDOWN') {
+        await this.persistShowdownResult(next);
+        this.server.to(`room:${code}`).emit('game:showdown', this.buildShowdownPayload(next));
+      } else {
+        this.scheduleBotAction(code, this.getBotDelay(prevPhase, next.phase, 1000));
+      }
+    } catch (err) {
+      console.error(`Bot action error in room ${code}:`, err);
+    }
+  }
+
+  // ── room lifecycle ───────────────────────────────────────────────────────────
+
+  private async resetRoom(code: string): Promise<void> {
+    try {
+      await this.prisma.roomPlayer.deleteMany({ where: { room: { code } } });
+      await this.prisma.room.update({ where: { code }, data: { status: 'WAITING' } });
+    } catch (err) {
+      console.error(`resetRoom error for ${code}:`, err);
+    }
+  }
+
+  // ── database persistence ─────────────────────────────────────────────────────
+
+  private async persistShowdownResult(state: GameState): Promise<void> {
+    if (!state.winners) return;
+    try {
+      await Promise.all(
+        state.players
+          .filter(p => p.isActive)
+          .map(p =>
+            this.prisma.gamePlayer.updateMany({
+              where: { gameId: state.gameId, userId: p.userId },
+              data: { chips: p.chips },
+            })
+          )
+      );
+    } catch (err) {
+      console.error('persistShowdownResult error:', err);
+    }
+  }
+
+  // Net P&L from a 1 000-chip buy-in is written to User.chipBalance when the game ends
+  private async syncChipBalances(players: GamePlayer[]): Promise<void> {
+    const BUY_IN = 1000;
+    await Promise.all(
+      players
+        .filter(p => !this.botService.isBot(p.username))
+        .map(p =>
+          this.prisma.user
+            .update({
+              where: { id: p.userId },
+              data: { chipBalance: { increment: p.chips - BUY_IN } },
+            })
+            .catch(err => console.error('syncChipBalances error:', err))
+        )
+    );
+  }
+
+  // ── helpers ──────────────────────────────────────────────────────────────────
+
+  /**
+   * Returns the bot-action delay in ms, accounting for card-flip animations.
+   * Phase transitions need extra time so clients finish their flip sequences
+   * before the next bot action fires.
+   *   FLOP  : 3 cards flip at 1000/1600/2200ms → wait 3000ms
+   *   TURN/RIVER: 1 card flips at 1000ms (+400ms flip) → wait 2200ms
+   * withinPhaseDelay is used when the phase didn't change.
+   */
+  private getBotDelay(prevPhase: string, nextPhase: string, withinPhaseDelay: number): number {
+    if (nextPhase === 'FLOP')  return 3000;
+    if (nextPhase === 'TURN' || nextPhase === 'RIVER') return 2200;
+    return withinPhaseDelay;
+  }
+
+  private toPublicState(state: GameState): PublicGameState {
+    return {
+      gameId: state.gameId,
+      roomCode: state.roomCode,
+      phase: state.phase,
+      communityCards: state.communityCards,
+      pot: state.pot,
+      dealerIndex: state.dealerIndex,
+      currentPlayerIndex: state.currentPlayerIndex,
+      smallBlind: state.smallBlind,
+      bigBlind: state.bigBlind,
+      currentBet: state.currentBet,
+      minRaise: state.minRaise,
+      handNumber: state.handNumber,
+      winners: state.winners,
+      lastAction: state.lastAction,
+      players: state.players.map(p => ({
+        userId: p.userId,
+        username: p.username,
+        avatar: p.avatar,
+        seatNumber: p.seatNumber,
+        chips: p.chips,
+        currentBet: p.currentBet,
+        totalBet: p.totalBet,
+        isFolded: p.isFolded,
+        isAllIn: p.isAllIn,
+        isActive: p.isActive,
+        hasActed: p.hasActed,
+      })),
+    };
+  }
+
+  private buildShowdownPayload(state: GameState) {
+    return {
+      winners: state.winners,
+      players: state.players
+        .filter(p => p.isActive && !p.isFolded)
+        .map(p => ({ userId: p.userId, username: p.username, holeCards: p.holeCards })),
+    };
+  }
+}
