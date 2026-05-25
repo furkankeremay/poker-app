@@ -27,6 +27,8 @@ COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
 COPY prisma ./prisma
 # Keep the prod schema as the active schema in the image
 COPY prisma/schema.prod.prisma prisma/schema.prisma
+# prisma.config.ts must be in the working dir so `prisma migrate deploy` can read DATABASE_URL
+COPY prisma.config.ts ./
 
 EXPOSE 3001
 
