@@ -11,6 +11,8 @@ COPY prisma/schema.prod.prisma prisma/schema.prisma
 RUN npx prisma generate
 
 RUN npm run build
+# Fail the build immediately if the entry point was not produced
+RUN test -f dist/src/main.js || (echo "ERROR: dist/src/main.js missing after build" && exit 1)
 
 # ── Runtime image ──────────────────────────────────────────────────────────────
 FROM node:22-alpine AS runner
@@ -32,4 +34,4 @@ COPY prisma.config.ts ./
 
 EXPOSE 3001
 
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main"]
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/src/main"]
