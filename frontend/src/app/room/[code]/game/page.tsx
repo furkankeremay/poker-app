@@ -431,7 +431,13 @@ export default function GamePage() {
     if (!token || !code) return;
 
     const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:3001';
-    const socket = io(backendUrl, { auth: { token } });
+    const socket = io(backendUrl, {
+      auth: { token },
+      transports: ['websocket', 'polling'],
+      upgrade: true,
+      reconnection: true,
+      reconnectionAttempts: 5,
+    });
     socketRef.current = socket;
 
     socket.on('connect', () => {
