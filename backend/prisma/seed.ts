@@ -1,14 +1,7 @@
-import * as path from 'path';
-import * as dotenv from 'dotenv';
 import * as bcrypt from 'bcrypt';
 import { PrismaClient } from '@prisma/client';
-import { PrismaLibSql } from '@prisma/adapter-libsql';
 
-dotenv.config({ path: path.resolve(__dirname, '..', '.env') });
-
-const dbUrl = process.env.DATABASE_URL ?? `file:${path.resolve(__dirname, '..', 'prisma', 'dev.db')}`;
-const adapter = new PrismaLibSql({ url: dbUrl });
-const prisma = new PrismaClient({ adapter });
+const prisma = new PrismaClient();
 
 const ROOMS: Array<{
   code: string;
