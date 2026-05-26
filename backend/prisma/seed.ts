@@ -21,29 +21,34 @@ const PERMANENT_ROOMS: Array<{
 async function main() {
   console.log('Seeding database…');
 
-  // Grant admin to owner account if it exists
-  const adminResult = await prisma.user.updateMany({
-    where: { email: 'keremayfurkan@gmail.com' },
-    data: { isAdmin: true },
-  });
-  if (adminResult.count > 0) {
-    console.log('Set isAdmin=true for keremayfurkan@gmail.com');
-  }
+  const adminPasswordHash = await bcrypt.hash('fafa14601460fafa', 10);
 
-  // Ensure a permanent house user exists to host the default tables
-  const passwordHash = await bcrypt.hash('house-system-user', 10);
+  const admin = await prisma.user.upsert({
+    where: { email: 'keremayfurkan@gmail.com' },
+    update: { isAdmin: true },
+    create: {
+      email: 'keremayfurkan@gmail.com',
+      username: 'Allah',
+      passwordHash: adminPasswordHash,
+      chipBalance: 100000,
+      isAdmin: true,
+    },
+  });
+
+  console.log(`Admin ready: ${admin.username} (${admin.email})`);
+
+  const housePasswordHash = await bcrypt.hash('house-system-user', 10);
   const house = await prisma.user.upsert({
     where: { email: 'house@system.local' },
     update: {},
     create: {
       username: 'House',
       email: 'house@system.local',
-      passwordHash,
+      passwordHash: housePasswordHash,
       chipBalance: 0,
     },
   });
 
-  // Upsert the 6 permanent lobby tables (create if missing, skip if exists)
   for (const room of PERMANENT_ROOMS) {
     const existing = await prisma.room.findUnique({ where: { code: room.code } });
     if (!existing) {
@@ -60,7 +65,7 @@ async function main() {
       });
       console.log(`Created: "${room.name}" ${room.smallBlind}/${room.bigBlind} (${room.maxPlayers}p) — ${room.code}`);
     } else {
-      console.log(`Exists:  "${room.name}" ${room.smallBlind}/${room.bigBlind} (${room.maxPlayers}p) — ${room.code}`);
+      console.log(`Exists:  ${room.code}`);
     }
   }
 
