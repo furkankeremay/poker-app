@@ -18,4 +18,4 @@ RUN ls -la dist/ && test -f dist/src/main.js || (echo "ERROR: dist/src/main.js n
 
 EXPOSE 3001
 
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/src/main"]
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/src/main.js"]
