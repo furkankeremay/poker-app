@@ -9,7 +9,7 @@ COPY . .
 # Use production schema (postgresql) before generating client
 COPY prisma/schema.prod.prisma prisma/schema.prisma
 
-RUN npx prisma generate
+RUN npx prisma generate --config prisma.config.ts
 
 RUN npm run build
 
