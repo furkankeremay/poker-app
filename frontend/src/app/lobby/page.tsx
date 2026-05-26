@@ -53,18 +53,17 @@ export default function LobbyPage() {
   const { user, token, logout, setAuth } = useAuthStore();
   const [mounted, setMounted] = useState(false);
 
-  const [modal, setModal] = useState<'create' | 'join' | 'avatar' | null>(null);
+  const [modal, setModal] = useState<'create' | 'avatar' | null>(null);
   const [createForm, setCreateForm] = useState<CreateForm>(DEFAULT_CREATE);
-  const [joinCode, setJoinCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [deletingCode, setDeletingCode] = useState<string | null>(null);
 
   const [rooms, setRooms] = useState<RoomListing[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(false);
   const [stats, setStats] = useState<UserStats | null>(null);
   const [buyingChips, setBuyingChips] = useState(false);
 
-  // Avatar picker state
   const [pendingAvatar, setPendingAvatar] = useState('');
   const [savingAvatar, setSavingAvatar] = useState(false);
 
@@ -103,6 +102,7 @@ export default function LobbyPage() {
 
   if (!mounted || !user) return null;
 
+  const isAdmin = user.isAdmin === true;
   const currentAvatar = user.avatar ?? '🦁';
 
   function openAvatarModal() {
@@ -114,7 +114,6 @@ export default function LobbyPage() {
     setModal(null);
     setError('');
     setCreateForm(DEFAULT_CREATE);
-    setJoinCode('');
   }
 
   async function handleSaveAvatar() {
@@ -145,26 +144,17 @@ export default function LobbyPage() {
     }
   }
 
-  async function handleJoin(e: React.FormEvent) {
-    e.preventDefault();
-    if (joinCode.length !== 6) { setError('Room code must be 6 characters'); return; }
-    setError('');
-    setLoading(true);
+  async function handleDelete(code: string) {
+    if (!confirm(`Delete table ${code}? Players will be returned their chips.`)) return;
+    setDeletingCode(code);
     try {
-      const { data } = await api.post(`/rooms/join/${joinCode.toUpperCase()}`);
-      router.push(`/room/${data.code as string}`);
+      await api.delete(`/rooms/${code}`);
+      setRooms(prev => prev.filter(r => r.code !== code));
     } catch (err) {
-      setError(extractErrMsg(err));
+      alert(extractErrMsg(err));
     } finally {
-      setLoading(false);
+      setDeletingCode(null);
     }
-  }
-
-  async function handleJoinRoom(code: string) {
-    try {
-      await api.post(`/rooms/join/${code}`);
-      router.push(`/room/${code}`);
-    } catch (err) { alert(extractErrMsg(err)); }
   }
 
   async function handleBuyChips() {
@@ -190,6 +180,11 @@ export default function LobbyPage() {
             <span className="text-slate-200 ml-0.5">♣</span>
           </span>
           <span className="text-white font-bold text-lg">Poker Room</span>
+          {isAdmin && (
+            <span className="text-xs bg-amber-900/40 border border-amber-700/40 text-amber-400 px-2 py-0.5 rounded-full font-medium">
+              Admin
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-1.5">
@@ -198,7 +193,6 @@ export default function LobbyPage() {
               {(stats?.chipBalance ?? user.chipBalance).toLocaleString()}
             </span>
           </div>
-          {/* Profile / avatar button */}
           <button
             onClick={openAvatarModal}
             title="Change avatar"
@@ -216,21 +210,17 @@ export default function LobbyPage() {
         </div>
       </header>
 
-      {/* Action buttons */}
-      <div className="bg-[#0a150c] border-b border-[#1a3320] px-4 sm:px-6 py-3 flex gap-3">
-        <button
-          onClick={() => setModal('create')}
-          className="flex items-center gap-2 bg-green-700 hover:bg-green-600 active:bg-green-800 text-white font-semibold px-4 py-2 rounded-lg transition-colors text-sm"
-        >
-          <span>+</span> Create Table
-        </button>
-        <button
-          onClick={() => setModal('join')}
-          className="flex items-center gap-2 bg-[#101e13] hover:bg-[#162a1a] active:bg-[#0d1a10] border border-[#1a3320] hover:border-green-800 text-slate-300 font-semibold px-4 py-2 rounded-lg transition-colors text-sm"
-        >
-          <span>🔑</span> Join by Code
-        </button>
-      </div>
+      {/* Action bar — admin only */}
+      {isAdmin && (
+        <div className="bg-[#0a150c] border-b border-[#1a3320] px-4 sm:px-6 py-3 flex gap-3">
+          <button
+            onClick={() => setModal('create')}
+            className="flex items-center gap-2 bg-green-700 hover:bg-green-600 active:bg-green-800 text-white font-semibold px-4 py-2 rounded-lg transition-colors text-sm"
+          >
+            <span>+</span> Create Table
+          </button>
+        </div>
+      )}
 
       {/* Main layout */}
       <main className="flex-1 flex gap-0 overflow-hidden">
@@ -255,7 +245,7 @@ export default function LobbyPage() {
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <div className="text-5xl mb-4 opacity-30 select-none">♠ ♥ ♦ ♣</div>
               <p className="text-slate-500 text-sm">No active tables right now.</p>
-              <p className="text-slate-600 text-xs mt-1">Be the first to create one!</p>
+              {isAdmin && <p className="text-slate-600 text-xs mt-1">Create one above!</p>}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -263,8 +253,10 @@ export default function LobbyPage() {
                 <RoomCard
                   key={room.id}
                   room={room}
-                  myUsername={user.username}
-                  onJoin={handleJoinRoom}
+                  isAdmin={isAdmin}
+                  deleting={deletingCode === room.code}
+                  onView={() => router.push(`/room/${room.code}`)}
+                  onDelete={() => handleDelete(room.code)}
                 />
               ))}
             </div>
@@ -276,7 +268,6 @@ export default function LobbyPage() {
           <h2 className="text-white font-bold text-base">My Stats</h2>
 
           <div className="bg-[#101e13] border border-[#1a3320] rounded-xl p-4 flex flex-col gap-3">
-            {/* Avatar + username row */}
             <div className="flex items-center gap-3">
               <button
                 onClick={openAvatarModal}
@@ -327,12 +318,12 @@ export default function LobbyPage() {
           )}
 
           <div className="mt-auto pt-4 border-t border-[#1a3320]">
-            <p className="text-slate-600 text-xs text-center">Texas Hold'em Poker</p>
+            <p className="text-slate-600 text-xs text-center">Texas Hold&apos;em Poker</p>
           </div>
         </aside>
       </main>
 
-      {/* ── Modals ──────────────────────────────────────────────────────────────── */}
+      {/* ── Modals ── */}
       {modal && (
         <div
           className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
@@ -341,9 +332,7 @@ export default function LobbyPage() {
           <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-5 sm:p-7 w-full max-w-sm shadow-2xl">
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-white font-bold text-lg">
-                {modal === 'create' ? 'Create Table'
-                  : modal === 'join' ? 'Join by Code'
-                  : 'Choose Avatar'}
+                {modal === 'create' ? 'Create Table' : 'Choose Avatar'}
               </h3>
               <button onClick={closeModal} className="text-slate-500 hover:text-slate-300 text-xl leading-none transition-colors">✕</button>
             </div>
@@ -354,7 +343,6 @@ export default function LobbyPage() {
               </div>
             )}
 
-            {/* Avatar picker */}
             {modal === 'avatar' && (
               <div className="space-y-5">
                 <div className="grid grid-cols-4 gap-3">
@@ -383,7 +371,6 @@ export default function LobbyPage() {
               </div>
             )}
 
-            {/* Create form */}
             {modal === 'create' && (
               <form onSubmit={handleCreate} className="space-y-4">
                 <div className="space-y-1.5">
@@ -426,24 +413,6 @@ export default function LobbyPage() {
                 </button>
               </form>
             )}
-
-            {/* Join form */}
-            {modal === 'join' && (
-              <form onSubmit={handleJoin} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-slate-300">Room Code</label>
-                  <input type="text" value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
-                    required placeholder="ABCDEF" maxLength={6}
-                    className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-3 text-slate-100 placeholder-slate-600 text-center text-xl tracking-[0.5em] font-mono focus:outline-none focus:border-green-600 focus:ring-1 focus:ring-green-600 transition-colors uppercase" />
-                  <p className="text-xs text-slate-600 text-center">6 characters</p>
-                </div>
-                <button type="submit" disabled={loading || joinCode.length !== 6}
-                  className="w-full bg-green-700 hover:bg-green-600 disabled:bg-green-900/50 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition-colors">
-                  {loading ? 'Joining…' : 'Join Table'}
-                </button>
-              </form>
-            )}
           </div>
         </div>
       )}
@@ -451,12 +420,15 @@ export default function LobbyPage() {
   );
 }
 
-function RoomCard({ room, myUsername, onJoin }: {
-  room: RoomListing; myUsername: string; onJoin: (code: string) => void;
+function RoomCard({ room, isAdmin, deleting, onView, onDelete }: {
+  room: RoomListing;
+  isAdmin: boolean;
+  deleting: boolean;
+  onView: () => void;
+  onDelete: () => void;
 }) {
   const isPlaying = room.status === 'PLAYING';
   const isFull = room.playerCount >= room.maxPlayers;
-  const isHost = room.hostUsername === myUsername;
 
   return (
     <div className="bg-[#0d1a10] border border-[#1a3320] rounded-xl p-4 flex flex-col gap-3 hover:border-green-900/60 transition-colors">
@@ -477,19 +449,33 @@ function RoomCard({ room, myUsername, onJoin }: {
       <div className="grid grid-cols-3 gap-2 text-center">
         <Stat label="Blinds" value={`${room.smallBlind}/${room.bigBlind}`} />
         <Stat label="Players" value={`${room.playerCount}/${room.maxPlayers}`} />
-        <Stat label="Host" value={room.hostUsername} truncate />
+        <Stat label="Buy-in" value={`${room.bigBlind * 20}–${room.bigBlind * 100}`} />
       </div>
 
-      <button onClick={() => onJoin(room.code)} disabled={isPlaying || isFull}
-        className={['w-full py-2 rounded-lg text-sm font-semibold transition-colors',
-          isPlaying || isFull
-            ? 'bg-[#101e13] border border-[#1a3320] text-slate-600 cursor-not-allowed'
-            : isHost
-            ? 'bg-[#101e13] border border-green-800/50 text-green-400 hover:bg-green-900/20'
-            : 'bg-green-800 hover:bg-green-700 active:bg-green-900 text-white',
-        ].join(' ')}>
-        {isPlaying ? 'In Progress' : isFull ? 'Full' : isHost ? 'Back to Table' : 'Join Table'}
-      </button>
+      <div className="flex gap-2">
+        <button
+          onClick={onView}
+          className={['flex-1 py-2 rounded-lg text-sm font-semibold transition-colors',
+            isFull && !isPlaying
+              ? 'bg-[#101e13] border border-[#1a3320] text-slate-400 hover:border-green-800/50 hover:text-slate-300'
+              : isPlaying
+              ? 'bg-[#101e13] border border-[#1a3320] text-slate-400 hover:border-blue-800/50 hover:text-slate-300'
+              : 'bg-green-800 hover:bg-green-700 active:bg-green-900 text-white',
+          ].join(' ')}
+        >
+          {isPlaying ? 'Watch' : isFull ? 'View Table' : 'View Table'}
+        </button>
+        {isAdmin && (
+          <button
+            onClick={onDelete}
+            disabled={deleting}
+            title="Delete table"
+            className="px-3 py-2 rounded-lg text-sm text-red-500 hover:text-red-400 bg-red-950/30 hover:bg-red-950/60 border border-red-900/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {deleting ? '…' : '🗑'}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

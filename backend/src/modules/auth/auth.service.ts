@@ -20,6 +20,7 @@ const USER_SELECT = {
   email: true,
   chipBalance: true,
   avatar: true,
+  isAdmin: true,
 } as const;
 
 @Injectable()
@@ -49,13 +50,17 @@ export class AuthService {
       sub: user.id,
       username: user.username,
       email: user.email,
+      isAdmin: user.isAdmin,
     });
 
     return { accessToken, user };
   }
 
   async login(dto: LoginDto) {
-    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+      select: { id: true, username: true, email: true, passwordHash: true, chipBalance: true, avatar: true, isAdmin: true },
+    });
     if (!user) throw new UnauthorizedException('Invalid credentials');
 
     const valid = await bcrypt.compare(dto.password, user.passwordHash);
@@ -65,6 +70,7 @@ export class AuthService {
       sub: user.id,
       username: user.username,
       email: user.email,
+      isAdmin: user.isAdmin,
     });
 
     return {
@@ -75,6 +81,7 @@ export class AuthService {
         email: user.email,
         chipBalance: user.chipBalance,
         avatar: user.avatar,
+        isAdmin: user.isAdmin,
       },
     };
   }

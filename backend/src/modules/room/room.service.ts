@@ -34,15 +34,12 @@ export class RoomService {
         smallBlind: dto.smallBlind,
         bigBlind: dto.bigBlind,
         maxPlayers: dto.maxPlayers,
-        roomPlayers: {
-          create: { userId, seatNumber: 1, chips: 1000 },
-        },
       },
       include: ROOM_INCLUDE,
     });
   }
 
-  async join(userId: string, code: string) {
+  async sit(userId: string, code: string, buyIn: number) {
     const room = await this.prisma.room.findUnique({
       where: { code },
       include: { roomPlayers: true },
@@ -50,18 +47,88 @@ export class RoomService {
     if (!room) throw new NotFoundException('Room not found');
     if (room.status !== 'WAITING') throw new BadRequestException('Game already in progress');
 
-    const alreadyIn = room.roomPlayers.some((p) => p.userId === userId);
-    if (!alreadyIn) {
-      if (room.roomPlayers.length >= room.maxPlayers) {
-        throw new BadRequestException('Room is full');
-      }
-      const seatNumber = this.nextAvailableSeat(room.roomPlayers.map((p) => p.seatNumber));
-      await this.prisma.roomPlayer.create({
-        data: { roomId: room.id, userId, seatNumber, chips: 1000 },
-      });
+    const already = room.roomPlayers.find(p => p.userId === userId);
+    if (already) throw new BadRequestException('Already seated');
+
+    if (room.roomPlayers.length >= room.maxPlayers) {
+      throw new BadRequestException('Room is full');
     }
 
-    return this.findByCode(code);
+    const minBuyIn = room.bigBlind * 20;
+    const maxBuyIn = room.bigBlind * 100;
+    if (buyIn < minBuyIn || buyIn > maxBuyIn) {
+      throw new BadRequestException(
+        `Buy-in must be between ${minBuyIn} and ${maxBuyIn} chips (20x–100x BB)`,
+      );
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+    if (user.chipBalance < buyIn) {
+      throw new BadRequestException('Insufficient chip balance');
+    }
+
+    const seatNumber = this.nextAvailableSeat(room.roomPlayers.map(p => p.seatNumber));
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { chipBalance: { decrement: buyIn } },
+      }),
+      this.prisma.roomPlayer.create({
+        data: { roomId: room.id, userId, seatNumber, chips: buyIn },
+      }),
+    ]);
+
+    const newPlayerCount = room.roomPlayers.length + 1;
+    if (newPlayerCount >= room.maxPlayers) {
+      return this.autoStart(code);
+    }
+
+    return { room: await this.findByCode(code), game: null };
+  }
+
+  async leave(userId: string, code: string) {
+    const room = await this.prisma.room.findUnique({
+      where: { code },
+      include: { roomPlayers: true },
+    });
+    if (!room) throw new NotFoundException('Room not found');
+
+    const seat = room.roomPlayers.find(p => p.userId === userId);
+    if (!seat) throw new BadRequestException('Not seated in this room');
+
+    if (room.status === 'PLAYING') {
+      throw new BadRequestException('Cannot leave while game is in progress — fold first');
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { chipBalance: { increment: seat.chips } },
+      }),
+      this.prisma.roomPlayer.delete({ where: { id: seat.id } }),
+    ]);
+
+    return { success: true };
+  }
+
+  async deleteRoom(code: string) {
+    const room = await this.prisma.room.findUnique({ where: { code } });
+    if (!room) throw new NotFoundException('Room not found');
+
+    const players = await this.prisma.roomPlayer.findMany({ where: { roomId: room.id } });
+    await this.prisma.$transaction([
+      ...players.map(p =>
+        this.prisma.user.update({
+          where: { id: p.userId },
+          data: { chipBalance: { increment: p.chips } },
+        }),
+      ),
+      this.prisma.room.delete({ where: { code } }),
+    ]);
+
+    return { success: true };
   }
 
   async findByCode(code: string) {
@@ -73,15 +140,14 @@ export class RoomService {
     return room;
   }
 
-  async startGame(userId: string, code: string) {
+  async startGame(code: string) {
     const room = await this.prisma.room.findUnique({
       where: { code },
       include: { roomPlayers: true },
     });
     if (!room) throw new NotFoundException('Room not found');
-    if (room.hostId !== userId) throw new ForbiddenException('Only the host can start the game');
     if (room.status !== 'WAITING') throw new BadRequestException('Game already started');
-    if (room.roomPlayers.length < 1) throw new BadRequestException('Need at least 1 player');
+    if (room.roomPlayers.length < 2) throw new BadRequestException('Need at least 2 players');
 
     const game = await this.prisma.game.create({
       data: {
@@ -111,33 +177,6 @@ export class RoomService {
     return { room: updatedRoom, game };
   }
 
-  async addBot(hostId: string, code: string) {
-    const room = await this.prisma.room.findUnique({
-      where: { code },
-      include: { roomPlayers: true },
-    });
-    if (!room) throw new NotFoundException('Room not found');
-    if (room.hostId !== hostId) throw new ForbiddenException('Only the host can add bots');
-    if (room.status !== 'WAITING') throw new BadRequestException('Cannot add bots after game started');
-    if (room.roomPlayers.length >= room.maxPlayers) throw new BadRequestException('Room is full');
-
-    const tag = Date.now().toString(36).toUpperCase().slice(-5);
-    const username = `Bot_${tag}`;
-    const email = `${username.toLowerCase()}@poker-bot.local`;
-    const passwordHash = await bcrypt.hash(`bot-${tag}`, 4);
-
-    const botUser = await this.prisma.user.create({
-      data: { username, email, passwordHash, chipBalance: 0 },
-    });
-
-    const seatNumber = this.nextAvailableSeat(room.roomPlayers.map(p => p.seatNumber));
-    await this.prisma.roomPlayer.create({
-      data: { roomId: room.id, userId: botUser.id, seatNumber, chips: 1000 },
-    });
-
-    return this.findByCode(code);
-  }
-
   async listRooms() {
     const rooms = await this.prisma.room.findMany({
       where: { status: { in: ['WAITING', 'PLAYING'] } },
@@ -158,6 +197,10 @@ export class RoomService {
       playerCount: r.roomPlayers.length,
       hostUsername: r.host.username,
     }));
+  }
+
+  private async autoStart(code: string) {
+    return this.startGame(code);
   }
 
   private async generateUniqueCode(): Promise<string> {

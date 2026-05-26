@@ -15,6 +15,7 @@ model User {
   passwordHash String
   chipBalance  Int      @default(10000)
   avatar       String   @default("🦁")
+  isAdmin      Boolean  @default(false)
   createdAt    DateTime @default(now())
 
   roomsHosted  Room[]       @relation("RoomHost")

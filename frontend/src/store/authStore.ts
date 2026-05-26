@@ -6,6 +6,7 @@ export interface AuthUser {
   email: string;
   chipBalance: number;
   avatar: string;
+  isAdmin?: boolean;
 }
 
 interface AuthState {

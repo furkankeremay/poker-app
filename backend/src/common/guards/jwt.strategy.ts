@@ -6,6 +6,7 @@ export interface JwtPayload {
   sub: string;
   username: string;
   email: string;
+  isAdmin?: boolean;
 }
 
 @Injectable()
@@ -23,6 +24,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       userId: payload.sub,
       username: payload.username,
       email: payload.email,
+      isAdmin: payload.isAdmin ?? false,
     };
   }
 }

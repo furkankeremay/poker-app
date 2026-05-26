@@ -4,6 +4,7 @@ export interface AuthenticatedUser {
   userId: string;
   username: string;
   email: string;
+  isAdmin: boolean;
 }
 
 export const CurrentUser = createParamDecorator(

@@ -1,13 +1,14 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
-  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { AdminGuard } from '../../common/guards/admin.guard';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { RoomService } from './room.service';
@@ -28,56 +29,69 @@ export class RoomController {
   }
 
   @Post('create')
+  @UseGuards(AdminGuard)
   create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateRoomDto) {
     return this.roomService.create(user.userId, dto);
   }
 
-  @Post('join/:code')
-  join(
+  @Post(':code/sit')
+  async sit(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('code') code: string,
+    @Body('buyIn') buyIn: number,
+  ) {
+    const { room, game } = await this.roomService.sit(
+      user.userId,
+      code.toUpperCase(),
+      buyIn,
+    );
+
+    if (game) {
+      const players = game.gamePlayers.map((gp: {
+        userId: string;
+        seatNumber: number;
+        chips: number;
+        user: { id: string; username: string; avatar: string };
+      }) => ({
+        userId: gp.userId,
+        username: gp.user.username,
+        avatar: gp.user.avatar,
+        seatNumber: gp.seatNumber,
+        chips: gp.chips,
+      }));
+
+      await this.gameGateway.initializeHand(
+        code.toUpperCase(),
+        game.id,
+        players,
+        room.smallBlind,
+        room.bigBlind,
+      );
+    }
+
+    return room;
+  }
+
+  @Post(':code/leave')
+  async leave(
     @CurrentUser() user: AuthenticatedUser,
     @Param('code') code: string,
   ) {
-    return this.roomService.join(user.userId, code.toUpperCase());
+    const result = await this.roomService.leave(user.userId, code.toUpperCase());
+    this.gameGateway.server?.to(`room:${code.toUpperCase()}`).emit('player-left', { userId: user.userId });
+    return result;
+  }
+
+  @Delete(':code')
+  @UseGuards(AdminGuard)
+  async deleteRoom(@Param('code') code: string) {
+    const result = await this.roomService.deleteRoom(code.toUpperCase());
+    this.gameGateway.server?.to(`room:${code.toUpperCase()}`).emit('room-deleted', {});
+    return result;
   }
 
   @Get(':code')
   getRoom(@Param('code') code: string) {
     return this.roomService.findByCode(code.toUpperCase());
-  }
-
-  @Post(':code/add-bot')
-  addBot(@CurrentUser() user: AuthenticatedUser, @Param('code') code: string) {
-    return this.roomService.addBot(user.userId, code.toUpperCase());
-  }
-
-  @Patch(':code/start')
-  async startGame(
-    @CurrentUser() user: AuthenticatedUser,
-    @Param('code') code: string,
-  ) {
-    const { room, game } = await this.roomService.startGame(user.userId, code.toUpperCase());
-
-    const players = game.gamePlayers.map((gp: {
-      userId: string;
-      seatNumber: number;
-      chips: number;
-      user: { id: string; username: string; avatar: string };
-    }) => ({
-      userId: gp.userId,
-      username: gp.user.username,
-      avatar: gp.user.avatar,
-      seatNumber: gp.seatNumber,
-      chips: gp.chips,
-    }));
-
-    await this.gameGateway.initializeHand(
-      code.toUpperCase(),
-      game.id,
-      players,
-      room.smallBlind,
-      room.bigBlind,
-    );
-
-    return room;
   }
 }
