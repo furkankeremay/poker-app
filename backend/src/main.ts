@@ -11,7 +11,7 @@ async function bootstrap() {
     ? process.env.CORS_ORIGIN.split(',').map(s => s.trim())
     : ['http://localhost:3000'];
   app.enableCors({
-    origin: (origin, callback) => {
+    origin: (origin: string | undefined, callback: (err: Error | null, allow?: boolean) => void) => {
       if (!origin || allowed.includes(origin) || origin.endsWith('.vercel.app')) {
         callback(null, true);
       } else {
