@@ -49,9 +49,9 @@ async function main() {
     },
   });
 
-  for (const room of PERMANENT_ROOMS) {
-    const existing = await prisma.room.findUnique({ where: { code: room.code } });
-    if (!existing) {
+  const roomCount = await prisma.room.count();
+  if (roomCount === 0) {
+    for (const room of PERMANENT_ROOMS) {
       await prisma.room.create({
         data: {
           code: room.code,
@@ -64,9 +64,9 @@ async function main() {
         },
       });
       console.log(`Created: "${room.name}" ${room.smallBlind}/${room.bigBlind} (${room.maxPlayers}p) — ${room.code}`);
-    } else {
-      console.log(`Exists:  ${room.code}`);
     }
+  } else {
+    console.log(`Rooms exist (${roomCount} total) — skipping room creation.`);
   }
 
   console.log('Done.');
