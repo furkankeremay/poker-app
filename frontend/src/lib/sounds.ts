@@ -115,29 +115,57 @@ class SoundManager {
     this.osc(ctx, 'sine', 900, 0.08, 0.04, 500);
   }
 
-  // ── Chip bet — ceramic clink (bet / call / raise) ─────────────────────────
-  chipBet(): void {
+  // ── Chip bet — stacked ceramic chip clicks (bet / call / raise) ──────────
+  // chipCount 1–5 controls how many chips clack onto the pile
+  chipBet(chipCount = 2): void {
     if (this._muted) return;
     const ctx = this.ac();
     if (!ctx) return;
-    const now = ctx.currentTime;
 
-    // Primary clink tone
-    this.osc(ctx, 'sine', 1250, 0.18, 0.13, 750);
-    // Softer second partial for realism
-    this.osc(ctx, 'sine', 2100, 0.07, 0.08, 1200);
-    // Subtle noise attack
-    const src = this.noise(ctx, 0.03);
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.value = 4000;
-    bp.Q.value = 0.5;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.12, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
-    src.connect(bp).connect(g).connect(ctx.destination);
-    src.start(now);
-    src.stop(now + 0.04);
+    const count = Math.max(1, Math.min(5, Math.round(chipCount)));
+
+    for (let i = 0; i < count; i++) {
+      const t = ctx.currentTime + i * 0.042; // stagger each chip 42 ms apart
+
+      // ── Sharp attack transient (ceramic contact noise) ──
+      const atk = this.noise(ctx, 0.016);
+      const hp  = ctx.createBiquadFilter();
+      hp.type          = 'highpass';
+      hp.frequency.value = 4200;
+      const atkG = ctx.createGain();
+      atkG.gain.setValueAtTime(0.30, t);
+      atkG.gain.exponentialRampToValueAtTime(0.0001, t + 0.016);
+      atk.connect(hp).connect(atkG).connect(ctx.destination);
+      atk.start(t);
+      atk.stop(t + 0.018);
+
+      // ── Ceramic ring — fundamental ──
+      const baseFreq = 1180 + (Math.random() - 0.5) * 160;
+      const ring = ctx.createOscillator();
+      const ringG = ctx.createGain();
+      ring.type = 'sine';
+      ring.frequency.setValueAtTime(baseFreq, t);
+      ring.frequency.exponentialRampToValueAtTime(baseFreq * 0.62, t + 0.20);
+      ringG.gain.setValueAtTime(0.0001, t);
+      ringG.gain.linearRampToValueAtTime(0.24, t + 0.005);
+      ringG.gain.exponentialRampToValueAtTime(0.0001, t + 0.20);
+      ring.connect(ringG).connect(ctx.destination);
+      ring.start(t);
+      ring.stop(t + 0.22);
+
+      // ── Second partial (adds ceramic brightness) ──
+      const ring2 = ctx.createOscillator();
+      const ring2G = ctx.createGain();
+      ring2.type = 'sine';
+      ring2.frequency.setValueAtTime(baseFreq * 1.72, t);
+      ring2.frequency.exponentialRampToValueAtTime(baseFreq * 1.72 * 0.70, t + 0.10);
+      ring2G.gain.setValueAtTime(0.0001, t);
+      ring2G.gain.linearRampToValueAtTime(0.08, t + 0.004);
+      ring2G.gain.exponentialRampToValueAtTime(0.0001, t + 0.10);
+      ring2.connect(ring2G).connect(ctx.destination);
+      ring2.start(t);
+      ring2.stop(t + 0.12);
+    }
   }
 
   // ── Chip win — cascading clinks (pot awarded to winner) ───────────────────
@@ -185,28 +213,55 @@ class SoundManager {
     });
   }
 
-  // ── Fold — quiet descending paper slide ───────────────────────────────────
+  // ── Fold — card slide across felt then soft thud ─────────────────────────
   fold(): void {
     if (this._muted) return;
     const ctx = this.ac();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const dur = 0.22;
 
-    const src = this.noise(ctx, dur);
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.Q.value = 1.2;
-    bp.frequency.setValueAtTime(900, now);
-    bp.frequency.exponentialRampToValueAtTime(180, now + dur);
+    // Initial rustle — brief high-mid noise burst as fingers release cards
+    const rustle = this.noise(ctx, 0.028);
+    const rustleBp = ctx.createBiquadFilter();
+    rustleBp.type = 'bandpass';
+    rustleBp.frequency.setValueAtTime(3200, now);
+    rustleBp.Q.value = 0.6;
+    const rustleG = ctx.createGain();
+    rustleG.gain.setValueAtTime(0.0001, now);
+    rustleG.gain.linearRampToValueAtTime(0.18, now + 0.006);
+    rustleG.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
+    rustle.connect(rustleBp).connect(rustleG).connect(ctx.destination);
+    rustle.start(now);
+    rustle.stop(now + 0.03);
 
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.14, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    // Long slide — bandpass noise sweeping from mid down to low (card on felt)
+    const slideDur = 0.21;
+    const slide = this.noise(ctx, slideDur);
+    const slideBp = ctx.createBiquadFilter();
+    slideBp.type = 'bandpass';
+    slideBp.Q.value = 0.9;
+    slideBp.frequency.setValueAtTime(1600, now + 0.010);
+    slideBp.frequency.exponentialRampToValueAtTime(240, now + 0.010 + slideDur);
+    const slideG = ctx.createGain();
+    slideG.gain.setValueAtTime(0.0001, now + 0.010);
+    slideG.gain.linearRampToValueAtTime(0.15, now + 0.022);
+    slideG.gain.exponentialRampToValueAtTime(0.0001, now + 0.010 + slideDur);
+    slide.connect(slideBp).connect(slideG).connect(ctx.destination);
+    slide.start(now + 0.010);
+    slide.stop(now + 0.010 + slideDur + 0.01);
 
-    src.connect(bp).connect(g).connect(ctx.destination);
-    src.start(now);
-    src.stop(now + dur + 0.01);
+    // Felt thud — short lowpass thump as cards land face-down
+    const thudT = now + 0.165;
+    const thud = this.noise(ctx, 0.045);
+    const thudLp = ctx.createBiquadFilter();
+    thudLp.type = 'lowpass';
+    thudLp.frequency.value = 190;
+    const thudG = ctx.createGain();
+    thudG.gain.setValueAtTime(0.22, thudT);
+    thudG.gain.exponentialRampToValueAtTime(0.0001, thudT + 0.045);
+    thud.connect(thudLp).connect(thudG).connect(ctx.destination);
+    thud.start(thudT);
+    thud.stop(thudT + 0.05);
   }
 
   // ── Your turn — soft bell ding ────────────────────────────────────────────

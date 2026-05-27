@@ -499,11 +499,16 @@ export default function GamePage() {
           if (['call', 'bet', 'raise', 'allin'].includes(action)) {
             const pos = seatPosMapRef.current.get(userId);
             if (pos) {
+              const { amount } = state.lastAction!;
+              const bb = state.bigBlind;
+              const bbs = (amount ?? 0) / (bb || 1);
+              const chipCount = bbs < 5 ? 1 : bbs < 15 ? 2 : bbs < 40 ? 3 : bbs < 80 ? 4 : 5;
+              const flightCount = Math.max(1, Math.min(5, chipCount));
               // slight delay so the seat map is updated from this render first
               setTimeout(() => {
-                addChipFlights(pos, [50, 50], 2);
+                addChipFlights(pos, [50, 50], flightCount);
                 setPotPulseKey(k => k + 1);
-                sounds.chipBet();
+                sounds.chipBet(chipCount);
               }, 60);
             }
           } else if (action === 'check') {
