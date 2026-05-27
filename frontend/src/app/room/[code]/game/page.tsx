@@ -7,6 +7,7 @@ import type { Socket } from 'socket.io-client';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
 import type { Card, PublicGameState, PublicPlayer, ShowdownData, WinnerInfo } from '@/types/game';
+import type { Room } from '@/types/room';
 import { sounds } from '@/lib/sounds';
 
 // ─── constants ────────────────────────────────────────────────────────────────
@@ -298,7 +299,20 @@ function ActionBadge({ badge }: { badge: { action: string; amount?: number; id: 
   );
 }
 
-function GhostSeat() {
+function GhostSeat({ onClick }: { onClick?: () => void } = {}) {
+  if (onClick) {
+    return (
+      <button
+        onClick={onClick}
+        className="flex flex-col items-center gap-1 group cursor-pointer opacity-55 hover:opacity-90 transition-opacity"
+      >
+        <div className="w-11 h-11 rounded-full border-2 border-dashed border-green-700 group-hover:border-green-400 flex items-center justify-center transition-colors">
+          <span className="text-xs font-medium text-green-700 group-hover:text-green-400 transition-colors">+</span>
+        </div>
+        <span className="text-[9px] sm:text-[10px] text-green-700 group-hover:text-green-400 font-medium transition-colors whitespace-nowrap">Sit Down</span>
+      </button>
+    );
+  }
   return (
     <div className="flex flex-col items-center gap-1 pointer-events-none" style={{ opacity: 0.22 }}>
       <div className="flex gap-0.5">
@@ -387,6 +401,13 @@ export default function GamePage() {
   // so the Zustand store starts with token=null. We show a neutral loading screen
   // until the component mounts and the real auth state is readable.
   const [mounted,         setMounted]         = useState(false);
+  const [waitingRoom,     setWaitingRoom]     = useState<Room | null>(null);
+  const [buyInModal,      setBuyInModal]      = useState(false);
+  const [buyIn,           setBuyIn]           = useState(0);
+  const [sitting,         setSitting]         = useState(false);
+  const [sitError,        setSitError]        = useState('');
+  const [wLeaving,        setWLeaving]        = useState(false);
+  const [addingBot,       setAddingBot]       = useState(false);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -396,13 +417,24 @@ export default function GamePage() {
     if (mounted && !token) router.replace('/login');
   }, [mounted, token, router]);
 
-  // ── fetch room maxPlayers (needed to render empty ghost seats) ─────────────
+  // ── fetch room data (maxPlayers for ghost seats; full data when waiting) ────
   useEffect(() => {
     if (!token || !code) return;
-    api.get<{ maxPlayers: number }>(`/rooms/${code}`)
+    api.get<Room>(`/rooms/${code}`)
       .then(({ data }) => setRoomMaxPlayers(data.maxPlayers))
-      .catch(() => { /* ignore; falls back to player count */ });
+      .catch(() => {});
   }, [token, code]);
+
+  // ── poll room state while in waiting mode ──────────────────────────────────
+  useEffect(() => {
+    if (!waitingRoom || gameState) return;
+    const id = setInterval(() => {
+      api.get<Room>(`/rooms/${code}`)
+        .then(({ data }) => setWaitingRoom(data))
+        .catch(() => {});
+    }, 3000);
+    return () => clearInterval(id);
+  }, [!!waitingRoom, !!gameState, code]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── chip flight helper ─────────────────────────────────────────────────────
   const addChipFlights = useCallback((
@@ -455,7 +487,7 @@ export default function GamePage() {
     });
 
     socket.on('game:state', (state: PublicGameState) => {
-      // Any state update means a bot finished thinking — clear the indicator
+      setWaitingRoom(null);
       setThinkingBotId(null);
 
       // Bet chip animation: fire when someone calls/bets/raises
@@ -590,7 +622,9 @@ export default function GamePage() {
     });
 
     socket.on('game:not-found', () => {
-      router.replace(`/room/${code}`);
+      api.get<Room>(`/rooms/${code}`)
+        .then(({ data }) => setWaitingRoom(data))
+        .catch(() => {});
     });
 
     socket.on('game:over', () => {
@@ -698,6 +732,44 @@ export default function GamePage() {
     socketRef.current?.emit('chat:message', { roomCode: code, message: msg });
   }, [code]);
 
+  // ── waiting-room REST actions ──────────────────────────────────────────────
+  async function handleSitWaiting() {
+    if (!waitingRoom) return;
+    setSitting(true); setSitError('');
+    try {
+      const { data } = await api.post<Room>(`/rooms/${code}/sit`, { buyIn });
+      setBuyInModal(false);
+      if (data.status !== 'PLAYING') setWaitingRoom(data);
+      // If PLAYING, game:state will arrive via socket and clear waitingRoom
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setSitError(msg ?? 'Failed to sit down');
+    } finally { setSitting(false); }
+  }
+
+  async function handleLeaveWaiting() {
+    setWLeaving(true);
+    try {
+      await api.post(`/rooms/${code}/leave`);
+      const { data } = await api.get<Room>(`/rooms/${code}`);
+      setWaitingRoom(data);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      alert(msg ?? 'Failed to leave seat');
+    } finally { setWLeaving(false); }
+  }
+
+  async function handleAddBot() {
+    setAddingBot(true);
+    try {
+      const { data } = await api.post<Room>(`/rooms/${code}/add-bot`);
+      if (data.status !== 'PLAYING') setWaitingRoom(data);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      alert(msg ?? 'Failed to add bot');
+    } finally { setAddingBot(false); }
+  }
+
   // ── chat auto-scroll ───────────────────────────────────────────────────────
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -714,21 +786,237 @@ export default function GamePage() {
     );
   }
 
-  if (socketStatus !== 'connected' || !gameState) {
+  if (socketStatus === 'error') {
     return (
       <div className="min-h-screen game-bg flex flex-col items-center justify-center gap-3">
-        {socketStatus === 'error' ? (
-          <>
-            <p className="text-red-400 text-sm">{error || 'Connection failed'}</p>
-            <button onClick={() => router.push(`/room/${code}`)} className="text-green-500 hover:text-green-400 text-sm transition-colors">
-              ← Back to room
+        <p className="text-red-400 text-sm">{error || 'Connection failed'}</p>
+        <button onClick={() => router.push('/lobby')} className="text-green-500 hover:text-green-400 text-sm transition-colors">
+          ← Back to lobby
+        </button>
+      </div>
+    );
+  }
+
+  // ── Waiting-room mode: socket connected, no active game yet ───────────────
+  if (socketStatus === 'connected' && waitingRoom && !gameState) {
+    const isAdmin      = user?.isAdmin === true;
+    const seatedPlayer = waitingRoom.roomPlayers.find(p => p.user.id === (user?.id ?? '')) ?? null;
+    const isSeated     = seatedPlayer !== null;
+    const playerCount  = waitingRoom.roomPlayers.length;
+    const isFull       = playerCount >= waitingRoom.maxPlayers;
+    const minBuyIn     = waitingRoom.bigBlind * 20;
+    const maxBuyIn     = waitingRoom.bigBlind * 100;
+    const myChips      = user?.chipBalance ?? 0;
+    const wSeatMap     = new Map<number, Room['roomPlayers'][number]>();
+    for (const p of waitingRoom.roomPlayers) wSeatMap.set(p.seatNumber, p);
+    const wPositions   = computeSeatPositions(waitingRoom.maxPlayers);
+
+    function openBuyIn() {
+      const def = Math.min(Math.max(waitingRoom!.bigBlind * 40, minBuyIn), Math.min(maxBuyIn, myChips));
+      setBuyIn(def); setSitError(''); setBuyInModal(true);
+    }
+
+    return (
+      <div className="h-screen overflow-hidden game-bg flex flex-col select-none">
+
+        {/* Header */}
+        <header className="flex-none bg-[#0d1a10] border-b border-[#1a3320] px-3 sm:px-4 py-2 flex items-center justify-between text-sm">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button onClick={() => router.push('/lobby')} className="text-slate-500 hover:text-slate-300 shrink-0">←</button>
+            <span className="text-white font-semibold truncate max-w-32 sm:max-w-none">{waitingRoom.name}</span>
+            <span className="bg-yellow-900/50 text-yellow-400 border border-yellow-800/50 text-xs px-2 py-0.5 rounded-full shrink-0">
+              Waiting
+            </span>
+            <span className="text-slate-500 text-xs hidden sm:inline">
+              {waitingRoom.smallBlind}/{waitingRoom.bigBlind} blinds · {playerCount}/{waitingRoom.maxPlayers} players
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            {user && (
+              <div className="flex items-center gap-1.5 bg-[#101e13] border border-[#1a3320] rounded-lg px-2 py-1">
+                <span className="text-yellow-500">🪙</span>
+                <span className="text-yellow-400 font-semibold">{user.chipBalance.toLocaleString()}</span>
+              </div>
+            )}
+            <button className="sm:hidden text-slate-400 hover:text-slate-200 text-lg leading-none" onClick={() => setChatOpen(o => !o)}>💬</button>
+            <button onClick={() => setMuted(sounds.toggleMute())} className="text-slate-400 hover:text-slate-200 text-lg leading-none">
+              {muted ? '🔇' : '🔊'}
             </button>
-          </>
-        ) : (
-          <p className="text-slate-500 text-sm animate-pulse">
-            {socketStatus === 'connecting' ? 'Connecting to game server…' : 'Loading game state…'}
-          </p>
+            <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Sign out</button>
+          </div>
+        </header>
+
+        {/* Table */}
+        <div className="flex-1 min-h-0 relative overflow-hidden">
+          <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-4">
+            <div className="relative w-full max-w-240" style={{ aspectRatio: '7/4', maxHeight: '100%' }}>
+              {/* Wood rail */}
+              <div className="absolute left-[5.5%] right-[5.5%] top-[2.5%] bottom-[2.5%] rounded-[50%]"
+                style={{ background: 'linear-gradient(145deg, #7a4420 0%, #4d2a0e 40%, #6b3818 70%, #3d2008 100%)', boxShadow: '0 0 80px rgba(0,0,0,0.85), 0 4px 40px rgba(0,0,0,0.6)' }} />
+              {/* Gold ring */}
+              <div className="absolute left-[6.5%] right-[6.5%] top-[3.5%] bottom-[3.5%] rounded-[50%]"
+                style={{ background: 'linear-gradient(135deg, #c9a227 0%, #b8860b 40%, #d4a832 70%, #a07010 100%)' }} />
+              {/* Felt */}
+              <div className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%]"
+                style={{ background: 'radial-gradient(ellipse at 50% 42%, #21663a 0%, #1a7a2e 28%, #166328 55%, #0f4d1e 78%, #0a3d18 100%)', boxShadow: 'inset 0 0 60px rgba(0,0,0,0.45), inset 0 0 120px rgba(0,0,0,0.25)' }} />
+
+              {/* Center label */}
+              <div className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%] flex flex-col items-center justify-center gap-1 pointer-events-none">
+                <span className="text-[10px] sm:text-xs text-green-900/60 font-medium tracking-widest uppercase select-none">Texas Hold&apos;em</span>
+                <div className="flex items-center gap-2 text-sm select-none">
+                  <span className="text-slate-700">♠</span><span className="text-red-900/70">♥</span>
+                  <span className="text-red-900/70">♦</span><span className="text-slate-700">♣</span>
+                </div>
+                <span className="text-[10px] text-green-900/50 font-mono select-none">{waitingRoom.smallBlind}/{waitingRoom.bigBlind}</span>
+              </div>
+
+              {/* Seats */}
+              {wPositions.map(([left, top], idx) => {
+                const seatNum = idx + 1;
+                const player  = wSeatMap.get(seatNum) ?? null;
+                const isMe    = player?.user.id === (user?.id ?? '');
+                return (
+                  <div key={seatNum} className="absolute" style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%, -50%)' }}>
+                    {player ? (
+                      <div className={`flex flex-col items-center gap-0.5 origin-center ${isMe ? 'scale-[0.9] sm:scale-110' : 'scale-75 sm:scale-90'}`}>
+                        <div className={`w-11 h-11 rounded-full border-2 flex items-center justify-center text-2xl bg-[#0d1a10] shadow-lg ${isMe ? 'ring-2 ring-green-500 ring-offset-1 ring-offset-[#0f4d1e] border-green-600' : 'border-[#2a4a30]'}`}>
+                          {player.user.avatar ?? '🦁'}
+                        </div>
+                        <div className={`rounded-full px-2 py-0.5 text-[10px] font-semibold shadow max-w-[72px] truncate text-center ${isMe ? 'bg-green-800 text-green-100' : 'bg-slate-800 text-slate-200'}`}>
+                          {player.user.username}
+                        </div>
+                        <div className="flex items-center gap-0.5 text-xs">
+                          <span className="text-yellow-500">🪙</span>
+                          <span className="text-yellow-300 font-medium">{player.chips.toLocaleString()}</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="scale-75 sm:scale-100 origin-center">
+                        <GhostSeat onClick={!isSeated && !isFull ? openBuyIn : undefined} />
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Bottom status */}
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-10">
+            {isSeated ? (
+              <>
+                <p className="text-slate-400 text-xs whitespace-nowrap">
+                  {playerCount >= 2 ? 'Game starting…' : 'Waiting for 1 more player to start…'}
+                </p>
+                <div className="flex gap-2">
+                  {isAdmin && !isFull && (
+                    <button onClick={handleAddBot} disabled={addingBot}
+                      className="px-4 py-2 rounded-xl text-sm font-semibold border border-amber-800/50 text-amber-400 hover:bg-amber-950/30 transition-colors disabled:opacity-50">
+                      {addingBot ? 'Adding…' : '+ Add Bot'}
+                    </button>
+                  )}
+                  <button onClick={handleLeaveWaiting} disabled={wLeaving}
+                    className="px-5 py-2 rounded-xl text-sm font-semibold border border-red-900/50 text-red-400 hover:bg-red-950/30 transition-colors disabled:opacity-50">
+                    {wLeaving ? 'Leaving…' : 'Leave Seat'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-slate-600 text-xs whitespace-nowrap">
+                  {playerCount > 0 ? `${playerCount} player${playerCount !== 1 ? 's' : ''} seated — click any empty seat to join` : 'Click any empty seat to sit down'}
+                </p>
+                {isAdmin && !isFull && (
+                  <button onClick={handleAddBot} disabled={addingBot}
+                    className="px-4 py-2 rounded-xl text-sm font-semibold border border-amber-800/50 text-amber-400 hover:bg-amber-950/30 transition-colors disabled:opacity-50">
+                    {addingBot ? 'Adding…' : '+ Add Bot'}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Chat panel */}
+        <div className={['fixed z-30 left-2 top-1/2 bottom-3 w-64 flex flex-col', 'bg-[#0d1a10]/95 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl', 'transition-transform duration-300', chatOpen ? 'translate-x-0' : '-translate-x-[calc(100%+10px)]', 'sm:translate-x-0'].join(' ')}>
+          <div className="flex-none flex items-center justify-between px-3 py-2 border-b border-[#1a3320]">
+            <span className="text-slate-300 text-xs font-semibold tracking-wide uppercase">Chat</span>
+            <button className="sm:hidden text-slate-500 hover:text-slate-300 text-sm" onClick={() => setChatOpen(false)}>✕</button>
+          </div>
+          <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0">
+            {chatMessages.map(msg => msg.isSystem ? (
+              <p key={msg.id} className="text-slate-500 italic text-[10px] text-center py-0.5">{msg.message}</p>
+            ) : (
+              <div key={msg.id} className="text-[11px] leading-snug wrap-break-word">
+                <span className={`font-bold ${chatColorFor(msg.username, user?.username)}`}>{msg.username}</span>
+                <span className="text-slate-600 ml-1 text-[9px]">{msg.timestamp}</span>
+                <span className="text-slate-300 ml-1">{msg.message}</span>
+              </div>
+            ))}
+            <div ref={chatEndRef} />
+          </div>
+          <div className="flex-none flex justify-around px-2 py-1.5 border-t border-[#1a3320]">
+            {['👍', '😂', '😮', '😢', '😡', '🔥'].map(emoji => (
+              <button key={emoji} onClick={() => sendChat(emoji)} className="text-base hover:scale-125 active:scale-95 transition-transform">{emoji}</button>
+            ))}
+          </div>
+          <div className="flex-none flex gap-1.5 px-2 pb-2 pt-1">
+            <input ref={chatInputRef} value={chatInput} onChange={e => setChatInput(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') { sendChat(chatInput); setChatInput(''); } }}
+              placeholder="Type a message…" maxLength={200}
+              className="flex-1 min-w-0 bg-[#101e13] border border-[#1a3320] focus:border-[#2a5a30] rounded-lg px-2 py-1.5 text-[11px] text-slate-200 placeholder-slate-600 outline-none transition-colors" />
+            <button onClick={() => { sendChat(chatInput); setChatInput(''); }}
+              className="flex-none bg-green-800 hover:bg-green-700 text-white text-sm font-bold px-2.5 rounded-lg transition-colors">↑</button>
+          </div>
+        </div>
+
+        {/* Buy-in modal */}
+        {buyInModal && (
+          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+            onClick={e => { if (e.target === e.currentTarget) setBuyInModal(false); }}>
+            <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+              <div className="flex items-center justify-between mb-5">
+                <h3 className="text-white font-bold text-lg">Buy In</h3>
+                <button onClick={() => setBuyInModal(false)} className="text-slate-500 hover:text-slate-300 text-xl leading-none">✕</button>
+              </div>
+              {sitError && <div className="bg-red-950/60 border border-red-800/50 text-red-300 text-sm rounded-lg px-4 py-3 mb-4">{sitError}</div>}
+              <div className="space-y-4">
+                <div className="flex justify-between text-xs text-slate-500">
+                  <span>Min: 🪙 {minBuyIn.toLocaleString()} (20× BB)</span>
+                  <span>Max: 🪙 {maxBuyIn.toLocaleString()} (100× BB)</span>
+                </div>
+                <input type="range" min={minBuyIn} max={Math.min(maxBuyIn, myChips)} step={waitingRoom.bigBlind}
+                  value={buyIn} onChange={e => setBuyIn(+e.target.value)}
+                  className="w-full accent-green-500" disabled={myChips < minBuyIn} />
+                <div className="text-center">
+                  <span className="text-3xl font-bold text-yellow-400">🪙 {buyIn.toLocaleString()}</span>
+                  <p className="text-slate-500 text-xs mt-1">Remaining: 🪙 {(myChips - buyIn).toLocaleString()}</p>
+                </div>
+                {myChips < minBuyIn ? (
+                  <div className="bg-red-950/40 border border-red-900/50 rounded-lg px-4 py-3 text-red-400 text-sm text-center">
+                    Insufficient chips. Need at least {minBuyIn.toLocaleString()}.
+                  </div>
+                ) : (
+                  <button onClick={handleSitWaiting}
+                    disabled={sitting || buyIn < minBuyIn || buyIn > maxBuyIn || buyIn > myChips}
+                    className="w-full bg-green-700 hover:bg-green-600 disabled:bg-green-900/40 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-colors">
+                    {sitting ? 'Sitting…' : `Sit Down with 🪙 ${buyIn.toLocaleString()}`}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         )}
+      </div>
+    );
+  }
+
+  if (!gameState) {
+    return (
+      <div className="min-h-screen game-bg flex items-center justify-center">
+        <p className="text-slate-500 text-sm animate-pulse">
+          {socketStatus === 'connecting' ? 'Connecting to game server…' : 'Loading game state…'}
+        </p>
       </div>
     );
   }
