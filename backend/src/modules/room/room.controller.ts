@@ -72,6 +72,37 @@ export class RoomController {
     return room;
   }
 
+  @Post(':code/add-bot')
+  @UseGuards(AdminGuard)
+  async addBot(@Param('code') code: string) {
+    const { room, game } = await this.roomService.addBot(code.toUpperCase());
+
+    if (game) {
+      const players = game.gamePlayers.map((gp: {
+        userId: string;
+        seatNumber: number;
+        chips: number;
+        user: { id: string; username: string; avatar: string };
+      }) => ({
+        userId: gp.userId,
+        username: gp.user.username,
+        avatar: gp.user.avatar,
+        seatNumber: gp.seatNumber,
+        chips: gp.chips,
+      }));
+
+      await this.gameGateway.initializeHand(
+        code.toUpperCase(),
+        game.id,
+        players,
+        room.smallBlind,
+        room.bigBlind,
+      );
+    }
+
+    return room;
+  }
+
   @Post(':code/leave')
   async leave(
     @CurrentUser() user: AuthenticatedUser,

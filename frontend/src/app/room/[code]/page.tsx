@@ -55,6 +55,7 @@ export default function RoomPage() {
   const [sitting, setSitting] = useState(false);
   const [sitError, setSitError] = useState('');
   const [leaving, setLeaving] = useState(false);
+  const [addingBot, setAddingBot] = useState(false);
 
   useEffect(() => {
     if (!token) router.replace('/login');
@@ -102,12 +103,14 @@ export default function RoomPage() {
     );
   }
 
+  const isAdmin = user.isAdmin === true;
   const minBuyIn = room.bigBlind * 20;
   const maxBuyIn = room.bigBlind * 100;
   const myChips = user.chipBalance;
   const seatedPlayer = room.roomPlayers.find(p => p.user.id === user.id) ?? null;
   const isSeated = seatedPlayer !== null;
   const playerCount = room.roomPlayers.length;
+  const isFull = playerCount >= room.maxPlayers;
 
   const seatMap = new Map<number, Room['roomPlayers'][number]>();
   for (const p of room.roomPlayers) seatMap.set(p.seatNumber, p);
@@ -150,6 +153,23 @@ export default function RoomPage() {
       alert(msg ?? 'Failed to leave seat');
     } finally {
       setLeaving(false);
+    }
+  }
+
+  async function handleAddBot() {
+    setAddingBot(true);
+    try {
+      const { data } = await api.post<Room>(`/rooms/${code}/add-bot`);
+      if (data.status === 'PLAYING') {
+        router.push(`/room/${code}/game`);
+        return;
+      }
+      setRoom(data);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      alert(msg ?? 'Failed to add bot');
+    } finally {
+      setAddingBot(false);
     }
   }
 
@@ -281,20 +301,42 @@ export default function RoomPage() {
                   ? 'Game starting…'
                   : 'Waiting for 1 more player to start…'}
               </p>
-              <button
-                onClick={handleLeave}
-                disabled={leaving}
-                className="px-5 py-2 rounded-xl text-sm font-semibold border border-red-900/50 text-red-400 hover:bg-red-950/30 hover:border-red-700/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {leaving ? 'Leaving…' : 'Leave Seat'}
-              </button>
+              <div className="flex gap-2">
+                {isAdmin && !isFull && (
+                  <button
+                    onClick={handleAddBot}
+                    disabled={addingBot}
+                    className="px-4 py-2 rounded-xl text-sm font-semibold border border-amber-800/50 text-amber-400 hover:bg-amber-950/30 hover:border-amber-600/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {addingBot ? 'Adding…' : '+ Add Bot'}
+                  </button>
+                )}
+                <button
+                  onClick={handleLeave}
+                  disabled={leaving}
+                  className="px-5 py-2 rounded-xl text-sm font-semibold border border-red-900/50 text-red-400 hover:bg-red-950/30 hover:border-red-700/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {leaving ? 'Leaving…' : 'Leave Seat'}
+                </button>
+              </div>
             </>
           ) : (
-            <p className="text-slate-600 text-xs whitespace-nowrap">
-              {playerCount > 0
-                ? `${playerCount} player${playerCount !== 1 ? 's' : ''} seated — click any empty seat to join`
-                : 'Click any empty seat to sit down'}
-            </p>
+            <>
+              <p className="text-slate-600 text-xs whitespace-nowrap">
+                {playerCount > 0
+                  ? `${playerCount} player${playerCount !== 1 ? 's' : ''} seated — click any empty seat to join`
+                  : 'Click any empty seat to sit down'}
+              </p>
+              {isAdmin && !isFull && room.status === 'WAITING' && (
+                <button
+                  onClick={handleAddBot}
+                  disabled={addingBot}
+                  className="px-4 py-2 rounded-xl text-sm font-semibold border border-amber-800/50 text-amber-400 hover:bg-amber-950/30 hover:border-amber-600/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {addingBot ? 'Adding…' : '+ Add Bot'}
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>

@@ -199,6 +199,43 @@ export class RoomService {
     }));
   }
 
+  async addBot(code: string) {
+    const room = await this.prisma.room.findUnique({
+      where: { code },
+      include: { roomPlayers: true },
+    });
+    if (!room) throw new NotFoundException('Room not found');
+    if (room.status !== 'WAITING') throw new BadRequestException('Game already in progress');
+    if (room.roomPlayers.length >= room.maxPlayers) throw new BadRequestException('Room is full');
+
+    const rnd = Math.random().toString(36).slice(2, 7);
+    const botAvatars = ['🤖', '👾', '🎮', '🃏', '🎯', '🎲'];
+    const passwordHash = await bcrypt.hash(`bot-${rnd}`, 4);
+    const bot = await this.prisma.user.create({
+      data: {
+        username: `Bot_${rnd}`,
+        email: `bot_${rnd}@system.local`,
+        passwordHash,
+        chipBalance: 0,
+        avatar: botAvatars[Math.floor(Math.random() * botAvatars.length)],
+      },
+    });
+
+    const buyIn = room.bigBlind * 40;
+    const seatNumber = this.nextAvailableSeat(room.roomPlayers.map(p => p.seatNumber));
+
+    await this.prisma.roomPlayer.create({
+      data: { roomId: room.id, userId: bot.id, seatNumber, chips: buyIn },
+    });
+
+    const newPlayerCount = room.roomPlayers.length + 1;
+    if (newPlayerCount >= 2) {
+      return this.autoStart(code);
+    }
+
+    return { room: await this.findByCode(code), game: null };
+  }
+
   private async autoStart(code: string) {
     return this.startGame(code);
   }
