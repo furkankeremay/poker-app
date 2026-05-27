@@ -6,30 +6,38 @@ import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
 import type { Room } from '@/types/room';
 
-type SeatInfo = Room['roomPlayers'][number] | null;
-
-function seatPositions(maxPlayers: number): { top: string; left: string }[] {
-  if (maxPlayers <= 6) {
+// Same trig layout as game page — seat 1 at bottom center, clockwise
+function computeSeatPositions(n: number): [number, number][] {
+  const rx = 36, ry = 38;
+  return Array.from({ length: n }, (_, i) => {
+    const angle = (2 * Math.PI * i) / n;
     return [
-      { top: '5%',  left: '50%' },
-      { top: '20%', left: '88%' },
-      { top: '70%', left: '88%' },
-      { top: '88%', left: '50%' },
-      { top: '70%', left: '12%' },
-      { top: '20%', left: '12%' },
-    ].slice(0, maxPlayers);
-  }
-  return [
-    { top: '5%',  left: '35%' },
-    { top: '5%',  left: '65%' },
-    { top: '25%', left: '90%' },
-    { top: '60%', left: '90%' },
-    { top: '88%', left: '65%' },
-    { top: '88%', left: '35%' },
-    { top: '60%', left: '10%' },
-    { top: '25%', left: '10%' },
-    { top: '5%',  left: '50%' },
-  ].slice(0, maxPlayers);
+      Math.round((50 + rx * Math.sin(angle)) * 10) / 10,
+      Math.round((50 + ry * Math.cos(angle)) * 10) / 10,
+    ] as [number, number];
+  });
+}
+
+function GhostSeat({ canSit, onClick }: { canSit: boolean; onClick?: () => void }) {
+  return (
+    <button
+      onClick={canSit ? onClick : undefined}
+      disabled={!canSit}
+      className={[
+        'flex flex-col items-center gap-1 group transition-opacity',
+        canSit ? 'cursor-pointer opacity-55 hover:opacity-90' : 'cursor-default opacity-20 pointer-events-none',
+      ].join(' ')}
+    >
+      <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 border-dashed flex items-center justify-center transition-colors ${canSit ? 'border-green-700 group-hover:border-green-400' : 'border-slate-600'}`}>
+        <span className={`text-xs font-medium ${canSit ? 'text-green-700 group-hover:text-green-400' : 'text-slate-600'}`}>+</span>
+      </div>
+      {canSit && (
+        <span className="text-[9px] sm:text-[10px] text-green-700 group-hover:text-green-400 font-medium transition-colors whitespace-nowrap">
+          Sit Down
+        </span>
+      )}
+    </button>
+  );
 }
 
 export default function RoomPage() {
@@ -40,10 +48,8 @@ export default function RoomPage() {
 
   const [room, setRoom] = useState<Room | null>(null);
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Buy-in modal
   const [buyInModal, setBuyInModal] = useState(false);
   const [buyIn, setBuyIn] = useState(0);
   const [sitting, setSitting] = useState(false);
@@ -77,7 +83,7 @@ export default function RoomPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-[#060d08] flex items-center justify-center p-4">
+      <div className="h-screen game-bg flex items-center justify-center">
         <div className="text-center">
           <p className="text-red-400 mb-4">{error}</p>
           <button onClick={() => router.push('/lobby')} className="text-green-500 hover:text-green-400 text-sm transition-colors">
@@ -90,8 +96,8 @@ export default function RoomPage() {
 
   if (!room) {
     return (
-      <div className="min-h-screen bg-[#060d08] flex items-center justify-center">
-        <div className="text-slate-500 text-sm animate-pulse">Loading table…</div>
+      <div className="h-screen game-bg flex items-center justify-center">
+        <p className="text-slate-500 text-sm animate-pulse">Loading table…</p>
       </div>
     );
   }
@@ -99,19 +105,17 @@ export default function RoomPage() {
   const minBuyIn = room.bigBlind * 20;
   const maxBuyIn = room.bigBlind * 100;
   const myChips = user.chipBalance;
-
   const seatedPlayer = room.roomPlayers.find(p => p.user.id === user.id) ?? null;
   const isSeated = seatedPlayer !== null;
-  const isFull = room.roomPlayers.length >= room.maxPlayers;
+  const playerCount = room.roomPlayers.length;
 
   const seatMap = new Map<number, Room['roomPlayers'][number]>();
   for (const p of room.roomPlayers) seatMap.set(p.seatNumber, p);
-
-  const positions = seatPositions(room.maxPlayers);
+  const positions = computeSeatPositions(room.maxPlayers);
 
   function openBuyIn() {
-    const defaultBuyIn = Math.min(Math.max(Math.floor(room!.bigBlind * 40), minBuyIn), Math.min(maxBuyIn, myChips));
-    setBuyIn(defaultBuyIn);
+    const def = Math.min(Math.max(room!.bigBlind * 40, minBuyIn), Math.min(maxBuyIn, myChips));
+    setBuyIn(def);
     setSitError('');
     setBuyInModal(true);
   }
@@ -122,6 +126,10 @@ export default function RoomPage() {
     setSitError('');
     try {
       const { data } = await api.post<Room>(`/rooms/${code}/sit`, { buyIn });
+      if (data.status === 'PLAYING') {
+        router.push(`/room/${code}/game`);
+        return;
+      }
       setRoom(data);
       setBuyInModal(false);
     } catch (err: unknown) {
@@ -145,20 +153,14 @@ export default function RoomPage() {
     }
   }
 
-  async function handleCopy() {
-    await navigator.clipboard.writeText(`${window.location.origin}/room/${code}`);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
-
   return (
-    <div className="min-h-screen bg-[#060d08] flex flex-col">
+    <div className="h-screen overflow-hidden game-bg flex flex-col select-none">
 
       {/* Header */}
-      <header className="bg-[#0d1a10] border-b border-[#1a3320] px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
+      <header className="flex-none bg-[#0d1a10] border-b border-[#1a3320] px-3 sm:px-4 py-2 flex items-center justify-between text-sm">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button onClick={() => router.push('/lobby')} className="text-slate-500 hover:text-slate-300 transition-colors shrink-0">←</button>
-          <span className="text-white font-bold truncate max-w-[140px] sm:max-w-xs">{room.name}</span>
+          <span className="text-white font-semibold truncate max-w-32 sm:max-w-none">{room.name}</span>
           <span className={`text-xs px-2 py-0.5 rounded-full font-medium shrink-0 ${
             room.status === 'WAITING'
               ? 'bg-yellow-900/50 text-yellow-400 border border-yellow-800/50'
@@ -166,130 +168,136 @@ export default function RoomPage() {
           }`}>
             {room.status === 'WAITING' ? 'Waiting' : 'Playing'}
           </span>
+          <span className="text-slate-500 text-xs hidden sm:inline">
+            {room.smallBlind}/{room.bigBlind} blinds · {playerCount}/{room.maxPlayers} players
+          </span>
         </div>
-        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-          <div className="flex items-center gap-1.5 bg-[#101e13] border border-[#1a3320] rounded-lg px-2 sm:px-3 py-1.5">
-            <span className="text-yellow-500 text-sm">🪙</span>
-            <span className="text-yellow-400 font-semibold text-sm">{user.chipBalance.toLocaleString()}</span>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 bg-[#101e13] border border-[#1a3320] rounded-lg px-2 py-1">
+            <span className="text-yellow-500">🪙</span>
+            <span className="text-yellow-400 font-semibold">{user.chipBalance.toLocaleString()}</span>
           </div>
-          <button
-            onClick={handleCopy}
-            className={`text-xs px-3 py-1.5 rounded-lg border transition-all ${copied ? 'bg-green-900/40 border-green-700 text-green-400' : 'bg-[#101e13] border-[#1a3320] text-slate-400 hover:text-slate-200'}`}
-          >
-            {copied ? '✓ Copied' : '⎘ Share'}
-          </button>
-          <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300 text-sm transition-colors">
-            Sign out
-          </button>
+          <span className="text-slate-400 hidden sm:inline">{user.username}</span>
+          <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Sign out</button>
         </div>
       </header>
 
-      {/* Table info bar */}
-      <div className="bg-[#0a150c] border-b border-[#1a3320] px-4 sm:px-6 py-2 flex items-center gap-4 text-xs text-slate-500">
-        <span>Code: <span className="text-slate-300 font-mono font-semibold">{room.code}</span></span>
-        <span>Blinds: <span className="text-slate-300">{room.smallBlind}/{room.bigBlind}</span></span>
-        <span>Buy-in: <span className="text-slate-300">{minBuyIn.toLocaleString()}–{maxBuyIn.toLocaleString()}</span></span>
-        <span>Players: <span className="text-slate-300">{room.roomPlayers.length}/{room.maxPlayers}</span></span>
-      </div>
+      {/* Table area */}
+      <div className="flex-1 min-h-0 relative overflow-hidden">
+        <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-4">
+          <div
+            className="relative w-full max-w-240"
+            style={{ aspectRatio: '7/4', maxHeight: '100%' }}
+          >
+            {/* Wood rail */}
+            <div
+              className="absolute left-[5.5%] right-[5.5%] top-[2.5%] bottom-[2.5%] rounded-[50%]"
+              style={{
+                background: 'linear-gradient(145deg, #7a4420 0%, #4d2a0e 40%, #6b3818 70%, #3d2008 100%)',
+                boxShadow: '0 0 80px rgba(0,0,0,0.85), 0 4px 40px rgba(0,0,0,0.6)',
+              }}
+            />
+            {/* Gold ring */}
+            <div
+              className="absolute left-[6.5%] right-[6.5%] top-[3.5%] bottom-[3.5%] rounded-[50%]"
+              style={{ background: 'linear-gradient(135deg, #c9a227 0%, #b8860b 40%, #d4a832 70%, #a07010 100%)' }}
+            />
+            {/* Felt */}
+            <div
+              className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%]"
+              style={{
+                background: 'radial-gradient(ellipse at 50% 42%, #21663a 0%, #1a7a2e 28%, #166328 55%, #0f4d1e 78%, #0a3d18 100%)',
+                boxShadow: 'inset 0 0 60px rgba(0,0,0,0.45), inset 0 0 120px rgba(0,0,0,0.25)',
+              }}
+            />
 
-      {/* Table visualization */}
-      <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-8 gap-6">
-        <div className="relative w-full max-w-2xl" style={{ paddingBottom: '60%' }}>
-
-          {/* Oval table surface */}
-          <div className="absolute inset-[12%] rounded-[50%] bg-[#0f4a20] border-4 border-[#1a6e35] shadow-[0_0_60px_rgba(15,74,32,0.5),inset_0_0_40px_rgba(0,0,0,0.4)] flex flex-col items-center justify-center gap-1">
-            <span className="text-[10px] sm:text-xs text-green-900/60 font-medium select-none tracking-widest uppercase">Texas Hold&apos;em</span>
-            <div className="flex items-center gap-2 text-slate-600 text-sm select-none">
-              <span className="text-slate-700">♠</span>
-              <span className="text-red-900/70">♥</span>
-              <span className="text-red-900/70">♦</span>
-              <span className="text-slate-700">♣</span>
-            </div>
-            <span className="text-[10px] text-green-900/50 font-mono">{room.smallBlind}/{room.bigBlind}</span>
-          </div>
-
-          {/* Seats */}
-          {positions.map((pos, idx) => {
-            const seatNum = idx + 1;
-            const player = seatMap.get(seatNum) as SeatInfo;
-            const isMe = player?.user.id === user.id;
-
-            return (
-              <div
-                key={seatNum}
-                className="absolute -translate-x-1/2 -translate-y-1/2"
-                style={{ top: pos.top, left: pos.left }}
-              >
-                {player ? (
-                  <div className={`flex flex-col items-center gap-0.5 ${isMe ? 'scale-110' : ''}`}>
-                    <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 flex items-center justify-center text-xl sm:text-2xl bg-[#0d1a10] shadow-lg ${isMe ? 'border-green-500 shadow-green-900/50' : 'border-[#1a3320]'}`}>
-                      {player.user.avatar ?? '🦁'}
-                    </div>
-                    <span className="text-[9px] sm:text-[10px] text-white font-semibold bg-[#0a150c]/90 px-1.5 rounded max-w-[60px] truncate text-center">
-                      {player.user.username}
-                      {isMe && <span className="text-green-400"> ●</span>}
-                    </span>
-                    <span className="text-[8px] sm:text-[9px] text-yellow-400 font-medium">
-                      🪙 {player.chips.toLocaleString()}
-                    </span>
-                  </div>
-                ) : (
-                  <button
-                    onClick={!isSeated && !isFull ? openBuyIn : undefined}
-                    className={[
-                      'w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 flex items-center justify-center text-xs font-medium transition-all',
-                      !isSeated && !isFull
-                        ? 'border-dashed border-green-800/60 bg-[#0d1a10]/60 text-green-700 hover:border-green-500 hover:text-green-400 hover:bg-[#0d1a10] cursor-pointer'
-                        : 'border-dashed border-[#1a3320]/50 bg-[#060d08]/40 text-slate-700 cursor-default',
-                    ].join(' ')}
-                    title={!isSeated && !isFull ? 'Sit down' : undefined}
-                  >
-                    {seatNum}
-                  </button>
-                )}
+            {/* Center label */}
+            <div className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%] flex flex-col items-center justify-center gap-1 pointer-events-none">
+              <span className="text-[10px] sm:text-xs text-green-900/60 font-medium tracking-widest uppercase select-none">Texas Hold&apos;em</span>
+              <div className="flex items-center gap-2 text-sm select-none">
+                <span className="text-slate-700">♠</span>
+                <span className="text-red-900/70">♥</span>
+                <span className="text-red-900/70">♦</span>
+                <span className="text-slate-700">♣</span>
               </div>
-            );
-          })}
+              <span className="text-[10px] text-green-900/50 font-mono select-none">{room.smallBlind}/{room.bigBlind}</span>
+            </div>
+
+            {/* Seats */}
+            {positions.map(([left, top], idx) => {
+              const seatNum = idx + 1;
+              const player = seatMap.get(seatNum) ?? null;
+              const isMe = player?.user.id === user.id;
+
+              return (
+                <div
+                  key={seatNum}
+                  className="absolute"
+                  style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%, -50%)' }}
+                >
+                  {player ? (
+                    <div className={[
+                      'flex flex-col items-center gap-0.5 origin-center',
+                      isMe
+                        ? 'scale-[0.85] sm:scale-110'
+                        : 'scale-75 sm:scale-90',
+                    ].join(' ')}>
+                      <div className={[
+                        'w-11 h-11 sm:w-13 sm:h-13 rounded-full border-2 flex items-center justify-center text-2xl bg-[#0d1a10] shadow-lg',
+                        isMe
+                          ? 'ring-2 ring-green-500 ring-offset-1 ring-offset-[#0f4d1e] border-green-600 shadow-green-900/50'
+                          : 'border-[#2a4a30]',
+                      ].join(' ')}>
+                        {player.user.avatar ?? '🦁'}
+                      </div>
+                      <div className={[
+                        'rounded-full px-2 py-0.5 text-[10px] font-semibold shadow max-w-[72px] truncate text-center',
+                        isMe ? 'bg-green-800 text-green-100' : 'bg-slate-800 text-slate-200',
+                      ].join(' ')}>
+                        {player.user.username}
+                      </div>
+                      <div className="flex items-center gap-0.5 text-xs">
+                        <span className="text-yellow-500">🪙</span>
+                        <span className="text-yellow-300 font-medium">{player.chips.toLocaleString()}</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="scale-75 sm:scale-100 origin-center">
+                      <GhostSeat canSit={!isSeated} onClick={openBuyIn} />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Bottom action area */}
-        <div className="flex flex-col items-center gap-3 w-full max-w-xs">
+        {/* Bottom status bar */}
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-10">
           {isSeated ? (
             <>
-              <div className="text-center">
-                <p className="text-green-400 text-sm font-semibold">You&apos;re seated at seat {seatedPlayer!.seatNumber}</p>
-                <p className="text-slate-500 text-xs mt-0.5">
-                  {isFull ? 'Table is full — game starting…' : `Waiting for ${room.maxPlayers - room.roomPlayers.length} more player${room.maxPlayers - room.roomPlayers.length !== 1 ? 's' : ''}…`}
-                </p>
-              </div>
+              <p className="text-slate-400 text-xs whitespace-nowrap">
+                {playerCount >= 2
+                  ? 'Game starting…'
+                  : 'Waiting for 1 more player to start…'}
+              </p>
               <button
                 onClick={handleLeave}
                 disabled={leaving}
-                className="w-full py-2.5 rounded-xl text-sm font-semibold border border-red-900/50 text-red-400 hover:bg-red-950/30 hover:border-red-700/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-5 py-2 rounded-xl text-sm font-semibold border border-red-900/50 text-red-400 hover:bg-red-950/30 hover:border-red-700/60 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {leaving ? 'Leaving…' : 'Leave Seat'}
               </button>
             </>
-          ) : isFull ? (
-            <div className="text-center">
-              <p className="text-slate-400 text-sm font-medium">Table is full</p>
-              <p className="text-slate-600 text-xs mt-0.5">Watching as spectator</p>
-            </div>
           ) : (
-            <>
-              <p className="text-slate-500 text-sm text-center">
-                Click any empty seat to sit down, or watch as spectator
-              </p>
-              <button
-                onClick={openBuyIn}
-                className="w-full bg-green-700 hover:bg-green-600 active:bg-green-800 text-white font-semibold py-2.5 rounded-xl text-sm transition-colors"
-              >
-                Sit Down
-              </button>
-            </>
+            <p className="text-slate-600 text-xs whitespace-nowrap">
+              {playerCount > 0
+                ? `${playerCount} player${playerCount !== 1 ? 's' : ''} seated — click any empty seat to join`
+                : 'Click any empty seat to sit down'}
+            </p>
           )}
         </div>
-      </main>
+      </div>
 
       {/* Buy-in modal */}
       {buyInModal && (
@@ -310,7 +318,7 @@ export default function RoomPage() {
             )}
 
             <div className="space-y-4">
-              <div className="flex justify-between text-xs text-slate-500 mb-1">
+              <div className="flex justify-between text-xs text-slate-500">
                 <span>Min: 🪙 {minBuyIn.toLocaleString()} (20× BB)</span>
                 <span>Max: 🪙 {maxBuyIn.toLocaleString()} (100× BB)</span>
               </div>
@@ -327,12 +335,8 @@ export default function RoomPage() {
               />
 
               <div className="text-center">
-                <span className="text-3xl font-bold text-yellow-400">
-                  🪙 {buyIn.toLocaleString()}
-                </span>
-                <p className="text-slate-500 text-xs mt-1">
-                  Remaining balance: 🪙 {(myChips - buyIn).toLocaleString()}
-                </p>
+                <span className="text-3xl font-bold text-yellow-400">🪙 {buyIn.toLocaleString()}</span>
+                <p className="text-slate-500 text-xs mt-1">Remaining: 🪙 {(myChips - buyIn).toLocaleString()}</p>
               </div>
 
               {myChips < minBuyIn ? (

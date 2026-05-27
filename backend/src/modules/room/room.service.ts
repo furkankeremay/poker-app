@@ -81,7 +81,7 @@ export class RoomService {
     ]);
 
     const newPlayerCount = room.roomPlayers.length + 1;
-    if (newPlayerCount >= room.maxPlayers) {
+    if (newPlayerCount >= 2) {
       return this.autoStart(code);
     }
 
