@@ -282,10 +282,10 @@ function ActionBadge({ badge }: { badge: { action: string; amount?: number; id: 
   let label: string;
   let cls: string;
   switch (action) {
-    case 'fold':  label = 'Fold';                                                          cls = 'bg-red-900    border-red-700    text-red-300';    break;
-    case 'check': label = 'Check';                                                         cls = 'bg-slate-700  border-slate-500  text-slate-300';  break;
-    case 'call':  label = amount ? `Call ${amount.toLocaleString()}`  : 'Call';           cls = 'bg-green-900  border-green-700  text-green-300';  break;
-    case 'raise': label = amount ? `Raise ${amount.toLocaleString()}` : 'Raise';          cls = 'bg-orange-900 border-orange-700 text-orange-300'; break;
+    case 'fold':  label = 'Çekil';                                                         cls = 'bg-red-900    border-red-700    text-red-300';    break;
+    case 'check': label = 'Pas';                                                           cls = 'bg-slate-700  border-slate-500  text-slate-300';  break;
+    case 'call':  label = amount ? `Gör ${amount.toLocaleString()}`   : 'Gör';           cls = 'bg-green-900  border-green-700  text-green-300';  break;
+    case 'raise': label = amount ? `Artır ${amount.toLocaleString()}` : 'Artır';         cls = 'bg-orange-900 border-orange-700 text-orange-300'; break;
     case 'allin': label = amount ? `All In ${amount.toLocaleString()}` : 'ALL IN';        cls = 'bg-purple-900 border-purple-700 text-purple-300'; break;
     default:      label = amount ? `Bet ${amount.toLocaleString()}`   : action;           cls = 'bg-yellow-900 border-yellow-700 text-yellow-300'; break;
   }
@@ -309,7 +309,7 @@ function GhostSeat({ onClick }: { onClick?: () => void } = {}) {
         <div className="w-11 h-11 rounded-full border-2 border-dashed border-green-700 group-hover:border-green-400 flex items-center justify-center transition-colors">
           <span className="text-xs font-medium text-green-700 group-hover:text-green-400 transition-colors">+</span>
         </div>
-        <span className="text-[9px] sm:text-[10px] text-green-700 group-hover:text-green-400 font-medium transition-colors whitespace-nowrap">Sit Down</span>
+        <span className="text-[9px] sm:text-[10px] text-green-700 group-hover:text-green-400 font-medium transition-colors whitespace-nowrap">Otur</span>
       </button>
     );
   }
@@ -323,7 +323,7 @@ function GhostSeat({ onClick }: { onClick?: () => void } = {}) {
         className="rounded-full px-2 py-0.5 text-[10px] text-slate-400 border border-dashed border-slate-500 font-medium"
         style={{ background: 'rgba(15,25,20,0.5)' }}
       >
-        Empty
+        Boş
       </div>
     </div>
   );
@@ -479,7 +479,7 @@ export default function GamePage() {
 
     socket.on('connect_error', (err) => {
       setSocketStatus('error');
-      setError(`Cannot reach game server: ${err.message}`);
+      setError(`Oyun sunucusuna bağlanılamıyor: ${err.message}`);
     });
 
     socket.on('disconnect', (reason) => {
@@ -794,7 +794,7 @@ export default function GamePage() {
   if (socketStatus === 'error') {
     return (
       <div className="min-h-screen game-bg flex flex-col items-center justify-center gap-3">
-        <p className="text-red-400 text-sm">{error || 'Connection failed'}</p>
+        <p className="text-red-400 text-sm">{error || 'Bağlantı hatası'}</p>
         <button onClick={() => router.push('/lobby')} className="text-green-500 hover:text-green-400 text-sm transition-colors">
           ← Back to lobby
         </button>
@@ -830,10 +830,10 @@ export default function GamePage() {
             <button onClick={() => router.push('/lobby')} className="text-slate-500 hover:text-slate-300 shrink-0">←</button>
             <span className="text-white font-semibold truncate max-w-32 sm:max-w-none">{waitingRoom.name}</span>
             <span className="bg-yellow-900/50 text-yellow-400 border border-yellow-800/50 text-xs px-2 py-0.5 rounded-full shrink-0">
-              Waiting
+              Bekliyor
             </span>
             <span className="text-slate-500 text-xs hidden sm:inline">
-              {waitingRoom.smallBlind}/{waitingRoom.bigBlind} blinds · {playerCount}/{waitingRoom.maxPlayers} players
+              {waitingRoom.smallBlind}/{waitingRoom.bigBlind} blind · {playerCount}/{waitingRoom.maxPlayers} oyuncu
             </span>
           </div>
           <div className="flex items-center gap-3">
@@ -847,7 +847,7 @@ export default function GamePage() {
             <button onClick={() => setMuted(sounds.toggleMute())} className="text-slate-400 hover:text-slate-200 text-lg leading-none">
               {muted ? '🔇' : '🔊'}
             </button>
-            <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Sign out</button>
+            <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Çıkış</button>
           </div>
         </header>
 
@@ -911,25 +911,25 @@ export default function GamePage() {
             {isSeated ? (
               <>
                 <p className="text-slate-400 text-xs whitespace-nowrap">
-                  {playerCount >= 2 ? 'Game starting…' : 'Waiting for 1 more player to start…'}
+                  {playerCount >= 2 ? 'Oyun başlıyor…' : 'Başlamak için 1 oyuncu daha bekleniyor…'}
                 </p>
                 <div className="flex gap-2">
                   {isAdmin && !isFull && (
                     <button onClick={handleAddBot} disabled={addingBot}
                       className="px-4 py-2 rounded-xl text-sm font-semibold border border-amber-800/50 text-amber-400 hover:bg-amber-950/30 transition-colors disabled:opacity-50">
-                      {addingBot ? 'Adding…' : '+ Add Bot'}
+                      {addingBot ? 'Ekleniyor…' : 'Bot Ekle'}
                     </button>
                   )}
                   <button onClick={handleLeaveWaiting} disabled={wLeaving}
                     className="px-5 py-2 rounded-xl text-sm font-semibold border border-red-900/50 text-red-400 hover:bg-red-950/30 transition-colors disabled:opacity-50">
-                    {wLeaving ? 'Leaving…' : 'Leave Seat'}
+                    {wLeaving ? 'Ayrılınıyor…' : 'Ayrıl'}
                   </button>
                 </div>
               </>
             ) : (
               <>
                 <p className="text-slate-600 text-xs whitespace-nowrap">
-                  {playerCount > 0 ? `${playerCount} player${playerCount !== 1 ? 's' : ''} seated — click any empty seat to join` : 'Click any empty seat to sit down'}
+                  {playerCount > 0 ? `${playerCount} oyuncu oturdu — katılmak için boş bir koltuk seçin` : 'Oturmak için boş bir koltuk seçin'}
                 </p>
                 {isAdmin && !isFull && (
                   <button onClick={handleAddBot} disabled={addingBot}
@@ -945,7 +945,7 @@ export default function GamePage() {
         {/* Chat panel */}
         <div className={['fixed z-30 left-2 top-1/2 bottom-3 w-64 flex flex-col', 'bg-[#0d1a10]/95 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl', 'transition-transform duration-300', chatOpen ? 'translate-x-0' : '-translate-x-[calc(100%+10px)]', 'sm:translate-x-0'].join(' ')}>
           <div className="flex-none flex items-center justify-between px-3 py-2 border-b border-[#1a3320]">
-            <span className="text-slate-300 text-xs font-semibold tracking-wide uppercase">Chat</span>
+            <span className="text-slate-300 text-xs font-semibold tracking-wide uppercase">Sohbet</span>
             <button className="sm:hidden text-slate-500 hover:text-slate-300 text-sm" onClick={() => setChatOpen(false)}>✕</button>
           </div>
           <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0">
@@ -968,7 +968,7 @@ export default function GamePage() {
           <div className="flex-none flex gap-1.5 px-2 pb-2 pt-1">
             <input ref={chatInputRef} value={chatInput} onChange={e => setChatInput(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') { sendChat(chatInput); setChatInput(''); } }}
-              placeholder="Type a message…" maxLength={200}
+              placeholder="Mesaj yaz..." maxLength={200}
               className="flex-1 min-w-0 bg-[#101e13] border border-[#1a3320] focus:border-[#2a5a30] rounded-lg px-2 py-1.5 text-[11px] text-slate-200 placeholder-slate-600 outline-none transition-colors" />
             <button onClick={() => { sendChat(chatInput); setChatInput(''); }}
               className="flex-none bg-green-800 hover:bg-green-700 text-white text-sm font-bold px-2.5 rounded-lg transition-colors">↑</button>
@@ -981,7 +981,7 @@ export default function GamePage() {
             onClick={e => { if (e.target === e.currentTarget) setBuyInModal(false); }}>
             <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-6 w-full max-w-sm shadow-2xl">
               <div className="flex items-center justify-between mb-5">
-                <h3 className="text-white font-bold text-lg">Buy In</h3>
+                <h3 className="text-white font-bold text-lg">Giriş Ücreti</h3>
                 <button onClick={() => setBuyInModal(false)} className="text-slate-500 hover:text-slate-300 text-xl leading-none">✕</button>
               </div>
               {sitError && <div className="bg-red-950/60 border border-red-800/50 text-red-300 text-sm rounded-lg px-4 py-3 mb-4">{sitError}</div>}
@@ -995,17 +995,17 @@ export default function GamePage() {
                   className="w-full accent-green-500" disabled={myChips < minBuyIn} />
                 <div className="text-center">
                   <span className="text-3xl font-bold text-yellow-400">🪙 {buyIn.toLocaleString()}</span>
-                  <p className="text-slate-500 text-xs mt-1">Remaining: 🪙 {(myChips - buyIn).toLocaleString()}</p>
+                  <p className="text-slate-500 text-xs mt-1">Kalan: 🪙 {(myChips - buyIn).toLocaleString()}</p>
                 </div>
                 {myChips < minBuyIn ? (
                   <div className="bg-red-950/40 border border-red-900/50 rounded-lg px-4 py-3 text-red-400 text-sm text-center">
-                    Insufficient chips. Need at least {minBuyIn.toLocaleString()}.
+                    Yetersiz chip. En az {minBuyIn.toLocaleString()} chip gerekli.
                   </div>
                 ) : (
                   <button onClick={handleSitWaiting}
                     disabled={sitting || buyIn < minBuyIn || buyIn > maxBuyIn || buyIn > myChips}
                     className="w-full bg-green-700 hover:bg-green-600 disabled:bg-green-900/40 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-colors">
-                    {sitting ? 'Sitting…' : `Sit Down with 🪙 ${buyIn.toLocaleString()}`}
+                    {sitting ? 'Oturuluyor…' : `🪙 ${buyIn.toLocaleString()} ile Otur`}
                   </button>
                 )}
               </div>
@@ -1020,7 +1020,7 @@ export default function GamePage() {
     return (
       <div className="min-h-screen game-bg flex items-center justify-center">
         <p className="text-slate-500 text-sm animate-pulse">
-          {socketStatus === 'connecting' ? 'Connecting to game server…' : 'Loading game state…'}
+          {socketStatus === 'connecting' ? 'Oyun sunucusuna bağlanılıyor…' : 'Oyun yükleniyor…'}
         </p>
       </div>
     );
@@ -1079,9 +1079,9 @@ export default function GamePage() {
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button onClick={() => router.push(`/room/${code}`)} className="text-slate-500 hover:text-slate-300 transition-colors shrink-0">←</button>
           <span className="text-white font-semibold truncate max-w-20 sm:max-w-none">
-            <span className="hidden sm:inline">Room </span>{code}
+            <span className="hidden sm:inline">Oda </span>{code}
           </span>
-          <span className="text-slate-500 hidden sm:inline">Hand #{gameState.handNumber}</span>
+          <span className="text-slate-500 hidden sm:inline">El #{gameState.handNumber}</span>
           <span className="bg-yellow-900/50 text-yellow-400 border border-yellow-800/50 text-xs px-2 py-0.5 rounded-full shrink-0">
             {PHASE_LABEL[gameState.phase] ?? gameState.phase}
           </span>
@@ -1108,7 +1108,7 @@ export default function GamePage() {
           >
             {muted ? '🔇' : '🔊'}
           </button>
-          <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Sign out</button>
+          <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Çıkış</button>
         </div>
       </header>
 
@@ -1197,7 +1197,7 @@ export default function GamePage() {
             {isShowdownActive && firstWinner && (
               <div className="flex flex-col items-center gap-0.5 mt-1">
                 <span className="text-yellow-300 text-xs font-bold drop-shadow-lg">
-                  {firstWinner.username} wins!
+                  {firstWinner.username} kazandı!
                 </span>
                 {firstWinner.handDescription !== 'Won uncontested' && (
                   <span className="text-slate-400 text-[10px] italic">{firstWinner.handDescription}</span>
@@ -1211,7 +1211,7 @@ export default function GamePage() {
                 key={`countdown-${showdown.countdown}`}
                 className="countdown-pop text-slate-500 text-[10px] font-mono mt-0.5"
               >
-                next hand in {showdown.countdown}…
+                sonraki el {showdown.countdown}…
               </div>
             )}
           </div>
@@ -1272,7 +1272,7 @@ export default function GamePage() {
         {/* Waiting indicator */}
         {!isMyTurn && !isShowdownActive && gameState.phase !== 'SHOWDOWN' && myPlayer && !myPlayer.isFolded && (
           <p className="absolute bottom-4 left-1/2 -translate-x-1/2 text-slate-600 text-sm whitespace-nowrap">
-            Waiting for {gameState.players[gameState.currentPlayerIndex]?.username ?? '…'}…
+            {gameState.players[gameState.currentPlayerIndex]?.username ?? '…'} bekleniyor…
           </p>
         )}
       </div>
@@ -1280,7 +1280,7 @@ export default function GamePage() {
       {/* ── Action panel — fixed overlay, bottom-right desktop / full-width mobile ── */}
       {showActionPanel && (
         <div className="fixed z-40 bottom-3 inset-x-3 sm:inset-x-auto sm:right-3 sm:w-80 bg-[#0d1a10]/95 backdrop-blur-md border border-[#1a3320] rounded-2xl p-3 shadow-2xl space-y-3">
-          <p className="text-center text-green-400 text-sm font-semibold">Your turn</p>
+          <p className="text-center text-green-400 text-sm font-semibold">Sıra sende</p>
 
             {/* Raise controls */}
             {canRaise && (() => {
@@ -1330,7 +1330,7 @@ export default function GamePage() {
 
                   <div className="space-y-1">
                     <div className="flex justify-between text-xs text-slate-400">
-                      <span>Raise to</span>
+                      <span>Artır:</span>
                       <span className="text-yellow-400 font-semibold">{clampedRaise.toLocaleString()}</span>
                     </div>
                     <input
@@ -1356,7 +1356,7 @@ export default function GamePage() {
                 onClick={() => sendAction('fold')}
                 className="min-h-12 bg-red-900 hover:bg-red-800 active:bg-red-950 text-red-200 font-semibold py-3 rounded-xl text-sm transition-colors"
               >
-                Fold
+                Çekil
               </button>
 
               {canCheck ? (
@@ -1364,14 +1364,14 @@ export default function GamePage() {
                   onClick={() => sendAction('check')}
                   className="min-h-12 bg-slate-700 hover:bg-slate-600 active:bg-slate-800 text-white font-semibold py-3 rounded-xl text-sm transition-colors"
                 >
-                  Check
+                  Pas
                 </button>
               ) : (
                 <button
                   onClick={() => sendAction('call')}
                   className="min-h-12 bg-blue-800 hover:bg-blue-700 active:bg-blue-900 text-blue-100 font-semibold py-3 rounded-xl text-sm transition-colors"
                 >
-                  Call {callAmount.toLocaleString()}
+                  Gör {callAmount.toLocaleString()}
                 </button>
               )}
 
@@ -1380,7 +1380,7 @@ export default function GamePage() {
                   onClick={() => sendAction('raise', Math.max(minRaiseTarget, Math.min(raiseAmount, maxRaiseTarget)))}
                   className="min-h-12 bg-orange-800 hover:bg-orange-700 active:bg-orange-900 text-orange-100 font-semibold py-3 rounded-xl text-sm transition-colors"
                 >
-                  Raise {Math.max(minRaiseTarget, Math.min(raiseAmount, maxRaiseTarget)).toLocaleString()}
+                  Artır {Math.max(minRaiseTarget, Math.min(raiseAmount, maxRaiseTarget)).toLocaleString()}
                 </button>
               )}
 
@@ -1401,7 +1401,7 @@ export default function GamePage() {
             onClick={sendRebuy}
             className="px-6 py-3 min-h-12 bg-amber-800 hover:bg-amber-700 active:bg-amber-900 text-amber-100 font-bold rounded-xl text-sm transition-colors border border-amber-700 shadow-2xl"
           >
-            Rebuy 1,000 chips
+            1.000 Chip Al
           </button>
         </div>
       )}
@@ -1418,7 +1418,7 @@ export default function GamePage() {
       >
         {/* Panel header */}
         <div className="flex-none flex items-center justify-between px-3 py-2 border-b border-[#1a3320]">
-          <span className="text-slate-300 text-xs font-semibold tracking-wide uppercase">Chat</span>
+          <span className="text-slate-300 text-xs font-semibold tracking-wide uppercase">Sohbet</span>
           <button
             className="sm:hidden text-slate-500 hover:text-slate-300 text-sm leading-none"
             onClick={() => setChatOpen(false)}
@@ -1473,7 +1473,7 @@ export default function GamePage() {
                 setChatInput('');
               }
             }}
-            placeholder="Type a message…"
+            placeholder="Mesaj yaz..."
             maxLength={200}
             className="flex-1 min-w-0 bg-[#101e13] border border-[#1a3320] focus:border-[#2a5a30] rounded-lg px-2 py-1.5 text-[11px] text-slate-200 placeholder-slate-600 outline-none transition-colors"
           />

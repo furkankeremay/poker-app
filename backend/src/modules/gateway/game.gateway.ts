@@ -128,7 +128,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     this.server.to(`room:${code}`).emit('chat:message', {
       username: 'System',
-      message: `${client.data.username as string} joined the table`,
+      message: `${client.data.username as string} masaya katıldı`,
       timestamp: new Date().toTimeString().slice(0, 5),
       isSystem: true,
     });
@@ -251,7 +251,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     this.server.to(`room:${code}`).emit('chat:message', {
       username: 'System',
-      message: `Hand #${next.handNumber} starting`,
+      message: `El #${next.handNumber} başlıyor`,
       timestamp: new Date().toTimeString().slice(0, 5),
       isSystem: true,
     });

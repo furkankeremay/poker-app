@@ -45,7 +45,7 @@ const DEFAULT_CREATE: CreateForm = {
 function extractErrMsg(err: unknown): string {
   const msg = (err as { response?: { data?: { message?: string | string[] } } })
     ?.response?.data?.message;
-  return Array.isArray(msg) ? msg[0] : (msg ?? 'Something went wrong');
+  return Array.isArray(msg) ? msg[0] : (msg ?? 'Bir şeyler ters gitti');
 }
 
 export default function LobbyPage() {
@@ -145,7 +145,7 @@ export default function LobbyPage() {
   }
 
   async function handleDelete(code: string) {
-    if (!confirm(`Delete table ${code}? Players will be returned their chips.`)) return;
+    if (!confirm(`${code} masasını sil? Oyuncuların chipleri iade edilecek.`)) return;
     setDeletingCode(code);
     try {
       await api.delete(`/rooms/${code}`);
@@ -179,7 +179,7 @@ export default function LobbyPage() {
             <span className="text-red-500">♦</span>
             <span className="text-slate-200 ml-0.5">♣</span>
           </span>
-          <span className="text-white font-bold text-lg">Poker Room</span>
+          <span className="text-white font-bold text-lg">Poker Odası</span>
           {isAdmin && (
             <span className="text-xs bg-amber-900/40 border border-amber-700/40 text-amber-400 px-2 py-0.5 rounded-full font-medium">
               Admin
@@ -195,7 +195,7 @@ export default function LobbyPage() {
           </div>
           <button
             onClick={openAvatarModal}
-            title="Change avatar"
+            title="Avatarı değiştir"
             className="text-xl leading-none hover:scale-110 active:scale-95 transition-transform"
           >
             {currentAvatar}
@@ -205,7 +205,7 @@ export default function LobbyPage() {
             onClick={() => { logout(); router.push('/login'); }}
             className="text-slate-500 hover:text-slate-300 text-sm transition-colors"
           >
-            Sign out
+            Çıkış
           </button>
         </div>
       </header>
@@ -217,7 +217,7 @@ export default function LobbyPage() {
             onClick={() => setModal('create')}
             className="flex items-center gap-2 bg-green-700 hover:bg-green-600 active:bg-green-800 text-white font-semibold px-4 py-2 rounded-lg transition-colors text-sm"
           >
-            <span>+</span> Create Table
+            <span>+</span> Masa Oluştur
           </button>
         </div>
       )}
@@ -229,23 +229,23 @@ export default function LobbyPage() {
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-white font-bold text-base">
-              Active Tables
+              Aktif Masalar
               {rooms.length > 0 && (
                 <span className="ml-2 text-xs font-normal text-slate-500">
-                  ({rooms.length} {rooms.length === 1 ? 'table' : 'tables'})
+                  ({rooms.length} masa)
                 </span>
               )}
             </h2>
             <div className="text-slate-600 text-xs">
-              {roomsLoading ? 'Refreshing…' : 'Auto-refresh 5s'}
+              {roomsLoading ? 'Yenileniyor…' : 'Otomatik yenileme 5s'}
             </div>
           </div>
 
           {rooms.length === 0 && !roomsLoading ? (
             <div className="flex flex-col items-center justify-center py-20 text-center">
               <div className="text-5xl mb-4 opacity-30 select-none">♠ ♥ ♦ ♣</div>
-              <p className="text-slate-500 text-sm">No active tables right now.</p>
-              {isAdmin && <p className="text-slate-600 text-xs mt-1">Create one above!</p>}
+              <p className="text-slate-500 text-sm">Şu an aktif masa yok.</p>
+              {isAdmin && <p className="text-slate-600 text-xs mt-1">Yukarıdan bir tane oluşturun!</p>}
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -265,13 +265,13 @@ export default function LobbyPage() {
 
         {/* Stats sidebar */}
         <aside className="hidden lg:flex flex-col w-64 shrink-0 border-l border-[#1a3320] bg-[#0a150c] p-4 gap-4">
-          <h2 className="text-white font-bold text-base">My Stats</h2>
+          <h2 className="text-white font-bold text-base">İstatistiklerim</h2>
 
           <div className="bg-[#101e13] border border-[#1a3320] rounded-xl p-4 flex flex-col gap-3">
             <div className="flex items-center gap-3">
               <button
                 onClick={openAvatarModal}
-                title="Change avatar"
+                title="Avatarı değiştir"
                 className="text-3xl leading-none hover:scale-110 active:scale-95 transition-transform shrink-0"
               >
                 {currentAvatar}
@@ -282,19 +282,19 @@ export default function LobbyPage() {
                   onClick={openAvatarModal}
                   className="text-slate-500 text-xs hover:text-slate-300 transition-colors"
                 >
-                  Change avatar
+                  Avatarı değiştir
                 </button>
               </div>
             </div>
 
             <div>
-              <p className="text-slate-500 text-xs mb-0.5">Chip Balance</p>
+              <p className="text-slate-500 text-xs mb-0.5">Chip Bakiyesi</p>
               <p className="text-yellow-400 font-bold text-lg">
                 🪙 {(stats?.chipBalance ?? user.chipBalance).toLocaleString()}
               </p>
             </div>
             <div>
-              <p className="text-slate-500 text-xs mb-0.5">Hands Played</p>
+              <p className="text-slate-500 text-xs mb-0.5">Oynanan Eller</p>
               <p className="text-slate-200 font-semibold text-sm">
                 {stats ? stats.handsPlayed.toLocaleString() : '—'}
               </p>
@@ -311,10 +311,10 @@ export default function LobbyPage() {
                 : 'bg-[#101e13] border border-[#1a3320] text-slate-600 cursor-not-allowed',
             ].join(' ')}
           >
-            {buyingChips ? 'Adding chips…' : canBuyChips ? '+ Get 1,000 Free Chips' : 'Balance OK'}
+            {buyingChips ? 'Chip ekleniyor…' : canBuyChips ? '+ 1.000 Ücretsiz Chip Al' : 'Bakiye Yeterli'}
           </button>
           {canBuyChips && (
-            <p className="text-slate-600 text-xs text-center -mt-2">Available when balance is below 500</p>
+            <p className="text-slate-600 text-xs text-center -mt-2">500&apos;in altındaki bakiyelerde kullanılabilir</p>
           )}
 
           <div className="mt-auto pt-4 border-t border-[#1a3320]">
@@ -332,7 +332,7 @@ export default function LobbyPage() {
           <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-5 sm:p-7 w-full max-w-sm shadow-2xl">
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-white font-bold text-lg">
-                {modal === 'create' ? 'Create Table' : 'Choose Avatar'}
+                {modal === 'create' ? 'Masa Oluştur' : 'Avatar Seç'}
               </h3>
               <button onClick={closeModal} className="text-slate-500 hover:text-slate-300 text-xl leading-none transition-colors">✕</button>
             </div>
@@ -366,7 +366,7 @@ export default function LobbyPage() {
                   disabled={savingAvatar}
                   className="w-full bg-green-700 hover:bg-green-600 disabled:bg-green-900/50 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition-colors"
                 >
-                  {savingAvatar ? 'Saving…' : 'Save Avatar'}
+                  {savingAvatar ? 'Kaydediliyor…' : 'Avatarı Kaydet'}
                 </button>
               </div>
             )}
@@ -374,7 +374,7 @@ export default function LobbyPage() {
             {modal === 'create' && (
               <form onSubmit={handleCreate} className="space-y-4">
                 <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-slate-300">Table Name</label>
+                  <label className="block text-sm font-medium text-slate-300">Masa Adı</label>
                   <input
                     type="text"
                     value={createForm.name}
@@ -385,14 +385,14 @@ export default function LobbyPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <label className="block text-sm font-medium text-slate-300">Small Blind</label>
+                    <label className="block text-sm font-medium text-slate-300">Küçük Blind</label>
                     <input type="number" value={createForm.smallBlind}
                       onChange={(e) => setCreateForm(f => ({ ...f, smallBlind: +e.target.value }))}
                       min={1} max={500} required
                       className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-3 text-slate-100 focus:outline-none focus:border-green-600 focus:ring-1 focus:ring-green-600 transition-colors" />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="block text-sm font-medium text-slate-300">Big Blind</label>
+                    <label className="block text-sm font-medium text-slate-300">Büyük Blind</label>
                     <input type="number" value={createForm.bigBlind}
                       onChange={(e) => setCreateForm(f => ({ ...f, bigBlind: +e.target.value }))}
                       min={2} max={1000} required
@@ -400,16 +400,16 @@ export default function LobbyPage() {
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-slate-300">Max Players</label>
+                  <label className="block text-sm font-medium text-slate-300">Maksimum Oyuncu</label>
                   <select value={createForm.maxPlayers}
                     onChange={(e) => setCreateForm(f => ({ ...f, maxPlayers: +e.target.value }))}
                     className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-3 text-slate-100 focus:outline-none focus:border-green-600 focus:ring-1 focus:ring-green-600 transition-colors">
-                    {[2, 3, 4, 5, 6, 7, 8, 9].map(n => <option key={n} value={n}>{n} players</option>)}
+                    {[2, 3, 4, 5, 6, 7, 8, 9].map(n => <option key={n} value={n}>{n} oyuncu</option>)}
                   </select>
                 </div>
                 <button type="submit" disabled={loading}
                   className="w-full bg-green-700 hover:bg-green-600 disabled:bg-green-900/50 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition-colors mt-1">
-                  {loading ? 'Creating…' : 'Create Table'}
+                  {loading ? 'Oluşturuluyor…' : 'Masa Oluştur'}
                 </button>
               </form>
             )}
@@ -442,13 +442,13 @@ function RoomCard({ room, isAdmin, deleting, onView, onDelete }: {
             ? 'bg-blue-900/50 border border-blue-700/40 text-blue-300'
             : 'bg-green-900/50 border border-green-700/40 text-green-300',
         ].join(' ')}>
-          {isPlaying ? 'Playing' : 'Waiting'}
+          {isPlaying ? 'Oynuyor' : 'Bekliyor'}
         </span>
       </div>
 
       <div className="grid grid-cols-3 gap-2 text-center">
-        <Stat label="Blinds" value={`${room.smallBlind}/${room.bigBlind}`} />
-        <Stat label="Players" value={`${room.playerCount}/${room.maxPlayers}`} />
+        <Stat label="Blind" value={`${room.smallBlind}/${room.bigBlind}`} />
+        <Stat label="Oyuncular" value={`${room.playerCount}/${room.maxPlayers}`} />
         <Stat label="Buy-in" value={`${room.bigBlind * 20}–${room.bigBlind * 100}`} />
       </div>
 
@@ -463,7 +463,7 @@ function RoomCard({ room, isAdmin, deleting, onView, onDelete }: {
               : 'bg-green-800 hover:bg-green-700 active:bg-green-900 text-white',
           ].join(' ')}
         >
-          {isPlaying ? 'Watch' : isFull ? 'View Table' : 'View Table'}
+          {isPlaying ? 'İzle' : 'Masaya Git'}
         </button>
         {isAdmin && (
           <button
