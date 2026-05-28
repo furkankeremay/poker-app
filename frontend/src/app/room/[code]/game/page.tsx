@@ -710,11 +710,14 @@ export default function GamePage() {
 
   // ── auto-fire pending pre-action when it becomes our turn ─────────────────
   useEffect(() => {
-    if (!isMyTurn || !pendingAction) return;
+    if (!gameState || !user || !pendingAction) return;
+    const myIdx = gameState.players.findIndex(p => p.userId === user.id);
+    const nowMyTurn = myIdx >= 0 && gameState.currentPlayerIndex === myIdx && gameState.phase !== 'SHOWDOWN';
+    if (!nowMyTurn) return;
     const action = pendingAction;
     setPendingAction(null);
     sendAction(action);
-  }, [isMyTurn]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gameState?.currentPlayerIndex, gameState?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── community card flip animation ─────────────────────────────────────────
   useEffect(() => {
