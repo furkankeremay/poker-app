@@ -42,12 +42,14 @@ model Room {
 }
 
 model RoomPlayer {
-  id         String  @id @default(uuid())
-  roomId     String
-  userId     String
-  seatNumber Int
-  chips      Int
-  isReady    Boolean @default(false)
+  id              String    @id @default(uuid())
+  roomId          String
+  userId          String
+  seatNumber      Int
+  chips           Int
+  isReady         Boolean   @default(false)
+  isSittingOut    Boolean   @default(false)
+  sitOutStartTime DateTime?
 
   room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id])

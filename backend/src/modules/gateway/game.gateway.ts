@@ -132,6 +132,18 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       timestamp: new Date().toTimeString().slice(0, 5),
       isSystem: true,
     });
+
+    // Send current sit-out status so joining client can render badges immediately
+    const room = await this.prisma.room.findUnique({ where: { code }, select: { id: true } });
+    if (room) {
+      const sittingOuts = await this.prisma.roomPlayer.findMany({
+        where: { roomId: room.id, isSittingOut: true },
+        select: { userId: true },
+      });
+      if (sittingOuts.length > 0) {
+        client.emit('sit-out:init', { sittingOutIds: sittingOuts.map(s => s.userId) });
+      }
+    }
   }
 
   @SubscribeMessage('game:action')
@@ -214,11 +226,66 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const state = await this.redisState.getGameState(code);
     if (!state || state.phase !== 'SHOWDOWN') return;
 
+    // ── Sit-out check ────────────────────────────────────────────────────────
+    const room = await this.prisma.room.findUnique({ where: { code }, select: { id: true } });
+    const sittingOutPlayers = room
+      ? await this.prisma.roomPlayer.findMany({
+          where: { roomId: room.id, isSittingOut: true },
+          include: { user: { select: { username: true } } },
+        })
+      : [];
+
+    const TEN_MINUTES = 10 * 60 * 1000;
+    const now = new Date();
+    const sittingOutIds = new Set<string>();
+    const autoRemovedIds = new Set<string>();
+
+    for (const sp of sittingOutPlayers) {
+      const elapsed = sp.sitOutStartTime ? now.getTime() - sp.sitOutStartTime.getTime() : 0;
+      if (elapsed >= TEN_MINUTES) {
+        // Auto-remove: refund buy-in chips, delete RoomPlayer
+        try {
+          await this.prisma.$transaction([
+            this.prisma.user.update({
+              where: { id: sp.userId },
+              data: { chipBalance: { increment: sp.chips } },
+            }),
+            this.prisma.roomPlayer.delete({ where: { id: sp.id } }),
+          ]);
+          this.server.to(`room:${code}`).emit('player-left', { userId: sp.userId });
+          this.server.to(`room:${code}`).emit('chat:message', {
+            username: 'System',
+            message: `${sp.user.username} hareketsizlik nedeniyle masadan kaldırıldı`,
+            timestamp: now.toTimeString().slice(0, 5),
+            isSystem: true,
+          });
+          autoRemovedIds.add(sp.userId);
+        } catch (err) {
+          console.error(`Auto-remove sit-out error for ${sp.userId}:`, err);
+        }
+      } else {
+        sittingOutIds.add(sp.userId);
+      }
+    }
+
+    // Broadcast "bu eli bekliyor" for players sitting out (not auto-removed)
+    for (const sp of sittingOutPlayers) {
+      if (sittingOutIds.has(sp.userId)) {
+        this.server.to(`room:${code}`).emit('chat:message', {
+          username: 'System',
+          message: `${sp.user.username} bu eli bekliyor`,
+          timestamp: now.toTimeString().slice(0, 5),
+          isSystem: true,
+        });
+      }
+    }
+
     const updated: GameState = {
       ...state,
       players: state.players.map((p: GamePlayer) => ({
         ...p,
-        isActive: p.isActive && p.chips > 0,
+        isActive: p.isActive && p.chips > 0 && !sittingOutIds.has(p.userId) && !autoRemovedIds.has(p.userId),
+        isFolded: p.isFolded || autoRemovedIds.has(p.userId),
       })),
     };
 

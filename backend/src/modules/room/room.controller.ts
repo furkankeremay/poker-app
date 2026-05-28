@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -101,6 +102,21 @@ export class RoomController {
     }
 
     return room;
+  }
+
+  @Patch(':code/sit-out')
+  async setSitOut(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('code') code: string,
+    @Body('sittingOut') sittingOut: boolean,
+  ) {
+    const upperCode = code.toUpperCase();
+    const result = await this.roomService.setSitOut(user.userId, upperCode, sittingOut);
+    this.gameGateway.server?.to(`room:${upperCode}`).emit('sit-out:changed', {
+      userId: user.userId,
+      isSittingOut: result.isSittingOut,
+    });
+    return result;
   }
 
   @Post(':code/leave')

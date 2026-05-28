@@ -162,7 +162,7 @@ function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' }) {
 }
 
 function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -176,6 +176,7 @@ function PlayerSeat({
   flashChips?: boolean;
   isThinking?: boolean;
   actionBadge?: { action: string; amount?: number; id: number };
+  isSittingOut?: boolean;
 }) {
   const avatar = player.avatar ?? '🦁';
   const ring = isWinner
@@ -184,6 +185,8 @@ function PlayerSeat({
     ? 'ring-2 ring-yellow-400 ring-offset-1 ring-offset-[#0f4d1e] shadow-[0_0_28px_8px_rgba(250,204,21,0.6)]'
     : player.isFolded
     ? 'opacity-40'
+    : isSittingOut
+    ? 'opacity-60'
     : '';
 
   return (
@@ -272,6 +275,11 @@ function PlayerSeat({
         )}
 
         {player.isAllIn && <span className="text-orange-400 text-[10px] font-bold">ALL-IN</span>}
+        {isSittingOut && !player.isFolded && (
+          <span className="text-amber-400 text-[9px] font-semibold bg-amber-950/70 border border-amber-800/50 rounded-full px-1.5 py-0.5">
+            Beklemede
+          </span>
+        )}
       </div>
     </div>
   );
@@ -408,6 +416,9 @@ export default function GamePage() {
   const [sitError,        setSitError]        = useState('');
   const [wLeaving,        setWLeaving]        = useState(false);
   const [addingBot,       setAddingBot]       = useState(false);
+  const [isSittingOut,    setIsSittingOut]    = useState(false);
+  const [sittingOutIds,   setSittingOutIds]   = useState<Set<string>>(new Set());
+  const [sitOutLoading,   setSitOutLoading]   = useState(false);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -648,6 +659,21 @@ export default function GamePage() {
       ].slice(-50));
     });
 
+    socket.on('sit-out:init', ({ sittingOutIds: ids }: { sittingOutIds: string[] }) => {
+      const idSet = new Set(ids);
+      setSittingOutIds(idSet);
+      if (user && idSet.has(user.id)) setIsSittingOut(true);
+    });
+
+    socket.on('sit-out:changed', ({ userId, isSittingOut: so }: { userId: string; isSittingOut: boolean }) => {
+      setSittingOutIds(prev => {
+        const next = new Set(prev);
+        if (so) next.add(userId); else next.delete(userId);
+        return next;
+      });
+      if (user && userId === user.id) setIsSittingOut(so);
+    });
+
     return () => {
       socket.disconnect();
       showdownTimers.current.forEach(clearTimeout);
@@ -773,6 +799,20 @@ export default function GamePage() {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
       alert(msg ?? 'Failed to add bot');
     } finally { setAddingBot(false); }
+  }
+
+  async function handleToggleSitOut() {
+    setSitOutLoading(true);
+    try {
+      await api.patch(`/rooms/${code}/sit-out`, { sittingOut: !isSittingOut });
+      // sit-out:changed socket event updates local state
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setError(msg ?? 'Sit-out değiştirilemedi');
+      setTimeout(() => setError(''), 3000);
+    } finally {
+      setSitOutLoading(false);
+    }
   }
 
   // ── chat auto-scroll ───────────────────────────────────────────────────────
@@ -1108,6 +1148,20 @@ export default function GamePage() {
           >
             {muted ? '🔇' : '🔊'}
           </button>
+          {myPlayer && (
+            <button
+              onClick={handleToggleSitOut}
+              disabled={sitOutLoading}
+              title={isSittingOut ? 'Tekrar oyna' : 'Sonraki eli bekle'}
+              className={`text-xs font-semibold px-2 py-0.5 rounded-lg border transition-colors disabled:opacity-50 ${
+                isSittingOut
+                  ? 'bg-amber-900/60 border-amber-700/50 text-amber-300 hover:bg-amber-800/60'
+                  : 'bg-slate-800/40 border-slate-700/40 text-slate-400 hover:text-slate-200 hover:border-slate-600'
+              }`}
+            >
+              {isSittingOut ? '▶ Oyna' : '⏸ Beklet'}
+            </button>
+          )}
           <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Çıkış</button>
         </div>
       </header>
@@ -1258,6 +1312,7 @@ export default function GamePage() {
                     flashChips={isWinner && !!showdown?.chipsFlashing}
                     isThinking={thinkingBotId === player.userId}
                     actionBadge={actionBadges[player.userId]}
+                    isSittingOut={sittingOutIds.has(player.userId)}
                   />
                 </div>
               </div>

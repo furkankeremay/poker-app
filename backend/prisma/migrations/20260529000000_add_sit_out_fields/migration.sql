@@ -1,0 +1,2 @@
+ALTER TABLE "RoomPlayer" ADD COLUMN "isSittingOut" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "RoomPlayer" ADD COLUMN "sitOutStartTime" TIMESTAMP(3);

@@ -203,6 +203,23 @@ export class RoomService {
     }));
   }
 
+  async setSitOut(userId: string, code: string, sittingOut: boolean) {
+    const seat = await this.prisma.roomPlayer.findFirst({
+      where: { userId, room: { code } },
+    });
+    if (!seat) throw new BadRequestException('Not seated in this room');
+
+    const updated = await this.prisma.roomPlayer.update({
+      where: { id: seat.id },
+      data: {
+        isSittingOut: sittingOut,
+        // Preserve original start time so 10-min timer isn't reset on re-toggle
+        sitOutStartTime: sittingOut ? (seat.sitOutStartTime ?? new Date()) : null,
+      },
+    });
+    return { isSittingOut: updated.isSittingOut };
+  }
+
   async addBot(code: string) {
     const room = await this.prisma.room.findUnique({
       where: { code },
