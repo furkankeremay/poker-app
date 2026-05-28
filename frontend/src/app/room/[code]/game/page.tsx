@@ -36,7 +36,15 @@ function chatColorFor(username: string, myUsername?: string): string {
   return CHAT_COLORS[h % CHAT_COLORS.length];
 }
 
-const SUIT_CHAR: Record<string, string> = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const SUIT_CHAR: Record<string, string>  = { S: '♠', H: '♥', D: '♦', C: '♣' };
+// GGPoker-style suit colors: spades=black, hearts=red, diamonds=blue, clubs=green
+const SUIT_COLOR: Record<string, string> = { S: '#1f2937', H: '#dc2626', D: '#1d4ed8', C: '#15803d' };
+
+function formatBB(chips: number, bigBlind: number): string {
+  const bb = chips / bigBlind;
+  const str = bb.toFixed(1);
+  return str.endsWith('.0') ? str.slice(0, -2) : str;
+}
 const RANK_DISPLAY: Record<string, string> = { T: '10', J: 'J', Q: 'Q', K: 'K', A: 'A' };
 const PHASE_LABEL: Record<string, string> = {
   PREFLOP: 'Pre-Flop', FLOP: 'Flop', TURN: 'Turn', RIVER: 'River', SHOWDOWN: 'Showdown',
@@ -75,14 +83,13 @@ interface ChatMessage {
 // ─── sub-components ───────────────────────────────────────────────────────────
 
 function CardFace({ card, size = 'md' }: { card: Card; size?: 'sm' | 'md' | 'lg' }) {
-  const isRed = card.suit === 'H' || card.suit === 'D';
   const rank = RANK_DISPLAY[card.rank] ?? card.rank;
   const suit = SUIT_CHAR[card.suit];
-  const color = isRed ? '#dc2626' : '#111827';
+  const color = SUIT_COLOR[card.suit] ?? '#1f2937';
   const cfg = {
-    sm: { w: 32, h: 48, corner: 8,  suit: 22, pad: 2 },
-    md: { w: 48, h: 72, corner: 12, suit: 32, pad: 3 },
-    lg: { w: 64, h: 96, corner: 15, suit: 42, pad: 4 },
+    sm: { w: 36, h: 54,  corner: 9,  suit: 26, pad: 2 },
+    md: { w: 54, h: 80,  corner: 13, suit: 38, pad: 3 },
+    lg: { w: 72, h: 108, corner: 17, suit: 50, pad: 4 },
   }[size];
   return (
     <div
@@ -111,9 +118,9 @@ function CardFace({ card, size = 'md' }: { card: Card; size?: 'sm' | 'md' | 'lg'
 
 function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   const cfg = {
-    sm: { w: 32, h: 48 },
-    md: { w: 48, h: 72 },
-    lg: { w: 64, h: 96 },
+    sm: { w: 36, h: 54  },
+    md: { w: 54, h: 80  },
+    lg: { w: 72, h: 108 },
   }[size];
   return (
     <div
@@ -136,8 +143,8 @@ function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
 }
 
 // Community card slot — 3-D flip animation reusing CardFace / CardBack
-function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' }) {
-  const cfg = size === 'sm' ? { w: 32, h: 48 } : { w: 48, h: 72 };
+function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg' }) {
+  const cfg = size === 'sm' ? { w: 36, h: 54 } : size === 'md' ? { w: 54, h: 80 } : { w: 72, h: 108 };
   return (
     <div style={{ width: cfg.w, height: cfg.h, perspective: 700, flexShrink: 0 }} className="relative select-none">
       <div
@@ -162,7 +169,7 @@ function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' }) {
 }
 
 function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -177,6 +184,7 @@ function PlayerSeat({
   isThinking?: boolean;
   actionBadge?: { action: string; amount?: number; id: number };
   isSittingOut?: boolean;
+  heroCards?: boolean;
 }) {
   const avatar = player.avatar ?? '🦁';
   const ring = isWinner
@@ -215,16 +223,17 @@ function PlayerSeat({
             ? null
             : holeCardFlipCount !== undefined
             ? [0, 1].map(i => {
+                const cs = heroCards ? 'md' : 'sm';
                 const card = holeCards?.[i];
                 return card != null
-                  ? <FlipCard key={i} dc={{ card, flipped: i < holeCardFlipCount }} size="sm" />
-                  : <CardBack key={i} size="sm" />;
+                  ? <FlipCard key={i} dc={{ card, flipped: i < holeCardFlipCount }} size={cs} />
+                  : <CardBack key={i} size={cs} />;
               })
             : holeCards?.length
-            ? holeCards.map((c, i) => <CardFace key={i} card={c} size="sm" />)
+            ? holeCards.map((c, i) => <CardFace key={i} card={c} size={heroCards ? 'md' : 'sm'} />)
             : revealedCards
             ? revealedCards.map((c, i) => <CardFace key={i} card={c} size="sm" />)
-            : [0, 1].map(i => <CardBack key={i} size="sm" />)
+            : [0, 1].map(i => <CardBack key={i} size={heroCards ? 'md' : 'sm'} />)
           }
         </div>
 
@@ -419,6 +428,8 @@ export default function GamePage() {
   const [isSittingOut,    setIsSittingOut]    = useState(false);
   const [sittingOutIds,   setSittingOutIds]   = useState<Set<string>>(new Set());
   const [sitOutLoading,   setSitOutLoading]   = useState(false);
+  const [raiseInputStr,   setRaiseInputStr]   = useState('');
+  const [pendingAction,   setPendingAction]   = useState<'fold' | 'call' | null>(null);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -691,9 +702,19 @@ export default function GamePage() {
     if (!myPlayer) return;
     const minTarget = gameState.currentBet + gameState.minRaise;
     const maxTarget = myPlayer.chips + myPlayer.currentBet;
-    setRaiseAmount(Math.min(minTarget, maxTarget));
+    const initial = Math.min(minTarget, maxTarget);
+    setRaiseAmount(initial);
+    setRaiseInputStr(formatBB(initial, gameState.bigBlind));
     setSelectedPreset(null);
   }, [gameState?.currentBet, gameState?.minRaise, user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── auto-fire pending pre-action when it becomes our turn ─────────────────
+  useEffect(() => {
+    if (!isMyTurn || !pendingAction) return;
+    const action = pendingAction;
+    setPendingAction(null);
+    sendAction(action);
+  }, [isMyTurn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── community card flip animation ─────────────────────────────────────────
   useEffect(() => {
@@ -1110,6 +1131,8 @@ export default function GamePage() {
   const firstWinner = showdown?.winners[0];
 
   const showActionPanel = isMyTurn && !!myPlayer && !myPlayer.isFolded && !myPlayer.isAllIn && !isShowdownActive && !isDealing && !isAnimating;
+  const showPreActionPanel = !isMyTurn && !!myPlayer && !myPlayer.isFolded && !myPlayer.isAllIn && !isShowdownActive
+    && gameState.currentBet > myPlayer.currentBet;
 
   return (
     <div className="h-screen overflow-hidden game-bg flex flex-col select-none">
@@ -1214,15 +1237,15 @@ export default function GamePage() {
             <div className="flex sm:hidden gap-1 items-center">
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
-                  ? <FlipCard key={i} dc={displayCards[i]} size="sm" />
-                  : <div key={i} className="h-12 w-8 rounded-lg border-2 border-dashed border-[#2a5a30] opacity-40" />
+                  ? <FlipCard key={i} dc={displayCards[i]} size="md" />
+                  : <div key={i} className="rounded-lg border-2 border-dashed border-[#2a5a30] opacity-40" style={{ width: 54, height: 80 }} />
               )}
             </div>
-            <div className="hidden sm:flex gap-1.5 items-center">
+            <div className="hidden sm:flex gap-2 items-center">
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
-                  ? <FlipCard key={i} dc={displayCards[i]} size="md" />
-                  : <div key={i} className="h-18 w-12 rounded-lg border-2 border-dashed border-[#2a5a30] opacity-40" />
+                  ? <FlipCard key={i} dc={displayCards[i]} size="lg" />
+                  : <div key={i} className="rounded-lg border-2 border-dashed border-[#2a5a30] opacity-40" style={{ width: 72, height: 108 }} />
               )}
             </div>
 
@@ -1313,6 +1336,7 @@ export default function GamePage() {
                     isThinking={thinkingBotId === player.userId}
                     actionBadge={actionBadges[player.userId]}
                     isSittingOut={sittingOutIds.has(player.userId)}
+                    heroCards={isLocalPlayer}
                   />
                 </div>
               </div>
@@ -1332,120 +1356,130 @@ export default function GamePage() {
         )}
       </div>
 
-      {/* ── Action panel — fixed overlay, bottom-right desktop / full-width mobile ── */}
-      {showActionPanel && (
-        <div className="fixed z-40 bottom-3 inset-x-3 sm:inset-x-auto sm:right-3 sm:w-80 bg-[#0d1a10]/95 backdrop-blur-md border border-[#1a3320] rounded-2xl p-3 shadow-2xl space-y-3">
-          <p className="text-center text-green-400 text-sm font-semibold">Sıra sende</p>
+      {/* ── Action panel — my turn ───────────────────────────────────────────── */}
+      {showActionPanel && (() => {
+        const clampedRaise = Math.max(minRaiseTarget, Math.min(raiseAmount, maxRaiseTarget));
 
-            {/* Raise controls */}
-            {canRaise && (() => {
-              const clampedRaise = Math.max(minRaiseTarget, Math.min(raiseAmount, maxRaiseTarget));
+        function applyChips(chips: number) {
+          const c = Math.max(minRaiseTarget, Math.min(chips, maxRaiseTarget));
+          setRaiseAmount(c);
+          setRaiseInputStr(formatBB(c, gameState!.bigBlind));
+        }
 
-              const rawPresets: { label: string; amount: number }[] = [
-                { label: '2BB',    amount: gameState.bigBlind * 2 },
-                { label: '3BB',    amount: gameState.bigBlind * 3 },
-                { label: '4BB',    amount: gameState.bigBlind * 4 },
-                { label: '⅓ Pot', amount: gameState.currentBet + Math.round(gameState.pot / 3) },
-                { label: '½ Pot', amount: gameState.currentBet + Math.round(gameState.pot / 2) },
-                { label: 'Pot',    amount: gameState.currentBet + gameState.pot },
-                { label: 'All-in', amount: maxRaiseTarget },
-              ];
-              const seen = new Set<number>();
-              const presets = rawPresets
-                .map(p => ({ ...p, amount: Math.min(Math.max(p.amount, minRaiseTarget), maxRaiseTarget) }))
-                .filter(p => {
-                  if (p.amount < minRaiseTarget || p.amount > maxRaiseTarget) return false;
-                  if (seen.has(p.amount)) return false;
-                  seen.add(p.amount);
-                  return true;
-                });
+        const potPcts = [
+          { label: '33%', chips: gameState.currentBet + Math.round(gameState.pot * 0.33) },
+          { label: '50%', chips: gameState.currentBet + Math.round(gameState.pot * 0.50) },
+          { label: '75%', chips: gameState.currentBet + Math.round(gameState.pot * 0.75) },
+          { label: '100%', chips: gameState.currentBet + gameState.pot },
+        ];
 
-              return (
-                <div className="space-y-2.5">
-                  {presets.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {presets.map(preset => {
-                        const isSelected = selectedPreset === preset.label;
-                        return (
-                          <button
-                            key={preset.label}
-                            onClick={() => { setRaiseAmount(preset.amount); setSelectedPreset(preset.label); }}
-                            className={`flex-1 min-w-13 min-h-9 text-xs font-semibold rounded-lg transition-all duration-150
-                              ${isSelected
-                                ? 'bg-[#1a4a2a] border-2 border-green-500 text-green-300 shadow-[0_0_8px_rgba(34,197,94,0.3)]'
-                                : 'bg-[#0f2218] hover:bg-[#1a3320] active:bg-[#0a1a10] border border-[#2a4a30] text-slate-400 hover:text-slate-200'
-                              }`}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+        return (
+          <div className="fixed z-40 bottom-3 inset-x-3 sm:inset-x-auto sm:right-3 sm:w-[360px] bg-[#0a1208]/96 backdrop-blur-md border border-[#1a3320] rounded-2xl p-3 shadow-2xl space-y-2">
 
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-xs text-slate-400">
-                      <span>Artır:</span>
-                      <span className="text-yellow-400 font-semibold">{clampedRaise.toLocaleString()}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={minRaiseTarget}
-                      max={maxRaiseTarget}
-                      value={clampedRaise}
-                      onChange={e => { setRaiseAmount(+e.target.value); setSelectedPreset(null); }}
-                      className="w-full accent-green-500 h-2"
-                    />
-                    <div className="flex justify-between text-xs text-slate-600">
-                      <span>{minRaiseTarget.toLocaleString()}</span>
-                      <span>{maxRaiseTarget.toLocaleString()}</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
+            {/* Row 1: % buttons + BB input + slider */}
+            {canRaise && (
+              <div className="flex items-center gap-1.5">
+                {potPcts.map(({ label, chips }) => (
+                  <button
+                    key={label}
+                    onClick={() => applyChips(chips)}
+                    className="flex-none h-8 px-2 text-xs font-bold rounded-lg bg-[#141f14] border border-[#2a4a30] text-slate-400 hover:bg-[#1e3320] hover:text-slate-200 transition-colors"
+                  >
+                    {label}
+                  </button>
+                ))}
+                <input
+                  type="number"
+                  step="0.1"
+                  min={formatBB(minRaiseTarget, gameState.bigBlind)}
+                  max={formatBB(maxRaiseTarget, gameState.bigBlind)}
+                  value={raiseInputStr}
+                  onChange={e => {
+                    setRaiseInputStr(e.target.value);
+                    const chips = Math.round(parseFloat(e.target.value) * gameState.bigBlind);
+                    if (!isNaN(chips)) setRaiseAmount(Math.max(minRaiseTarget, Math.min(chips, maxRaiseTarget)));
+                  }}
+                  className="w-[4.5rem] text-center bg-[#101e13] border border-[#2a4a30] rounded-lg px-1 py-1 text-sm text-yellow-300 font-bold outline-none focus:border-green-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <input
+                  type="range"
+                  min={minRaiseTarget}
+                  max={maxRaiseTarget}
+                  step={Math.max(1, gameState.bigBlind)}
+                  value={clampedRaise}
+                  onChange={e => applyChips(+e.target.value)}
+                  className="flex-1 accent-green-500 h-2 cursor-pointer"
+                />
+              </div>
+            )}
 
-            {/* Action buttons */}
-            <div className="grid grid-cols-2 sm:flex gap-2">
+            {/* Row 2: action buttons */}
+            <div className="flex gap-2">
               <button
                 onClick={() => sendAction('fold')}
-                className="min-h-12 bg-red-900 hover:bg-red-800 active:bg-red-950 text-red-200 font-semibold py-3 rounded-xl text-sm transition-colors"
+                className="flex-1 min-h-13 bg-[#7f1d1d] hover:bg-[#991b1b] active:bg-[#6b1d1d] text-red-100 font-bold py-3 rounded-xl text-sm transition-colors"
               >
-                Çekil
+                Fold
               </button>
 
               {canCheck ? (
                 <button
                   onClick={() => sendAction('check')}
-                  className="min-h-12 bg-slate-700 hover:bg-slate-600 active:bg-slate-800 text-white font-semibold py-3 rounded-xl text-sm transition-colors"
+                  className="flex-1 min-h-13 bg-slate-700 hover:bg-slate-600 active:bg-slate-800 text-white font-bold py-3 rounded-xl text-sm transition-colors"
                 >
-                  Pas
+                  Check
                 </button>
               ) : (
                 <button
                   onClick={() => sendAction('call')}
-                  className="min-h-12 bg-blue-800 hover:bg-blue-700 active:bg-blue-900 text-blue-100 font-semibold py-3 rounded-xl text-sm transition-colors"
+                  className="flex-1 min-h-13 bg-[#1e3a5f] hover:bg-[#1e4d7a] active:bg-[#1a3050] text-blue-100 font-bold py-3 rounded-xl text-sm transition-colors"
                 >
-                  Gör {callAmount.toLocaleString()}
+                  <span className="block text-[10px] text-blue-300 font-semibold leading-none mb-0.5">Call</span>
+                  {formatBB(callAmount, gameState.bigBlind)} BB
                 </button>
               )}
 
               {canRaise && (
                 <button
-                  onClick={() => sendAction('raise', Math.max(minRaiseTarget, Math.min(raiseAmount, maxRaiseTarget)))}
-                  className="min-h-12 bg-orange-800 hover:bg-orange-700 active:bg-orange-900 text-orange-100 font-semibold py-3 rounded-xl text-sm transition-colors"
+                  onClick={() => sendAction('raise', clampedRaise)}
+                  className="flex-1 min-h-13 bg-[#7c2d12] hover:bg-[#9a3412] active:bg-[#6c2410] text-orange-100 font-bold py-3 rounded-xl text-sm transition-colors"
                 >
-                  Artır {Math.max(minRaiseTarget, Math.min(raiseAmount, maxRaiseTarget)).toLocaleString()}
+                  <span className="block text-[10px] text-orange-300 font-semibold leading-none mb-0.5">Artır</span>
+                  {formatBB(clampedRaise, gameState.bigBlind)} BB
                 </button>
               )}
-
-              <button
-                onClick={() => sendAction('allin')}
-                className="min-h-12 bg-yellow-800 hover:bg-yellow-700 active:bg-yellow-900 text-yellow-100 font-bold py-3 rounded-xl text-sm transition-colors"
-              >
-                All-in
-              </button>
             </div>
+          </div>
+        );
+      })()}
+
+      {/* ── Pre-action panel — not my turn, there's a bet ────────────────────── */}
+      {showPreActionPanel && (
+        <div className="fixed z-30 bottom-3 right-3 sm:w-[240px] bg-[#0a1208]/80 backdrop-blur-md border border-[#1a3320]/60 rounded-2xl p-2.5 shadow-xl">
+          <p className="text-center text-slate-600 text-[10px] mb-2 font-medium tracking-wide uppercase">Sıra gelmeden seç</p>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setPendingAction(prev => prev === 'fold' ? null : 'fold')}
+              className={`flex-1 min-h-11 font-bold py-2 rounded-xl text-sm transition-colors border ${
+                pendingAction === 'fold'
+                  ? 'bg-[#7f1d1d] border-red-700 text-red-100'
+                  : 'bg-red-950/40 border-red-900/40 text-red-500 hover:bg-red-950/60'
+              }`}
+            >
+              Fold
+            </button>
+            <button
+              onClick={() => setPendingAction(prev => prev === 'call' ? null : 'call')}
+              className={`flex-1 min-h-11 font-bold py-2 rounded-xl text-sm transition-colors border ${
+                pendingAction === 'call'
+                  ? 'bg-[#1e3a5f] border-blue-700 text-blue-100'
+                  : 'bg-blue-950/40 border-blue-900/40 text-blue-500 hover:bg-blue-950/60'
+              }`}
+            >
+              <span className="block text-[10px] leading-none mb-0.5 opacity-70">Call</span>
+              {formatBB(callAmount, gameState.bigBlind)} BB
+            </button>
+          </div>
         </div>
       )}
 
