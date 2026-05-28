@@ -41,7 +41,7 @@ export class RoomController {
     @Param('code') code: string,
     @Body('buyIn') buyIn: number,
   ) {
-    const { room, game } = await this.roomService.sit(
+    const { room, game, midGame } = await this.roomService.sit(
       user.userId,
       code.toUpperCase(),
       buyIn,
@@ -70,7 +70,19 @@ export class RoomController {
       );
     }
 
-    return room;
+    return { ...room, midGame: midGame ?? false };
+  }
+
+  @Post(':code/bb-choice')
+  async bbChoice(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('code') code: string,
+    @Body('choice') choice: 'wait' | 'post',
+  ) {
+    const upperCode = code.toUpperCase();
+    const playerInfo = await this.roomService.bbChoice(user.userId, upperCode, choice);
+    await this.gameGateway.addMidGamePlayer(upperCode, playerInfo);
+    return { success: true };
   }
 
   @Post(':code/add-bot')

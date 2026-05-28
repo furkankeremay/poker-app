@@ -268,9 +268,54 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
     }
 
-    // Broadcast "bu eli bekliyor" for players sitting out (not auto-removed)
+    // ── waitingForBB: check if any waiting player would be BB next hand ──────
+    const waitingForBBPlayers = room
+      ? await this.prisma.roomPlayer.findMany({
+          where: { roomId: room.id, waitingForBB: true },
+          include: { user: { select: { username: true } } },
+        })
+      : [];
+
+    const wouldBeBBIds = new Set<string>();
+    for (const wfb of waitingForBBPlayers) {
+      if (autoRemovedIds.has(wfb.userId)) continue;
+      const nextBB = this.computeNextBBUserId(state, new Set([wfb.userId]));
+      if (nextBB === wfb.userId) {
+        wouldBeBBIds.add(wfb.userId);
+        sittingOutIds.delete(wfb.userId);
+        await this.prisma.roomPlayer.update({
+          where: { id: wfb.id },
+          data: { waitingForBB: false, isSittingOut: false },
+        });
+        this.server.to(`room:${code}`).emit('sit-out:changed', { userId: wfb.userId, isSittingOut: false });
+        this.server.to(`room:${code}`).emit('chat:message', {
+          username: 'System',
+          message: `${wfb.user.username} büyük blind'e geldi — el oynuyor`,
+          timestamp: now.toTimeString().slice(0, 5),
+          isSystem: true,
+        });
+      }
+    }
+
+    // ── pendingPostBB: activate for the next hand ─────────────────────────
+    const pendingPostBBPlayers = room
+      ? await this.prisma.roomPlayer.findMany({
+          where: { roomId: room.id, pendingPostBB: true },
+          include: { user: { select: { username: true } } },
+        })
+      : [];
+
+    const pendingPostBBIds = new Set(pendingPostBBPlayers.map(p => p.userId));
+    for (const pp of pendingPostBBPlayers) {
+      await this.prisma.roomPlayer.update({
+        where: { id: pp.id },
+        data: { pendingPostBB: false },
+      });
+    }
+
+    // Broadcast "bu eli bekliyor" for regular sit-outs (not auto-removed, not BB-eligible)
     for (const sp of sittingOutPlayers) {
-      if (sittingOutIds.has(sp.userId)) {
+      if (sittingOutIds.has(sp.userId) && !wouldBeBBIds.has(sp.userId)) {
         this.server.to(`room:${code}`).emit('chat:message', {
           username: 'System',
           message: `${sp.user.username} bu eli bekliyor`,
@@ -284,7 +329,11 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       ...state,
       players: state.players.map((p: GamePlayer) => ({
         ...p,
-        isActive: p.isActive && p.chips > 0 && !sittingOutIds.has(p.userId) && !autoRemovedIds.has(p.userId),
+        isActive: (
+          (p.isActive && p.chips > 0 && !sittingOutIds.has(p.userId) && !autoRemovedIds.has(p.userId))
+          || wouldBeBBIds.has(p.userId)
+          || pendingPostBBIds.has(p.userId)
+        ),
         isFolded: p.isFolded || autoRemovedIds.has(p.userId),
       })),
     };
@@ -305,6 +354,26 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
 
     const next = startHand(updated);
+
+    // Post live dead blind for pendingPostBB players (if not already SB/BB)
+    for (const userId of pendingPostBBIds) {
+      const pIdx = next.players.findIndex(p => p.userId === userId);
+      if (pIdx < 0) continue;
+      const p = next.players[pIdx];
+      if (p.currentBet === 0 && p.chips >= next.bigBlind) {
+        const postAmt = Math.min(next.bigBlind, p.chips);
+        next.players[pIdx] = {
+          ...p,
+          chips:      p.chips - postAmt,
+          currentBet: postAmt,
+          totalBet:   postAmt,
+          hasActed:   false,
+          isAllIn:    p.chips - postAmt === 0,
+        };
+        next.pot += postAmt;
+      }
+    }
+
     await this.redisState.saveGameState(code, next);
     this.server.to(`room:${code}`).emit('game:state', this.toPublicState(next));
 
@@ -349,6 +418,105 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
     // 2000ms delay so all clients finish their 1700ms hole-card flip animation
     // before the first bot action fires.
     this.scheduleBotAction(roomCode, 2000);
+  }
+
+  // Called by RoomController after a mid-game player makes their BB choice.
+  async addMidGamePlayer(
+    roomCode: string,
+    playerInfo: { userId: string; seatNumber: number; chips: number; username: string; avatar: string; choice: 'wait' | 'post' },
+  ): Promise<void> {
+    const state = await this.redisState.getGameState(roomCode);
+    if (!state) return;
+
+    // Don't add twice
+    if (state.players.find(p => p.userId === playerInfo.userId)) {
+      this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(state));
+      return;
+    }
+
+    const newPlayer: GamePlayer = {
+      userId: playerInfo.userId,
+      username: playerInfo.username,
+      avatar: playerInfo.avatar,
+      seatNumber: playerInfo.seatNumber,
+      chips: playerInfo.chips,
+      holeCards: [],
+      currentBet: 0,
+      totalBet: 0,
+      isFolded: false,
+      isAllIn: false,
+      isActive: false, // always inactive until the next hand
+      hasActed: false,
+    };
+
+    const updated: GameState = {
+      ...state,
+      players: [...state.players, newPlayer].sort((a, b) => a.seatNumber - b.seatNumber),
+    };
+
+    // Persist as a GamePlayer DB record so syncChipBalances works at game end
+    try {
+      await this.prisma.gamePlayer.create({
+        data: {
+          gameId: state.gameId,
+          userId: playerInfo.userId,
+          seatNumber: playerInfo.seatNumber,
+          chips: playerInfo.chips,
+          isActive: false,
+        },
+      });
+    } catch {
+      // already exists — ignore
+    }
+
+    await this.redisState.saveGameState(roomCode, updated);
+    this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(updated));
+
+    const msg = playerInfo.choice === 'wait'
+      ? `${playerInfo.username} masaya katıldı — büyük blind için bekliyor`
+      : `${playerInfo.username} masaya katıldı — sonraki ele giriyor`;
+
+    this.server.to(`room:${roomCode}`).emit('chat:message', {
+      username: 'System',
+      message: msg,
+      timestamp: new Date().toTimeString().slice(0, 5),
+      isSystem: true,
+    });
+  }
+
+  // Simulate one dealer advance to find which userId would be BB next hand,
+  // treating extraActiveIds as temporarily active (for waitingForBB logic).
+  private computeNextBBUserId(state: GameState, extraActiveIds: Set<string>): string | null {
+    const players = state.players.map(p => ({
+      ...p,
+      isActive: (p.isActive || extraActiveIds.has(p.userId)) && p.chips > 0,
+    }));
+
+    let d = state.dealerIndex;
+    if (state.handNumber > 0) {
+      let tries = 0;
+      do {
+        d = (d + 1) % players.length;
+        tries++;
+      } while (!players[d].isActive && tries < players.length);
+    }
+
+    const active = players
+      .map((p, i) => ({ p, i }))
+      .filter(({ p }) => p.isActive)
+      .map(({ i }) => i);
+
+    if (active.length < 2) return null;
+
+    const n = active.length;
+    const dealerPos = active.indexOf(d);
+    if (dealerPos < 0) return null;
+
+    const isHeadsUp = n === 2;
+    const sbPos = isHeadsUp ? dealerPos : (dealerPos + 1) % n;
+    const bbPos = (sbPos + 1) % n;
+
+    return players[active[bbPos]].userId;
   }
 
   // Called by RoomController when a player leaves while a game is active.

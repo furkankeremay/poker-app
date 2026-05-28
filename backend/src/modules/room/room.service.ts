@@ -45,7 +45,6 @@ export class RoomService {
       include: { roomPlayers: true },
     });
     if (!room) throw new NotFoundException('Room not found');
-    if (room.status !== 'WAITING') throw new BadRequestException('Game already in progress');
 
     const already = room.roomPlayers.find(p => p.userId === userId);
     if (already) throw new BadRequestException('Already seated');
@@ -69,6 +68,7 @@ export class RoomService {
     }
 
     const seatNumber = this.nextAvailableSeat(room.roomPlayers.map(p => p.seatNumber));
+    const midGame = room.status === 'PLAYING';
 
     await this.prisma.$transaction([
       this.prisma.user.update({
@@ -76,16 +76,53 @@ export class RoomService {
         data: { chipBalance: { decrement: buyIn } },
       }),
       this.prisma.roomPlayer.create({
-        data: { roomId: room.id, userId, seatNumber, chips: buyIn },
+        data: {
+          roomId: room.id,
+          userId,
+          seatNumber,
+          chips: buyIn,
+          // Sit out until player chooses BB option (mid-game) or game starts (waiting)
+          isSittingOut: midGame,
+        },
       }),
     ]);
+
+    if (midGame) {
+      return { room: await this.findByCode(code), game: null, midGame: true };
+    }
 
     const newPlayerCount = room.roomPlayers.length + 1;
     if (newPlayerCount >= 2) {
       return this.autoStart(code);
     }
 
-    return { room: await this.findByCode(code), game: null };
+    return { room: await this.findByCode(code), game: null, midGame: false };
+  }
+
+  async bbChoice(userId: string, code: string, choice: 'wait' | 'post') {
+    const seat = await this.prisma.roomPlayer.findFirst({
+      where: { userId, room: { code } },
+      include: { user: { select: { username: true, avatar: true } } },
+    });
+    if (!seat) throw new BadRequestException('Not seated in this room');
+
+    await this.prisma.roomPlayer.update({
+      where: { id: seat.id },
+      data: {
+        isSittingOut:  choice === 'wait',
+        waitingForBB:  choice === 'wait',
+        pendingPostBB: choice === 'post',
+      },
+    });
+
+    return {
+      userId,
+      seatNumber: seat.seatNumber,
+      chips: seat.chips,
+      username: seat.user.username,
+      avatar: seat.user.avatar,
+      choice,
+    };
   }
 
   async leave(userId: string, code: string) {

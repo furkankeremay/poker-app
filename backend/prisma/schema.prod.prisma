@@ -50,6 +50,8 @@ model RoomPlayer {
   isReady         Boolean   @default(false)
   isSittingOut    Boolean   @default(false)
   sitOutStartTime DateTime?
+  waitingForBB    Boolean   @default(false)
+  pendingPostBB   Boolean   @default(false)
 
   room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id])

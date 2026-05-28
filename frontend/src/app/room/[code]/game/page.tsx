@@ -425,6 +425,8 @@ export default function GamePage() {
   const [sitError,        setSitError]        = useState('');
   const [wLeaving,        setWLeaving]        = useState(false);
   const [addingBot,       setAddingBot]       = useState(false);
+  const [bbChoiceModal,   setBBChoiceModal]   = useState(false);
+  const [bbChoiceLoading, setBBChoiceLoading] = useState(false);
   const [isSittingOut,    setIsSittingOut]    = useState(false);
   const [sittingOutIds,   setSittingOutIds]   = useState<Set<string>>(new Set());
   const [sitOutLoading,   setSitOutLoading]   = useState(false);
@@ -788,18 +790,36 @@ export default function GamePage() {
   }, [code]);
 
   // ── waiting-room REST actions ──────────────────────────────────────────────
-  async function handleSitWaiting() {
-    if (!waitingRoom) return;
+  async function handleSitDown() {
     setSitting(true); setSitError('');
     try {
-      const { data } = await api.post<Room>(`/rooms/${code}/sit`, { buyIn });
+      const { data } = await api.post<Room & { midGame?: boolean }>(`/rooms/${code}/sit`, { buyIn });
       setBuyInModal(false);
-      if (data.status !== 'PLAYING') setWaitingRoom(data);
-      // If PLAYING, game:state will arrive via socket and clear waitingRoom
+      if (data.midGame) {
+        // Joined a game in progress — ask BB preference
+        setBBChoiceModal(true);
+      } else if (data.status !== 'PLAYING') {
+        setWaitingRoom(data);
+      }
+      // If status PLAYING and not midGame → game:state fires via socket and clears waitingRoom
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      setSitError(msg ?? 'Failed to sit down');
+      setSitError(msg ?? 'Oturulamadı');
     } finally { setSitting(false); }
+  }
+
+  async function handleBBChoice(choice: 'wait' | 'post') {
+    setBBChoiceLoading(true);
+    try {
+      await api.post(`/rooms/${code}/bb-choice`, { choice });
+      setBBChoiceModal(false);
+      // game:state fires from socket → frontend switches to game view automatically
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setError(msg ?? 'Seçim yapılamadı');
+      setTimeout(() => setError(''), 3000);
+      setBBChoiceModal(false);
+    } finally { setBBChoiceLoading(false); }
   }
 
   async function handleLeaveWaiting() {
@@ -1066,7 +1086,7 @@ export default function GamePage() {
                     Yetersiz çip. En az {minBuyIn.toLocaleString()} çip gerekli.
                   </div>
                 ) : (
-                  <button onClick={handleSitWaiting}
+                  <button onClick={handleSitDown}
                     disabled={sitting || buyIn < minBuyIn || buyIn > maxBuyIn || buyIn > myChips}
                     className="w-full bg-green-700 hover:bg-green-600 disabled:bg-green-900/40 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-colors">
                     {sitting ? 'Oturuluyor…' : `🪙 ${buyIn.toLocaleString()} ile Otur`}
@@ -1357,6 +1377,24 @@ export default function GamePage() {
             {gameState.players[gameState.currentPlayerIndex]?.username ?? '…'} bekleniyor…
           </p>
         )}
+
+        {/* Spectator join button — shown when watching a live game without a seat */}
+        {!myPlayer && !isShowdownActive && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
+            <button
+              onClick={() => {
+                const bb = gameState.bigBlind;
+                const minB = bb * 20;
+                const maxB = bb * 100;
+                const def = Math.min(Math.max(bb * 40, minB), Math.min(maxB, user?.chipBalance ?? 0));
+                setBuyIn(def); setSitError(''); setBuyInModal(true);
+              }}
+              className="px-6 py-2.5 bg-green-700 hover:bg-green-600 active:bg-green-800 text-white font-semibold rounded-xl text-sm transition-colors shadow-lg"
+            >
+              Masaya Otur
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ── Action panel — my turn ───────────────────────────────────────────── */}
@@ -1577,6 +1615,80 @@ export default function GamePage() {
           </button>
         </div>
       </div>
+
+      {/* ── Buy-in modal (game view — spectator joining mid-game) ─────────────── */}
+      {buyInModal && !waitingRoom && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          onClick={e => { if (e.target === e.currentTarget) setBuyInModal(false); }}>
+          <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-white font-bold text-lg">Giriş Ücreti</h3>
+              <button onClick={() => setBuyInModal(false)} className="text-slate-500 hover:text-slate-300 text-xl leading-none">✕</button>
+            </div>
+            {sitError && <div className="bg-red-950/60 border border-red-800/50 text-red-300 text-sm rounded-lg px-4 py-3 mb-4">{sitError}</div>}
+            {(() => {
+              const bb = gameState.bigBlind;
+              const minB = bb * 20; const maxB = bb * 100;
+              const myChips = user?.chipBalance ?? 0;
+              return (
+                <div className="space-y-4">
+                  <div className="flex justify-between text-xs text-slate-500">
+                    <span>Min: 🪙 {minB.toLocaleString()} (20× BB)</span>
+                    <span>Max: 🪙 {maxB.toLocaleString()} (100× BB)</span>
+                  </div>
+                  <input type="range" min={minB} max={Math.min(maxB, myChips)} step={bb}
+                    value={buyIn} onChange={e => setBuyIn(+e.target.value)}
+                    className="w-full accent-green-500" disabled={myChips < minB} />
+                  <div className="text-center">
+                    <span className="text-3xl font-bold text-yellow-400">🪙 {buyIn.toLocaleString()}</span>
+                    <p className="text-slate-500 text-xs mt-1">Kalan: 🪙 {(myChips - buyIn).toLocaleString()}</p>
+                  </div>
+                  {myChips < minB ? (
+                    <div className="bg-red-950/40 border border-red-900/50 rounded-lg px-4 py-3 text-red-400 text-sm text-center">
+                      Yetersiz çip. En az {minB.toLocaleString()} çip gerekli.
+                    </div>
+                  ) : (
+                    <button onClick={handleSitDown}
+                      disabled={sitting || buyIn < minB || buyIn > maxB || buyIn > myChips}
+                      className="w-full bg-green-700 hover:bg-green-600 disabled:bg-green-900/40 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-colors">
+                      {sitting ? 'Oturuluyor…' : `🪙 ${buyIn.toLocaleString()} ile Otur`}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* ── BB choice modal ───────────────────────────────────────────────────── */}
+      {bbChoiceModal && (
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+            <h3 className="text-white font-bold text-lg mb-1">Oyuna Katıl</h3>
+            <p className="text-slate-400 text-sm mb-6">El devam ediyor. Nasıl katılmak istersiniz?</p>
+            <div className="space-y-3">
+              <button
+                onClick={() => handleBBChoice('wait')}
+                disabled={bbChoiceLoading}
+                className="w-full text-left bg-[#101e13] hover:bg-[#1a3320] border border-[#1a3320] hover:border-green-700 disabled:opacity-50 rounded-xl p-4 transition-colors"
+              >
+                <p className="text-white font-semibold text-sm">BB için Bekle</p>
+                <p className="text-slate-500 text-xs mt-0.5">Büyük blind sırası gelene kadar seyret, sonra oyna</p>
+              </button>
+              <button
+                onClick={() => handleBBChoice('post')}
+                disabled={bbChoiceLoading}
+                className="w-full text-left bg-[#1a2810] hover:bg-[#22370f] border border-green-900/50 hover:border-green-600 disabled:opacity-50 rounded-xl p-4 transition-colors"
+              >
+                <p className="text-white font-semibold text-sm">BB&apos;yi At — Hemen Katıl</p>
+                <p className="text-slate-500 text-xs mt-0.5">Bir big blind post et ve sonraki elde hemen oyna</p>
+              </button>
+            </div>
+            {bbChoiceLoading && <p className="text-slate-500 text-xs text-center mt-4">İşleniyor…</p>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
