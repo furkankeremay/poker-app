@@ -999,7 +999,7 @@ export default function GamePage() {
                 </div>
                 {myChips < minBuyIn ? (
                   <div className="bg-red-950/40 border border-red-900/50 rounded-lg px-4 py-3 text-red-400 text-sm text-center">
-                    Yetersiz chip. En az {minBuyIn.toLocaleString()} chip gerekli.
+                    Yetersiz çip. En az {minBuyIn.toLocaleString()} çip gerekli.
                   </div>
                 ) : (
                   <button onClick={handleSitWaiting}
@@ -1401,7 +1401,7 @@ export default function GamePage() {
             onClick={sendRebuy}
             className="px-6 py-3 min-h-12 bg-amber-800 hover:bg-amber-700 active:bg-amber-900 text-amber-100 font-bold rounded-xl text-sm transition-colors border border-amber-700 shadow-2xl"
           >
-            1.000 Chip Al
+            1.000 Çip Al
           </button>
         </div>
       )}

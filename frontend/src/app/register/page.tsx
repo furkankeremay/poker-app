@@ -132,7 +132,7 @@ export default function RegisterPage() {
         </div>
 
         <p className="text-center text-slate-600 text-xs mt-6">
-          Yeni oyuncular başlangıçta 10.000 chip alır
+          Yeni oyuncular başlangıçta 10.000 çip alır
         </p>
       </div>
     </div>

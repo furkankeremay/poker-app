@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
@@ -18,5 +18,14 @@ export class UserController {
   @HttpCode(HttpStatus.OK)
   buyChips(@CurrentUser() user: AuthenticatedUser) {
     return this.userService.buyChips(user.userId);
+  }
+
+  @Post('bonus-chips')
+  @HttpCode(HttpStatus.OK)
+  bonusChips(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body('phrase') phrase: string,
+  ) {
+    return this.userService.bonusChips(user.userId, phrase ?? '');
   }
 }

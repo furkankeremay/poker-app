@@ -53,7 +53,7 @@ export default function LobbyPage() {
   const { user, token, logout, setAuth } = useAuthStore();
   const [mounted, setMounted] = useState(false);
 
-  const [modal, setModal] = useState<'create' | 'avatar' | null>(null);
+  const [modal, setModal] = useState<'create' | 'avatar' | 'bonus' | null>(null);
   const [createForm, setCreateForm] = useState<CreateForm>(DEFAULT_CREATE);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -66,6 +66,10 @@ export default function LobbyPage() {
 
   const [pendingAvatar, setPendingAvatar] = useState('');
   const [savingAvatar, setSavingAvatar] = useState(false);
+
+  const [bonusPhrase, setBonusPhrase] = useState('');
+  const [bonusResult, setBonusResult] = useState<'idle' | 'success' | 'wrong' | 'used'>('idle');
+  const [claimingBonus, setClaimingBonus] = useState(false);
 
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -114,6 +118,8 @@ export default function LobbyPage() {
     setModal(null);
     setError('');
     setCreateForm(DEFAULT_CREATE);
+    setBonusPhrase('');
+    setBonusResult('idle');
   }
 
   async function handleSaveAvatar() {
@@ -145,7 +151,7 @@ export default function LobbyPage() {
   }
 
   async function handleDelete(code: string) {
-    if (!confirm(`${code} masasını sil? Oyuncuların chipleri iade edilecek.`)) return;
+    if (!confirm(`${code} masasını sil? Oyuncuların çipleri iade edilecek.`)) return;
     setDeletingCode(code);
     try {
       await api.delete(`/rooms/${code}`);
@@ -163,6 +169,21 @@ export default function LobbyPage() {
       const { data } = await api.post<{ chipBalance: number }>('/user/buy-chips');
       setStats(prev => prev ? { ...prev, chipBalance: data.chipBalance } : null);
     } catch (err) { alert(extractErrMsg(err)); } finally { setBuyingChips(false); }
+  }
+
+  async function handleBonusChips() {
+    setClaimingBonus(true);
+    try {
+      const { data } = await api.post<{ chipBalance: number }>('/user/bonus-chips', { phrase: bonusPhrase });
+      setStats(prev => prev ? { ...prev, chipBalance: data.chipBalance } : null);
+      setBonusResult('success');
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      if (msg === 'ALREADY_CLAIMED') setBonusResult('used');
+      else setBonusResult('wrong');
+    } finally {
+      setClaimingBonus(false);
+    }
   }
 
   const canBuyChips = (stats?.chipBalance ?? user.chipBalance) < 500;
@@ -192,6 +213,13 @@ export default function LobbyPage() {
             <span className="text-yellow-400 font-semibold text-sm">
               {(stats?.chipBalance ?? user.chipBalance).toLocaleString()}
             </span>
+            <button
+              onClick={() => setModal('bonus')}
+              title="Ücretsiz çip al"
+              className="ml-1 text-yellow-600 hover:text-yellow-400 text-sm font-bold leading-none transition-colors"
+            >
+              +
+            </button>
           </div>
           <button
             onClick={openAvatarModal}
@@ -288,10 +316,19 @@ export default function LobbyPage() {
             </div>
 
             <div>
-              <p className="text-slate-500 text-xs mb-0.5">Chip Bakiyesi</p>
-              <p className="text-yellow-400 font-bold text-lg">
-                🪙 {(stats?.chipBalance ?? user.chipBalance).toLocaleString()}
-              </p>
+              <p className="text-slate-500 text-xs mb-0.5">Çip Bakiyesi</p>
+              <div className="flex items-center gap-2">
+                <p className="text-yellow-400 font-bold text-lg">
+                  🪙 {(stats?.chipBalance ?? user.chipBalance).toLocaleString()}
+                </p>
+                <button
+                  onClick={() => setModal('bonus')}
+                  title="Ücretsiz çip al"
+                  className="text-yellow-600 hover:text-yellow-400 font-bold text-base leading-none transition-colors"
+                >
+                  +
+                </button>
+              </div>
             </div>
             <div>
               <p className="text-slate-500 text-xs mb-0.5">Oynanan Eller</p>
@@ -311,7 +348,7 @@ export default function LobbyPage() {
                 : 'bg-[#101e13] border border-[#1a3320] text-slate-600 cursor-not-allowed',
             ].join(' ')}
           >
-            {buyingChips ? 'Chip ekleniyor…' : canBuyChips ? '+ 1.000 Ücretsiz Chip Al' : 'Bakiye Yeterli'}
+            {buyingChips ? 'Çip ekleniyor…' : canBuyChips ? '+ 1.000 Ücretsiz Çip Al' : 'Bakiye Yeterli'}
           </button>
           {canBuyChips && (
             <p className="text-slate-600 text-xs text-center -mt-2">500&apos;in altındaki bakiyelerde kullanılabilir</p>
@@ -412,6 +449,86 @@ export default function LobbyPage() {
                   {loading ? 'Oluşturuluyor…' : 'Masa Oluştur'}
                 </button>
               </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Bonus çip modal ── */}
+      {modal === 'bonus' && (
+        <div
+          className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}
+        >
+          <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-5 sm:p-7 w-full max-w-sm shadow-2xl">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-white font-bold text-lg">Ücretsiz Çip Al</h3>
+              <button onClick={closeModal} className="text-slate-500 hover:text-slate-300 text-xl leading-none transition-colors">✕</button>
+            </div>
+
+            {bonusResult === 'idle' && (
+              <>
+                <p className="text-slate-400 text-sm mb-4">
+                  &quot;Furkanın taşşaklarını yalıyayım&quot; yazarsan çip hediyeni alabilirsin!
+                </p>
+                <div className="space-y-3">
+                  <input
+                    type="text"
+                    value={bonusPhrase}
+                    onChange={(e) => setBonusPhrase(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') void handleBonusChips(); }}
+                    autoFocus
+                    className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-3 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-yellow-600 focus:ring-1 focus:ring-yellow-600 transition-colors"
+                  />
+                  <button
+                    onClick={() => void handleBonusChips()}
+                    disabled={claimingBonus || bonusPhrase.trim() === ''}
+                    className="w-full bg-yellow-700 hover:bg-yellow-600 active:bg-yellow-800 disabled:bg-yellow-900/40 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition-colors"
+                  >
+                    {claimingBonus ? 'Kontrol ediliyor…' : 'Gönder'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {bonusResult === 'success' && (
+              <div className="text-center py-4 space-y-2">
+                <p className="text-2xl">🎉</p>
+                <p className="text-green-400 font-semibold">Tebrikler! 1000 çip kazandın!</p>
+                <button onClick={closeModal} className="mt-3 text-slate-400 hover:text-slate-200 text-sm transition-colors">Kapat</button>
+              </div>
+            )}
+
+            {bonusResult === 'wrong' && (
+              <div className="space-y-3">
+                <p className="text-slate-400 text-sm mb-1">
+                  &quot;Furkanın taşşaklarını yalıyayım&quot; yazarsan çip hediyeni alabilirsin!
+                </p>
+                <p className="text-red-400 text-sm font-medium">Yanlış! Tekrar dene.</p>
+                <input
+                  type="text"
+                  value={bonusPhrase}
+                  onChange={(e) => setBonusPhrase(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') void handleBonusChips(); }}
+                  autoFocus
+                  className="w-full bg-[#101e13] border border-red-900/50 rounded-lg px-4 py-3 text-slate-100 focus:outline-none focus:border-yellow-600 focus:ring-1 focus:ring-yellow-600 transition-colors"
+                />
+                <button
+                  onClick={() => void handleBonusChips()}
+                  disabled={claimingBonus || bonusPhrase.trim() === ''}
+                  className="w-full bg-yellow-700 hover:bg-yellow-600 active:bg-yellow-800 disabled:bg-yellow-900/40 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition-colors"
+                >
+                  {claimingBonus ? 'Kontrol ediliyor…' : 'Gönder'}
+                </button>
+              </div>
+            )}
+
+            {bonusResult === 'used' && (
+              <div className="text-center py-4 space-y-2">
+                <p className="text-2xl">⏳</p>
+                <p className="text-yellow-400 font-semibold">Bugün zaten aldın! Yarın tekrar gel.</p>
+                <button onClick={closeModal} className="mt-3 text-slate-400 hover:text-slate-200 text-sm transition-colors">Kapat</button>
+              </div>
             )}
           </div>
         </div>
