@@ -26,7 +26,8 @@ export default function LoginPage() {
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string | string[] } } })
         ?.response?.data?.message;
-      setError(Array.isArray(msg) ? msg[0] : (msg ?? 'Invalid credentials'));
+      const raw = Array.isArray(msg) ? msg[0] : (msg ?? '');
+      setError(raw === 'Invalid credentials' || !raw ? 'Hatalı e-posta veya şifre' : raw);
     } finally {
       setLoading(false);
     }
@@ -44,8 +45,8 @@ export default function LoginPage() {
             <span className="text-red-500">♦</span>
             <span className="text-slate-200 ml-2">♣</span>
           </div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Poker App</h1>
-          <p className="text-slate-500 mt-1 text-sm">Sign in to your account</p>
+          <h1 className="text-3xl font-bold text-white tracking-tight">91 Poker</h1>
+          <p className="text-slate-500 mt-1 text-sm">Hesabınıza giriş yapın</p>
         </div>
 
         {/* Form card */}
@@ -60,7 +61,7 @@ export default function LoginPage() {
 
             <div className="space-y-1.5">
               <label htmlFor="email" className="block text-sm font-medium text-slate-300">
-                Email
+                E-posta
               </label>
               <input
                 id="email"
@@ -68,14 +69,14 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                placeholder="you@example.com"
+                placeholder="siz@ornek.com"
                 className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-3 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-green-600 focus:ring-1 focus:ring-green-600 transition-colors"
               />
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="password" className="block text-sm font-medium text-slate-300">
-                Password
+                Şifre
               </label>
               <input
                 id="password"
@@ -93,26 +94,22 @@ export default function LoginPage() {
               disabled={loading}
               className="w-full bg-green-700 hover:bg-green-600 active:bg-green-800 disabled:bg-green-900/50 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition-colors mt-1"
             >
-              {loading ? 'Signing in…' : 'Sign In'}
+              {loading ? 'Giriş yapılıyor…' : 'Giriş Yap'}
             </button>
           </form>
 
           <div className="mt-6 pt-6 border-t border-[#1a3320] text-center">
             <p className="text-slate-500 text-sm">
-              No account?{' '}
-              <Link
-                href="/register"
-                className="text-green-500 hover:text-green-400 font-medium transition-colors"
-              >
-                Create one
+              Hesabın yok mu?{' '}
+              <Link href="/register" className="text-green-500 hover:text-green-400 font-medium transition-colors">
+                Oluştur
               </Link>
             </p>
           </div>
         </div>
 
-        {/* Chip balance hint */}
         <p className="text-center text-slate-600 text-xs mt-6">
-          New players receive 10,000 chips to start
+          Yeni oyuncular başlangıçta 10.000 chip alır
         </p>
       </div>
     </div>

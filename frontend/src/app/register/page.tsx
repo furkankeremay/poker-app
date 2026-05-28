@@ -24,7 +24,13 @@ export default function RegisterPage() {
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string | string[] } } })
         ?.response?.data?.message;
-      setError(Array.isArray(msg) ? msg[0] : (msg ?? 'Registration failed'));
+      const raw = Array.isArray(msg) ? msg[0] : (msg ?? '');
+      const errorMap: Record<string, string> = {
+        'Registration failed': 'Kayıt başarısız',
+        'Email already in use': 'Bu e-posta zaten kullanımda',
+        'Username already taken': 'Bu kullanıcı adı zaten alınmış',
+      };
+      setError(errorMap[raw] ?? raw ?? 'Kayıt başarısız');
     } finally {
       setLoading(false);
     }
@@ -42,8 +48,8 @@ export default function RegisterPage() {
             <span className="text-red-500">♦</span>
             <span className="text-slate-200 ml-2">♣</span>
           </div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Poker App</h1>
-          <p className="text-slate-500 mt-1 text-sm">Create your account</p>
+          <h1 className="text-3xl font-bold text-white tracking-tight">91 Poker</h1>
+          <p className="text-slate-500 mt-1 text-sm">Hesabınızı oluşturun</p>
         </div>
 
         {/* Form card */}
@@ -58,7 +64,7 @@ export default function RegisterPage() {
 
             <div className="space-y-1.5">
               <label htmlFor="username" className="block text-sm font-medium text-slate-300">
-                Username
+                Kullanıcı Adı
               </label>
               <input
                 id="username"
@@ -71,12 +77,12 @@ export default function RegisterPage() {
                 placeholder="pokerpro99"
                 className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-3 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-green-600 focus:ring-1 focus:ring-green-600 transition-colors"
               />
-              <p className="text-xs text-slate-600">3–20 characters</p>
+              <p className="text-xs text-slate-600">3–20 karakter</p>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="email" className="block text-sm font-medium text-slate-300">
-                Email
+                E-posta
               </label>
               <input
                 id="email"
@@ -84,14 +90,14 @@ export default function RegisterPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                placeholder="you@example.com"
+                placeholder="siz@ornek.com"
                 className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-3 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-green-600 focus:ring-1 focus:ring-green-600 transition-colors"
               />
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="password" className="block text-sm font-medium text-slate-300">
-                Password
+                Şifre
               </label>
               <input
                 id="password"
@@ -103,7 +109,7 @@ export default function RegisterPage() {
                 placeholder="••••••••"
                 className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-3 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-green-600 focus:ring-1 focus:ring-green-600 transition-colors"
               />
-              <p className="text-xs text-slate-600">Minimum 8 characters</p>
+              <p className="text-xs text-slate-600">En az 8 karakter</p>
             </div>
 
             <button
@@ -111,25 +117,22 @@ export default function RegisterPage() {
               disabled={loading}
               className="w-full bg-green-700 hover:bg-green-600 active:bg-green-800 disabled:bg-green-900/50 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition-colors mt-1"
             >
-              {loading ? 'Creating account…' : 'Create Account'}
+              {loading ? 'Kayıt olunuyor…' : 'Kayıt Ol'}
             </button>
           </form>
 
           <div className="mt-6 pt-6 border-t border-[#1a3320] text-center">
             <p className="text-slate-500 text-sm">
-              Already have an account?{' '}
-              <Link
-                href="/login"
-                className="text-green-500 hover:text-green-400 font-medium transition-colors"
-              >
-                Sign in
+              Zaten hesabın var mı?{' '}
+              <Link href="/login" className="text-green-500 hover:text-green-400 font-medium transition-colors">
+                Giriş yap
               </Link>
             </p>
           </div>
         </div>
 
         <p className="text-center text-slate-600 text-xs mt-6">
-          New players receive 10,000 chips to start
+          Yeni oyuncular başlangıçta 10.000 chip alır
         </p>
       </div>
     </div>

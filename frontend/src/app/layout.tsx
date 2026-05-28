@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Poker App",
-  description: "Multiplayer Texas Hold'em Poker",
+  title: "91 Poker",
+  description: "Çok Oyunculu Texas Hold'em Poker",
 };
 
 export default function RootLayout({
@@ -24,7 +24,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
+      lang="tr"
       className={`${geistSans.variable} ${geistMono.variable} h-full`}
     >
       <body className="min-h-full bg-[#060d08] text-slate-200 antialiased">
