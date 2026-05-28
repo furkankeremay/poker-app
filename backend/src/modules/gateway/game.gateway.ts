@@ -284,6 +284,72 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.scheduleBotAction(roomCode, 2000);
   }
 
+  // Called by RoomController when a player leaves while a game is active.
+  async handlePlayerLeave(roomCode: string, userId: string): Promise<void> {
+    const state = await this.redisState.getGameState(roomCode);
+    if (!state || state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
+
+    const playerIdx = state.players.findIndex(p => p.userId === userId);
+    if (playerIdx < 0) return;
+
+    if (state.players[state.currentPlayerIndex]?.userId === userId) {
+      // It is their turn — fold through the engine so all transitions are handled correctly.
+      try {
+        const prevPhase = state.phase;
+        const next = processAction(state, userId, 'fold');
+        await this.redisState.saveGameState(roomCode, next);
+        this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(next));
+        if (next.phase === 'SHOWDOWN') {
+          await this.persistShowdownResult(next);
+          this.server.to(`room:${roomCode}`).emit('game:showdown', this.buildShowdownPayload(next));
+        } else {
+          this.scheduleBotAction(roomCode, this.getBotDelay(prevPhase, next.phase, 1400));
+        }
+      } catch (err) {
+        console.error(`handlePlayerLeave (in-turn) error in room ${roomCode}:`, err);
+      }
+      return;
+    }
+
+    // Not their turn — mark folded/inactive directly.
+    const next: GameState = {
+      ...state,
+      players: state.players.map((p, i) =>
+        i === playerIdx ? { ...p, isFolded: true, isActive: false } : p
+      ),
+    };
+
+    const nonFolded = next.players.filter(p => p.isActive && !p.isFolded);
+    if (nonFolded.length === 1) {
+      // Only one player left — award pot uncontested.
+      const winner = nonFolded[0];
+      const winnerChips = winner.chips + next.pot;
+      const finalState: GameState = {
+        ...next,
+        players: next.players.map(p =>
+          p.userId === winner.userId ? { ...p, chips: winnerChips } : p
+        ),
+        winners: [{
+          userId: winner.userId,
+          username: winner.username,
+          amount: next.pot,
+          handDescription: 'Won uncontested',
+          holeCards: winner.holeCards,
+        }],
+        pot: 0,
+        phase: 'SHOWDOWN',
+      };
+      await this.redisState.saveGameState(roomCode, finalState);
+      await this.persistShowdownResult(finalState);
+      this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(finalState));
+      this.server.to(`room:${roomCode}`).emit('game:showdown', this.buildShowdownPayload(finalState));
+    } else {
+      await this.redisState.saveGameState(roomCode, next);
+      this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(next));
+      this.scheduleBotAction(roomCode, 500);
+    }
+  }
+
   // ── disconnect fold ──────────────────────────────────────────────────────────
 
   private async foldOnDisconnect(roomCode: string, userId: string): Promise<void> {

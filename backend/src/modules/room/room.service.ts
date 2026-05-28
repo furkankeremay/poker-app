@@ -98,10 +98,8 @@ export class RoomService {
     const seat = room.roomPlayers.find(p => p.userId === userId);
     if (!seat) throw new BadRequestException('Not seated in this room');
 
-    if (room.status === 'PLAYING') {
-      throw new BadRequestException('Cannot leave while game is in progress — fold first');
-    }
-
+    // Always allow leaving. If the game is PLAYING, the caller (controller)
+    // handles folding the player's hand via the game gateway.
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: userId },
@@ -114,12 +112,18 @@ export class RoomService {
   }
 
   async deleteRoom(code: string) {
-    const room = await this.prisma.room.findUnique({ where: { code } });
+    const room = await this.prisma.room.findUnique({
+      where: { code },
+      include: { roomPlayers: true },
+    });
     if (!room) throw new NotFoundException('Room not found');
 
-    const players = await this.prisma.roomPlayer.findMany({ where: { roomId: room.id } });
+    // Game has no cascade from Room, so delete games first (GamePlayers cascade).
+    await this.prisma.game.deleteMany({ where: { roomId: room.id } });
+
+    // Refund seated players' chips, then cascade-delete room + roomPlayers.
     await this.prisma.$transaction([
-      ...players.map(p =>
+      ...room.roomPlayers.map(p =>
         this.prisma.user.update({
           where: { id: p.userId },
           data: { chipBalance: { increment: p.chips } },

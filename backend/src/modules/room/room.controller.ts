@@ -108,8 +108,11 @@ export class RoomController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('code') code: string,
   ) {
-    const result = await this.roomService.leave(user.userId, code.toUpperCase());
-    this.gameGateway.server?.to(`room:${code.toUpperCase()}`).emit('player-left', { userId: user.userId });
+    const upperCode = code.toUpperCase();
+    const result = await this.roomService.leave(user.userId, upperCode);
+    // Fold the player's hand if they were in an active game
+    void this.gameGateway.handlePlayerLeave(upperCode, user.userId);
+    this.gameGateway.server?.to(`room:${upperCode}`).emit('player-left', { userId: user.userId });
     return result;
   }
 
