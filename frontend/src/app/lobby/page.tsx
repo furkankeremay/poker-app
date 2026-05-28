@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
@@ -194,13 +195,8 @@ export default function LobbyPage() {
       {/* Header */}
       <header className="bg-[#0d1a10] border-b border-[#1a3320] px-4 sm:px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <span className="text-xl select-none">
-            <span className="text-slate-200">♠</span>
-            <span className="text-red-500 mx-0.5">♥</span>
-            <span className="text-red-500">♦</span>
-            <span className="text-slate-200 ml-0.5">♣</span>
-          </span>
-          <span className="text-white font-bold text-lg">Poker Odası</span>
+          <Image src="/logo.png" alt="91 Poker" width={36} height={36} className="rounded" />
+          <span className="text-white font-bold text-lg">91 Poker</span>
           {isAdmin && (
             <span className="text-xs bg-amber-900/40 border border-amber-700/40 text-amber-400 px-2 py-0.5 rounded-full font-medium">
               Admin

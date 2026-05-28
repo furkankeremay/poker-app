@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
@@ -39,11 +40,8 @@ export default function LoginPage() {
 
         {/* Brand header */}
         <div className="text-center mb-8">
-          <div className="text-5xl mb-4 select-none tracking-widest">
-            <span className="text-slate-200">♠</span>
-            <span className="text-red-500 mx-2">♥</span>
-            <span className="text-red-500">♦</span>
-            <span className="text-slate-200 ml-2">♣</span>
+          <div className="flex justify-center mb-4">
+            <Image src="/logo.png" alt="91 Poker" width={110} height={110} className="logo-glow" priority />
           </div>
           <h1 className="text-3xl font-bold text-white tracking-tight">91 Poker</h1>
           <p className="text-slate-500 mt-1 text-sm">Hesabınıza giriş yapın</p>
