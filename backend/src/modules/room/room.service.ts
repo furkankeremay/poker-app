@@ -184,7 +184,7 @@ export class RoomService {
   async listRooms() {
     const rooms = await this.prisma.room.findMany({
       where: { status: { in: ['WAITING', 'PLAYING'] } },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ smallBlind: 'asc' }, { maxPlayers: 'asc' }],
       include: {
         host: { select: { username: true } },
         roomPlayers: { select: { userId: true } },
