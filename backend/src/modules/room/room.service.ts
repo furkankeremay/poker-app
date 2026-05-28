@@ -93,10 +93,10 @@ export class RoomService {
 
     const newPlayerCount = room.roomPlayers.length + 1;
     if (newPlayerCount >= 2) {
-      return this.autoStart(code);
+      return { ...(await this.autoStart(code)), midGame: false as const };
     }
 
-    return { room: await this.findByCode(code), game: null, midGame: false };
+    return { room: await this.findByCode(code), game: null, midGame: false as const };
   }
 
   async bbChoice(userId: string, code: string, choice: 'wait' | 'post') {
