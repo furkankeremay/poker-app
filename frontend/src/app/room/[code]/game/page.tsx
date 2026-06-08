@@ -201,14 +201,14 @@ function PlayerSeat({
 
   return (
     <div className="relative flex flex-col items-center">
-      {/* Admin bot-kick button — overlaid above seat */}
+      {/* Admin bot-kick button — overlaid top-center above the seat card */}
       {isBot && onKickBot && (
         <button
           onClick={e => { e.stopPropagation(); onKickBot(); }}
-          className="absolute z-20 text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-900/90 border border-red-700/60 text-red-300 hover:bg-red-800 transition-colors leading-none"
-          style={{ top: '-18px', left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap' }}
+          className="absolute z-30 text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-700 border border-red-500 text-white hover:bg-red-600 active:bg-red-800 transition-colors shadow-lg leading-none"
+          style={{ top: '-16px', left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap' }}
         >
-          Kaldır
+          ✕ Kick
         </button>
       )}
 
@@ -425,7 +425,7 @@ export default function GamePage() {
   const [actionBadges,    setActionBadges]    = useState<Record<string, { action: string; amount?: number; id: number } | undefined>>({});
   const [chatMessages,    setChatMessages]    = useState<ChatMessage[]>([]);
   const [chatInput,       setChatInput]       = useState('');
-  const [chatOpen,        setChatOpen]        = useState(true);
+  const [chatOpen,        setChatOpen]        = useState(false);
   const [muted,           setMuted]           = useState(false);
   // Prevents server/client HTML mismatch: localStorage is unavailable on the server,
   // so the Zustand store starts with token=null. We show a neutral loading screen
@@ -1056,10 +1056,10 @@ export default function GamePage() {
         </div>
 
         {/* Chat panel */}
-        <div className={['fixed z-30 left-2 top-1/2 bottom-3 w-64 flex flex-col', 'bg-[#0d1a10]/95 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl', 'transition-transform duration-300', chatOpen ? 'translate-x-0' : '-translate-x-[calc(100%+10px)]'].join(' ')}>
+        <div className={['fixed z-30 left-2 bottom-20 w-72 flex flex-col', 'bg-[#0d1a10]/97 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl', 'transition-all duration-300', chatOpen ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-[calc(100%+20px)] pointer-events-none'].join(' ')} style={{ maxHeight: 'calc(100vh - 140px)' }}>
           <div className="flex-none flex items-center justify-between px-3 py-2 border-b border-[#1a3320]">
             <span className="text-slate-300 text-xs font-semibold tracking-wide uppercase">Sohbet</span>
-            <button className="text-slate-500 hover:text-slate-300 text-sm" onClick={() => setChatOpen(false)}>◀</button>
+            <button className="text-slate-500 hover:text-slate-300 text-sm" onClick={() => setChatOpen(false)}>✕</button>
           </div>
           <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0">
             {chatMessages.map(msg => msg.isSystem ? (
@@ -1209,14 +1209,6 @@ export default function GamePage() {
             </div>
           )}
           <span className="text-slate-400 hidden sm:inline">{user?.username ?? myPlayer?.username}</span>
-          <button
-            className="text-slate-400 hover:text-slate-200 text-lg leading-none"
-            onClick={() => setChatOpen(o => !o)}
-            aria-label="Toggle chat"
-            title={chatOpen ? 'Sohbeti kapat' : 'Sohbeti aç'}
-          >
-            💬
-          </button>
           <button
             onClick={() => setMuted(sounds.toggleMute())}
             aria-label={muted ? 'Unmute' : 'Mute'}
@@ -1568,37 +1560,29 @@ export default function GamePage() {
         </div>
       )}
 
-      {/* ── Chat toggle tab — visible when chat is collapsed ─────────────────── */}
-      {!chatOpen && (
-        <button
-          onClick={() => setChatOpen(true)}
-          className="fixed z-[31] left-2 top-1/2 -translate-y-1/2 flex flex-col items-center gap-1 bg-[#0d1a10]/95 border border-[#1a3320] rounded-r-xl px-1.5 py-3 text-slate-400 hover:text-slate-200 shadow-2xl transition-colors"
-          title="Sohbeti aç"
-        >
-          <span className="text-sm">💬</span>
-          <span className="text-[9px] font-semibold [writing-mode:vertical-rl] tracking-wide uppercase opacity-60">Sohbet</span>
-        </button>
-      )}
+      {/* ── Chat toggle button — fixed bottom-left, always visible ────────── */}
+      <button
+        onClick={() => setChatOpen(o => !o)}
+        className="fixed z-40 bottom-5 left-5 w-11 h-11 flex items-center justify-center rounded-full bg-[#0d1a10] border border-[#1a3320] text-xl shadow-2xl hover:border-green-700 hover:bg-[#101e13] transition-colors"
+        title={chatOpen ? 'Sohbeti kapat' : 'Sohbeti aç'}
+      >
+        💬
+      </button>
 
-      {/* ── Chat panel — fixed left side, starts at 50 % of screen height ── */}
+      {/* ── Chat panel — slides in from left when chatOpen ───────────────────── */}
       <div
         className={[
-          'fixed z-30 left-2 top-1/2 bottom-3 w-64 flex flex-col',
-          'bg-[#0d1a10]/95 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl',
-          'transition-transform duration-300',
-          chatOpen ? 'translate-x-0' : '-translate-x-[calc(100%+10px)]',
+          'fixed z-30 left-2 bottom-20 w-72 flex flex-col',
+          'bg-[#0d1a10]/97 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl',
+          'transition-all duration-300',
+          chatOpen ? 'opacity-100 translate-x-0' : 'opacity-0 -translate-x-[calc(100%+20px)] pointer-events-none',
         ].join(' ')}
+        style={{ maxHeight: 'calc(100vh - 140px)' }}
       >
         {/* Panel header */}
         <div className="flex-none flex items-center justify-between px-3 py-2 border-b border-[#1a3320]">
           <span className="text-slate-300 text-xs font-semibold tracking-wide uppercase">Sohbet</span>
-          <button
-            className="text-slate-500 hover:text-slate-300 text-sm leading-none"
-            onClick={() => setChatOpen(false)}
-            title="Sohbeti kapat"
-          >
-            ◀
-          </button>
+          <button className="text-slate-500 hover:text-slate-300 text-sm leading-none" onClick={() => setChatOpen(false)}>✕</button>
         </div>
 
         {/* Message list */}
