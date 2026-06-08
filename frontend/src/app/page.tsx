@@ -28,7 +28,7 @@ export default function HomePage() {
 
           {/* Logo + brand */}
           <Link href="/" className="flex items-center gap-2">
-            <Image src="/logo-transparent.png" alt="91 Poker" width={70} height={70} priority />
+            <Image src="/logo-transparent.png" alt="91 Poker" width={100} height={100} priority />
             <span className="text-white font-extrabold text-xl tracking-tight">91 Poker</span>
           </Link>
 
@@ -162,11 +162,11 @@ export default function HomePage() {
             <Image
               src="/logo-transparent.png"
               alt="91 Poker"
-              width={620}
-              height={620}
+              width={700}
+              height={700}
               className="logo-glow"
               priority
-              style={{ maxWidth: '100%', height: 'auto' }}
+              style={{ maxWidth: '100%', height: 'auto', maxHeight: '90vh' }}
             />
             <p
               className="text-sm tracking-[0.3em] uppercase font-semibold"
