@@ -240,19 +240,17 @@ export class RoomService {
     }));
   }
 
-  async kickBot(code: string, userId: string) {
+  async kickBot(roomId: string, userId: string): Promise<{ success: boolean; roomCode: string }> {
     const room = await this.prisma.room.findUnique({
-      where: { code },
-      include: {
-        roomPlayers: {
-          where: { userId },
-          include: { user: { select: { username: true } } },
-        },
-      },
+      where: { id: roomId },
+      select: { id: true, code: true },
     });
     if (!room) throw new NotFoundException('Room not found');
 
-    const seat = room.roomPlayers[0];
+    const seat = await this.prisma.roomPlayer.findFirst({
+      where: { roomId: room.id, userId },
+      include: { user: { select: { username: true } } },
+    });
     if (!seat) throw new BadRequestException('Player not seated in this room');
     if (!seat.user.username.startsWith('Bot_')) {
       throw new BadRequestException('Player is not a bot');
@@ -266,7 +264,7 @@ export class RoomService {
       this.prisma.roomPlayer.delete({ where: { id: seat.id } }),
     ]);
 
-    return { success: true };
+    return { success: true, roomCode: room.code };
   }
 
   async setSitOut(userId: string, code: string, sittingOut: boolean) {

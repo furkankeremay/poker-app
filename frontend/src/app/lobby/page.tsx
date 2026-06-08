@@ -72,7 +72,7 @@ export default function LobbyPage() {
   const [bonusPhrase, setBonusPhrase] = useState('');
   const [bonusResult, setBonusResult] = useState<'idle' | 'success' | 'wrong' | 'used'>('idle');
 
-  interface BotKickModal { roomCode: string; roomName: string; bots: Array<{ userId: string; username: string }>; }
+  interface BotKickModal { roomId: string; roomName: string; bots: Array<{ userId: string; username: string }>; }
   const [botKickModal, setBotKickModal] = useState<BotKickModal | null>(null);
   const [kickingBotId, setKickingBotId] = useState<string | null>(null);
   const [claimingBonus, setClaimingBonus] = useState(false);
@@ -178,7 +178,7 @@ export default function LobbyPage() {
         .filter(p => p.user.username.startsWith('Bot_'))
         .map(p => ({ userId: p.user.id, username: p.user.username }));
       if (bots.length === 0) { alert('Bu masada bot yok.'); return; }
-      setBotKickModal({ roomCode: room.code, roomName: room.name, bots });
+      setBotKickModal({ roomId: room.id, roomName: room.name, bots });
     } catch (err) { alert(extractErrMsg(err)); }
   }
 
@@ -186,10 +186,10 @@ export default function LobbyPage() {
     if (!botKickModal) return;
     setKickingBotId(userId);
     try {
-      await api.delete(`/rooms/${botKickModal.roomCode}/kick-bot/${userId}`);
+      await api.delete(`/rooms/${botKickModal.roomId}/kick-bot/${userId}`);
       const remaining = botKickModal.bots.filter(b => b.userId !== userId);
       if (remaining.length === 0) setBotKickModal(null);
-      else setBotKickModal({ ...botKickModal, bots: remaining });
+      else setBotKickModal(prev => prev ? { ...prev, bots: remaining } : null);
       await fetchRooms();
     } catch (err) { alert(extractErrMsg(err)); }
     finally { setKickingBotId(null); }
