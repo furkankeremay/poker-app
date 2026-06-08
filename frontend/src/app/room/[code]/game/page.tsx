@@ -169,7 +169,7 @@ function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg' }) {
 }
 
 function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -185,6 +185,8 @@ function PlayerSeat({
   actionBadge?: { action: string; amount?: number; id: number };
   isSittingOut?: boolean;
   heroCards?: boolean;
+  isBot?: boolean;
+  onKickBot?: () => void;
 }) {
   const avatar = player.avatar ?? '🦁';
   const ring = isWinner
@@ -199,6 +201,17 @@ function PlayerSeat({
 
   return (
     <div className="relative flex flex-col items-center">
+      {/* Admin bot-kick button — overlaid above seat */}
+      {isBot && onKickBot && (
+        <button
+          onClick={e => { e.stopPropagation(); onKickBot(); }}
+          className="absolute z-20 text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-900/90 border border-red-700/60 text-red-300 hover:bg-red-800 transition-colors leading-none"
+          style={{ top: '-18px', left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap' }}
+        >
+          Kaldır
+        </button>
+      )}
+
       {/* Crown drops in above winner */}
       {showCrown && (
         <div className="crown-drop absolute pointer-events-none text-xl"
@@ -412,7 +425,7 @@ export default function GamePage() {
   const [actionBadges,    setActionBadges]    = useState<Record<string, { action: string; amount?: number; id: number } | undefined>>({});
   const [chatMessages,    setChatMessages]    = useState<ChatMessage[]>([]);
   const [chatInput,       setChatInput]       = useState('');
-  const [chatOpen,        setChatOpen]        = useState(false);
+  const [chatOpen,        setChatOpen]        = useState(true);
   const [muted,           setMuted]           = useState(false);
   // Prevents server/client HTML mismatch: localStorage is unavailable on the server,
   // so the Zustand store starts with token=null. We show a neutral loading screen
@@ -431,7 +444,6 @@ export default function GamePage() {
   const [sittingOutIds,   setSittingOutIds]   = useState<Set<string>>(new Set());
   const [sitOutLoading,   setSitOutLoading]   = useState(false);
   const [roomId,          setRoomId]          = useState<string | null>(null);
-  const [botKickModal,    setBotKickModal]    = useState<Array<{ userId: string; username: string }> | null>(null);
   const [kickingBotId,    setKickingBotId]    = useState<string | null>(null);
   const [raiseInputStr,   setRaiseInputStr]   = useState('');
   const [pendingAction,   setPendingAction]   = useState<'fold' | 'call' | null>(null);
@@ -848,24 +860,11 @@ export default function GamePage() {
     } finally { setAddingBot(false); }
   }
 
-  function openBotKickModal() {
-    if (!gameState) return;
-    const bots = gameState.players
-      .filter(p => p.username.startsWith('Bot_'))
-      .map(p => ({ userId: p.userId, username: p.username }));
-    if (bots.length === 0) { setError('Bu masada bot yok.'); setTimeout(() => setError(''), 3000); return; }
-    setBotKickModal(bots);
-  }
-
   async function handleKickBot(userId: string) {
-    if (!roomId) return;
+    if (!roomId || kickingBotId) return;
     setKickingBotId(userId);
     try {
       await api.delete(`/rooms/${roomId}/kick-bot/${userId}`);
-      setBotKickModal(prev => {
-        const remaining = prev ? prev.filter(b => b.userId !== userId) : [];
-        return remaining.length === 0 ? null : remaining;
-      });
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
       setError(msg ?? 'Bot kaldırılamadı');
@@ -1211,9 +1210,10 @@ export default function GamePage() {
           )}
           <span className="text-slate-400 hidden sm:inline">{user?.username ?? myPlayer?.username}</span>
           <button
-            className="sm:hidden text-slate-400 hover:text-slate-200 text-lg leading-none"
+            className="text-slate-400 hover:text-slate-200 text-lg leading-none"
             onClick={() => setChatOpen(o => !o)}
             aria-label="Toggle chat"
+            title={chatOpen ? 'Sohbeti kapat' : 'Sohbeti aç'}
           >
             💬
           </button>
@@ -1236,15 +1236,6 @@ export default function GamePage() {
               }`}
             >
               {isSittingOut ? '▶ Oyna' : '⏸ Beklet'}
-            </button>
-          )}
-          {user?.isAdmin && (
-            <button
-              onClick={openBotKickModal}
-              title="Botu masadan kaldır"
-              className="text-xs font-semibold px-2 py-0.5 rounded-lg border border-amber-900/40 bg-amber-950/30 text-amber-500 hover:text-amber-300 hover:bg-amber-950/60 transition-colors"
-            >
-              🤖 Kick
             </button>
           )}
           <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Çıkış</button>
@@ -1399,6 +1390,8 @@ export default function GamePage() {
                     actionBadge={actionBadges[player.userId]}
                     isSittingOut={sittingOutIds.has(player.userId)}
                     heroCards={isLocalPlayer}
+                    isBot={player.username.startsWith('Bot_')}
+                    onKickBot={user?.isAdmin && player.username.startsWith('Bot_') ? () => void handleKickBot(player.userId) : undefined}
                   />
                 </div>
               </div>
@@ -1575,6 +1568,18 @@ export default function GamePage() {
         </div>
       )}
 
+      {/* ── Chat toggle tab — visible when chat is collapsed ─────────────────── */}
+      {!chatOpen && (
+        <button
+          onClick={() => setChatOpen(true)}
+          className="fixed z-[31] left-2 top-1/2 -translate-y-1/2 flex flex-col items-center gap-1 bg-[#0d1a10]/95 border border-[#1a3320] rounded-r-xl px-1.5 py-3 text-slate-400 hover:text-slate-200 shadow-2xl transition-colors"
+          title="Sohbeti aç"
+        >
+          <span className="text-sm">💬</span>
+          <span className="text-[9px] font-semibold [writing-mode:vertical-rl] tracking-wide uppercase opacity-60">Sohbet</span>
+        </button>
+      )}
+
       {/* ── Chat panel — fixed left side, starts at 50 % of screen height ── */}
       <div
         className={[
@@ -1582,17 +1587,17 @@ export default function GamePage() {
           'bg-[#0d1a10]/95 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl',
           'transition-transform duration-300',
           chatOpen ? 'translate-x-0' : '-translate-x-[calc(100%+10px)]',
-          'sm:translate-x-0', // always visible on desktop
         ].join(' ')}
       >
         {/* Panel header */}
         <div className="flex-none flex items-center justify-between px-3 py-2 border-b border-[#1a3320]">
           <span className="text-slate-300 text-xs font-semibold tracking-wide uppercase">Sohbet</span>
           <button
-            className="sm:hidden text-slate-500 hover:text-slate-300 text-sm leading-none"
+            className="text-slate-500 hover:text-slate-300 text-sm leading-none"
             onClick={() => setChatOpen(false)}
+            title="Sohbeti kapat"
           >
-            ✕
+            ◀
           </button>
         </div>
 
@@ -1729,34 +1734,6 @@ export default function GamePage() {
         </div>
       )}
 
-      {/* ── Bot kick modal ──────────────────────────────────────────────────── */}
-      {botKickModal && (
-        <div
-          className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
-          onClick={e => { if (e.target === e.currentTarget) setBotKickModal(null); }}
-        >
-          <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-5 w-full max-w-sm shadow-2xl">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-white font-bold text-base">Botu Masadan Kaldır</h3>
-              <button onClick={() => setBotKickModal(null)} className="text-slate-500 hover:text-slate-300 text-xl leading-none">✕</button>
-            </div>
-            <div className="space-y-2">
-              {botKickModal.map(bot => (
-                <div key={bot.userId} className="flex items-center justify-between bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-3">
-                  <span className="text-slate-300 text-sm font-mono">{bot.username}</span>
-                  <button
-                    onClick={() => void handleKickBot(bot.userId)}
-                    disabled={kickingBotId === bot.userId}
-                    className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-900/50 hover:bg-red-800/70 border border-red-800/50 text-red-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {kickingBotId === bot.userId ? '…' : 'Kaldır'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
