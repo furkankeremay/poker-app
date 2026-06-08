@@ -64,16 +64,23 @@ export default function HomePage() {
         <nav style={{ background: '#0d1528', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             <ul className="flex items-center overflow-x-auto">
-              {NAV_LINKS.map(label => (
+              {NAV_LINKS.map(label => {
+                let href: string;
+                if (label === 'Giriş') href = '/login';
+                else if (label === 'Poker') href = '/register'; // unchanged for now
+                else if (label === 'Masalar') href = loggedIn ? '/lobby' : '/login';
+                else href = loggedIn ? '/lobby' : '/login'; // all others
+                return (
                 <li key={label}>
                   <Link
-                    href={label === 'Giriş' ? '/login' : label === 'Masalar' ? '/lobby' : '/register'}
+                    href={href}
                     className="block px-4 py-3 text-sm font-medium whitespace-nowrap text-slate-400 hover:text-[#D4AF37] transition-colors"
                   >
                     {label}
                   </Link>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           </div>
         </nav>
