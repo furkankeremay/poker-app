@@ -72,9 +72,6 @@ export default function LobbyPage() {
   const [bonusPhrase, setBonusPhrase] = useState('');
   const [bonusResult, setBonusResult] = useState<'idle' | 'success' | 'wrong' | 'used'>('idle');
 
-  interface BotKickModal { roomId: string; roomName: string; bots: Array<{ userId: string; username: string }>; }
-  const [botKickModal, setBotKickModal] = useState<BotKickModal | null>(null);
-  const [kickingBotId, setKickingBotId] = useState<string | null>(null);
   const [claimingBonus, setClaimingBonus] = useState(false);
 
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -167,32 +164,6 @@ export default function LobbyPage() {
     } finally {
       setDeletingCode(null);
     }
-  }
-
-  async function handleOpenBotKick(room: RoomListing) {
-    try {
-      const { data } = await api.get<{
-        roomPlayers: Array<{ user: { id: string; username: string } }>;
-      }>(`/rooms/${room.code}`);
-      const bots = data.roomPlayers
-        .filter(p => p.user.username.startsWith('Bot_'))
-        .map(p => ({ userId: p.user.id, username: p.user.username }));
-      if (bots.length === 0) { alert('Bu masada bot yok.'); return; }
-      setBotKickModal({ roomId: room.id, roomName: room.name, bots });
-    } catch (err) { alert(extractErrMsg(err)); }
-  }
-
-  async function handleKickBot(userId: string) {
-    if (!botKickModal) return;
-    setKickingBotId(userId);
-    try {
-      await api.delete(`/rooms/${botKickModal.roomId}/kick-bot/${userId}`);
-      const remaining = botKickModal.bots.filter(b => b.userId !== userId);
-      if (remaining.length === 0) setBotKickModal(null);
-      else setBotKickModal(prev => prev ? { ...prev, bots: remaining } : null);
-      await fetchRooms();
-    } catch (err) { alert(extractErrMsg(err)); }
-    finally { setKickingBotId(null); }
   }
 
   async function handleBuyChips() {
@@ -314,7 +285,6 @@ export default function LobbyPage() {
                   deleting={deletingCode === room.code}
                   onView={() => router.push(`/room/${room.code}/game`)}
                   onDelete={() => handleDelete(room.code)}
-                  onKickBot={() => handleOpenBotKick(room)}
                 />
               ))}
             </div>
@@ -563,48 +533,16 @@ export default function LobbyPage() {
           </div>
         </div>
       )}
-      {/* ── Bot kick modal ── */}
-      {botKickModal && (
-        <div
-          className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
-          onClick={(e) => { if (e.target === e.currentTarget) setBotKickModal(null); }}
-        >
-          <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-5 w-full max-w-sm shadow-2xl">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-white font-bold text-base">Botu Masadan Kaldır</h3>
-                <p className="text-slate-500 text-xs mt-0.5">{botKickModal.roomName}</p>
-              </div>
-              <button onClick={() => setBotKickModal(null)} className="text-slate-500 hover:text-slate-300 text-xl leading-none transition-colors">✕</button>
-            </div>
-            <div className="space-y-2">
-              {botKickModal.bots.map(bot => (
-                <div key={bot.userId} className="flex items-center justify-between bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-3">
-                  <span className="text-slate-300 text-sm font-mono">{bot.username}</span>
-                  <button
-                    onClick={() => void handleKickBot(bot.userId)}
-                    disabled={kickingBotId === bot.userId}
-                    className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-900/50 hover:bg-red-800/70 border border-red-800/50 text-red-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {kickingBotId === bot.userId ? '…' : 'Kaldır'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
 
-function RoomCard({ room, isAdmin, deleting, onView, onDelete, onKickBot }: {
+function RoomCard({ room, isAdmin, deleting, onView, onDelete }: {
   room: RoomListing;
   isAdmin: boolean;
   deleting: boolean;
   onView: () => void;
   onDelete: () => void;
-  onKickBot: () => void;
 }) {
   const isPlaying = room.status === 'PLAYING';
   const isFull = room.playerCount >= room.maxPlayers;
@@ -638,15 +576,6 @@ function RoomCard({ room, isAdmin, deleting, onView, onDelete, onKickBot }: {
         >
           Masayı Aç
         </button>
-        {isAdmin && (
-          <button
-            onClick={onKickBot}
-            title="Botu kaldır"
-            className="px-3 py-2 rounded-lg text-xs font-semibold text-amber-400 hover:text-amber-300 bg-amber-950/30 hover:bg-amber-950/60 border border-amber-900/40 transition-colors whitespace-nowrap"
-          >
-            🤖 Kick
-          </button>
-        )}
         {isAdmin && (
           <button
             onClick={onDelete}

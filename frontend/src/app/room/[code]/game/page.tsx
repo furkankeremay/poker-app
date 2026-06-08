@@ -430,6 +430,9 @@ export default function GamePage() {
   const [isSittingOut,    setIsSittingOut]    = useState(false);
   const [sittingOutIds,   setSittingOutIds]   = useState<Set<string>>(new Set());
   const [sitOutLoading,   setSitOutLoading]   = useState(false);
+  const [roomId,          setRoomId]          = useState<string | null>(null);
+  const [botKickModal,    setBotKickModal]    = useState<Array<{ userId: string; username: string }> | null>(null);
+  const [kickingBotId,    setKickingBotId]    = useState<string | null>(null);
   const [raiseInputStr,   setRaiseInputStr]   = useState('');
   const [pendingAction,   setPendingAction]   = useState<'fold' | 'call' | null>(null);
 
@@ -445,7 +448,7 @@ export default function GamePage() {
   useEffect(() => {
     if (!token || !code) return;
     api.get<Room>(`/rooms/${code}`)
-      .then(({ data }) => setRoomMaxPlayers(data.maxPlayers))
+      .then(({ data }) => { setRoomMaxPlayers(data.maxPlayers); setRoomId(data.id); })
       .catch(() => {});
   }, [token, code]);
 
@@ -845,6 +848,33 @@ export default function GamePage() {
     } finally { setAddingBot(false); }
   }
 
+  function openBotKickModal() {
+    if (!gameState) return;
+    const bots = gameState.players
+      .filter(p => p.username.startsWith('Bot_'))
+      .map(p => ({ userId: p.userId, username: p.username }));
+    if (bots.length === 0) { setError('Bu masada bot yok.'); setTimeout(() => setError(''), 3000); return; }
+    setBotKickModal(bots);
+  }
+
+  async function handleKickBot(userId: string) {
+    if (!roomId) return;
+    setKickingBotId(userId);
+    try {
+      await api.delete(`/rooms/${roomId}/kick-bot/${userId}`);
+      setBotKickModal(prev => {
+        const remaining = prev ? prev.filter(b => b.userId !== userId) : [];
+        return remaining.length === 0 ? null : remaining;
+      });
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      setError(msg ?? 'Bot kaldırılamadı');
+      setTimeout(() => setError(''), 3000);
+    } finally {
+      setKickingBotId(null);
+    }
+  }
+
   async function handleToggleSitOut() {
     setSitOutLoading(true);
     try {
@@ -1206,6 +1236,15 @@ export default function GamePage() {
               }`}
             >
               {isSittingOut ? '▶ Oyna' : '⏸ Beklet'}
+            </button>
+          )}
+          {user?.isAdmin && (
+            <button
+              onClick={openBotKickModal}
+              title="Botu masadan kaldır"
+              className="text-xs font-semibold px-2 py-0.5 rounded-lg border border-amber-900/40 bg-amber-950/30 text-amber-500 hover:text-amber-300 hover:bg-amber-950/60 transition-colors"
+            >
+              🤖 Kick
             </button>
           )}
           <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Çıkış</button>
@@ -1686,6 +1725,35 @@ export default function GamePage() {
               </button>
             </div>
             {bbChoiceLoading && <p className="text-slate-500 text-xs text-center mt-4">İşleniyor…</p>}
+          </div>
+        </div>
+      )}
+
+      {/* ── Bot kick modal ──────────────────────────────────────────────────── */}
+      {botKickModal && (
+        <div
+          className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          onClick={e => { if (e.target === e.currentTarget) setBotKickModal(null); }}
+        >
+          <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-5 w-full max-w-sm shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-white font-bold text-base">Botu Masadan Kaldır</h3>
+              <button onClick={() => setBotKickModal(null)} className="text-slate-500 hover:text-slate-300 text-xl leading-none">✕</button>
+            </div>
+            <div className="space-y-2">
+              {botKickModal.map(bot => (
+                <div key={bot.userId} className="flex items-center justify-between bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-3">
+                  <span className="text-slate-300 text-sm font-mono">{bot.username}</span>
+                  <button
+                    onClick={() => void handleKickBot(bot.userId)}
+                    disabled={kickingBotId === bot.userId}
+                    className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-red-900/50 hover:bg-red-800/70 border border-red-800/50 text-red-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {kickingBotId === bot.userId ? '…' : 'Kaldır'}
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
