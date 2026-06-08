@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
@@ -195,8 +196,10 @@ export default function LobbyPage() {
       {/* Header */}
       <header className="bg-[#0d1a10] border-b border-[#1a3320] px-4 sm:px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <Image src="/logo.png" alt="91 Poker" width={36} height={36} className="rounded" />
-          <span className="text-white font-bold text-lg">91 Poker</span>
+          <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+            <Image src="/logo-transparent.png" alt="91 Poker" width={40} height={40} />
+            <span className="text-white font-bold text-lg">91 Poker</span>
+          </Link>
           {isAdmin && (
             <span className="text-xs bg-amber-900/40 border border-amber-700/40 text-amber-400 px-2 py-0.5 rounded-full font-medium">
               Admin
