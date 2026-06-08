@@ -144,6 +144,19 @@ export class RoomController {
     return result;
   }
 
+  @Delete(':code/kick-bot/:userId')
+  @UseGuards(AdminGuard)
+  async kickBot(
+    @Param('code') code: string,
+    @Param('userId') userId: string,
+  ) {
+    const upperCode = code.toUpperCase();
+    const result = await this.roomService.kickBot(upperCode, userId);
+    void this.gameGateway.handlePlayerLeave(upperCode, userId);
+    this.gameGateway.server?.to(`room:${upperCode}`).emit('player-left', { userId });
+    return result;
+  }
+
   @Delete(':code')
   @UseGuards(AdminGuard)
   async deleteRoom(@Param('code') code: string) {
