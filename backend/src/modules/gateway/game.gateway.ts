@@ -65,8 +65,13 @@ export interface PublicGameState {
     credentials: true,
   },
 })
+const AFK_TIMEOUT_MS = 30_000; // 30 seconds to act before auto-sit-out
+
 export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server!: Server;
+
+  // roomCode → pending AFK timeout for the current human player's turn
+  private readonly humanTurnTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(
     private readonly jwtService: JwtService,
@@ -169,10 +174,12 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       await this.redisState.saveGameState(code, next);
       this.server.to(`room:${code}`).emit('game:state', this.toPublicState(next));
       if (next.phase === 'SHOWDOWN') {
+        this.clearHumanTimeout(code);
         await this.persistShowdownResult(next);
         this.server.to(`room:${code}`).emit('game:showdown', this.buildShowdownPayload(next));
       } else {
         this.scheduleBotAction(code, this.getBotDelay(prevPhase, next.phase, 1400));
+        this.scheduleNextPlayerTimeout(code, next);
       }
     } catch (err) {
       client.emit('game:error', { message: err instanceof Error ? err.message : 'Action failed' });
@@ -341,6 +348,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const stillIn = updated.players.filter(p => p.isActive);
     if (stillIn.length < 2) {
       // Persist final P&L to User accounts before closing the game
+      this.clearHumanTimeout(code);
       await this.syncChipBalances(updated.players);
 
       if (stillIn.length === 1 && !this.botService.isBot(stillIn[0].username)) {
@@ -395,6 +403,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
     // 2000ms delay so all clients finish their 1700ms hole-card flip animation
     // before the first bot action fires.
     this.scheduleBotAction(code, 2000);
+    this.scheduleNextPlayerTimeout(code, next);
   }
 
   async initializeHand(
@@ -418,6 +427,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
     // 2000ms delay so all clients finish their 1700ms hole-card flip animation
     // before the first bot action fires.
     this.scheduleBotAction(roomCode, 2000);
+    this.scheduleNextPlayerTimeout(roomCode, hand);
   }
 
   // Called by RoomController after a mid-game player makes their BB choice.
@@ -614,6 +624,65 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  // ── AFK (human turn timeout) ─────────────────────────────────────────────────
+
+  private clearHumanTimeout(code: string): void {
+    const t = this.humanTurnTimers.get(code);
+    if (t) { clearTimeout(t); this.humanTurnTimers.delete(code); }
+  }
+
+  // Start a 30 s clock for the current human player. If they don't act in time,
+  // auto-fold their hand and mark them as sitting-out.
+  private scheduleNextPlayerTimeout(code: string, state: GameState): void {
+    this.clearHumanTimeout(code);
+    if (state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
+    const current = state.players[state.currentPlayerIndex];
+    if (!current || this.botService.isBot(current.username)) return;
+    const timer = setTimeout(() => void this.handleHumanTimeout(code, current.userId), AFK_TIMEOUT_MS);
+    this.humanTurnTimers.set(code, timer);
+  }
+
+  private async handleHumanTimeout(code: string, userId: string): Promise<void> {
+    this.humanTurnTimers.delete(code);
+    const state = await this.redisState.getGameState(code);
+    if (!state || state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
+
+    const current = state.players[state.currentPlayerIndex];
+    if (!current || current.userId !== userId) return; // player already acted
+
+    // Mark sitting-out in DB
+    try {
+      await this.prisma.roomPlayer.updateMany({
+        where: { userId, room: { code } },
+        data: { isSittingOut: true, sitOutStartTime: new Date() },
+      });
+      this.server.to(`room:${code}`).emit('sit-out:changed', { userId, isSittingOut: true });
+    } catch { /* DB error non-fatal */ }
+
+    // Auto-fold the hand
+    try {
+      const prevPhase = state.phase;
+      const next = processAction(state, userId, 'fold');
+      await this.redisState.saveGameState(code, next);
+      this.server.to(`room:${code}`).emit('game:state', this.toPublicState(next));
+      this.server.to(`room:${code}`).emit('chat:message', {
+        username: 'System',
+        message: `${current.username} zaman aşımına uğradı — sonraki eller için beklemeye alındı`,
+        timestamp: new Date().toTimeString().slice(0, 5),
+        isSystem: true,
+      });
+      if (next.phase === 'SHOWDOWN') {
+        await this.persistShowdownResult(next);
+        this.server.to(`room:${code}`).emit('game:showdown', this.buildShowdownPayload(next));
+      } else {
+        this.scheduleBotAction(code, this.getBotDelay(prevPhase, next.phase, 1400));
+        this.scheduleNextPlayerTimeout(code, next);
+      }
+    } catch (err) {
+      console.error(`AFK auto-fold error in room ${code}:`, err);
+    }
+  }
+
   // ── bot auto-play ────────────────────────────────────────────────────────────
 
   // delayMs = pause before the bot acts; thinking indicator fires at ~120ms
@@ -645,10 +714,12 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       await this.redisState.saveGameState(code, next);
       this.server.to(`room:${code}`).emit('game:state', this.toPublicState(next));
       if (next.phase === 'SHOWDOWN') {
+        this.clearHumanTimeout(code);
         await this.persistShowdownResult(next);
         this.server.to(`room:${code}`).emit('game:showdown', this.buildShowdownPayload(next));
       } else {
         this.scheduleBotAction(code, this.getBotDelay(prevPhase, next.phase, 1000));
+        this.scheduleNextPlayerTimeout(code, next);
       }
     } catch (err) {
       console.error(`Bot action error in room ${code}:`, err);

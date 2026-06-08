@@ -1216,20 +1216,6 @@ export default function GamePage() {
           >
             {muted ? '🔇' : '🔊'}
           </button>
-          {myPlayer && (
-            <button
-              onClick={handleToggleSitOut}
-              disabled={sitOutLoading}
-              title={isSittingOut ? 'Tekrar oyna' : 'Sonraki eli bekle'}
-              className={`text-xs font-semibold px-2 py-0.5 rounded-lg border transition-colors disabled:opacity-50 ${
-                isSittingOut
-                  ? 'bg-amber-900/60 border-amber-700/50 text-amber-300 hover:bg-amber-800/60'
-                  : 'bg-slate-800/40 border-slate-700/40 text-slate-400 hover:text-slate-200 hover:border-slate-600'
-              }`}
-            >
-              {isSittingOut ? '▶ Oyna' : '⏸ Beklet'}
-            </button>
-          )}
           <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Çıkış</button>
         </div>
       </header>
@@ -1560,7 +1546,8 @@ export default function GamePage() {
         </div>
       )}
 
-      {/* ── Chat toggle button — fixed bottom-left, always visible ────────── */}
+      {/* ── Bottom-left fixed controls ───────────────────────────────────── */}
+      {/* Chat toggle */}
       <button
         onClick={() => setChatOpen(o => !o)}
         className="fixed z-40 bottom-5 left-5 w-11 h-11 flex items-center justify-center rounded-full bg-[#0d1a10] border border-[#1a3320] text-xl shadow-2xl hover:border-green-700 hover:bg-[#101e13] transition-colors"
@@ -1568,6 +1555,22 @@ export default function GamePage() {
       >
         💬
       </button>
+
+      {/* Sit-out toggle — only when seated */}
+      {myPlayer && (
+        <button
+          onClick={handleToggleSitOut}
+          disabled={sitOutLoading}
+          className={`fixed z-40 bottom-5 left-[72px] h-11 px-4 flex items-center rounded-full text-xs font-bold shadow-2xl border transition-colors disabled:opacity-50 ${
+            isSittingOut
+              ? 'bg-green-700 border-green-600 text-white hover:bg-green-600'
+              : 'bg-[#0d1a10] border-[#1a3320] text-slate-300 hover:border-amber-700/60 hover:bg-[#101e13]'
+          }`}
+          title={isSittingOut ? 'Sonraki elde oyna' : 'Sonraki elden bekle'}
+        >
+          {isSittingOut ? 'Oyna' : 'Dur'}
+        </button>
+      )}
 
       {/* ── Chat panel — slides in from left when chatOpen ───────────────────── */}
       <div
