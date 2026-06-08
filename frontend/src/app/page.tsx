@@ -28,7 +28,7 @@ export default function HomePage() {
 
           {/* Logo + brand */}
           <Link href="/" className="flex items-center gap-2">
-            <Image src="/logo-transparent.png" alt="91 Poker" width={40} height={40} priority />
+            <Image src="/logo-transparent.png" alt="91 Poker" width={45} height={45} priority />
             <span className="text-white font-extrabold text-xl tracking-tight">91 Poker</span>
           </Link>
 
@@ -157,18 +157,19 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* ── RIGHT: logo ── */}
-          <div className="hidden lg:flex flex-col items-center justify-center shrink-0 gap-3" style={{ width: '360px' }}>
+          {/* ── RIGHT: transparent logo ── */}
+          <div className="hidden lg:flex flex-1 flex-col items-center justify-center gap-4">
             <Image
-              src="/logo.png"
+              src="/logo-transparent.png"
               alt="91 Poker"
-              width={320}
-              height={320}
+              width={460}
+              height={460}
               className="logo-glow"
               priority
+              style={{ maxWidth: '100%', height: 'auto' }}
             />
             <p
-              className="text-sm tracking-[0.25em] uppercase font-semibold"
+              className="text-sm tracking-[0.3em] uppercase font-semibold"
               style={{ color: '#64748b' }}
             >
               Online Poker Sitesi
