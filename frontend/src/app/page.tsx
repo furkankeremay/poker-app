@@ -28,7 +28,7 @@ export default function HomePage() {
 
           {/* Logo + brand */}
           <Link href="/" className="flex items-center gap-2">
-            <Image src="/logo-transparent.png" alt="91 Poker" width={100} height={100} priority />
+            <Image src="/logo-transparent.png" alt="91 Poker" width={120} height={120} priority />
             <span className="text-white font-extrabold text-xl tracking-tight">91 Poker</span>
           </Link>
 
@@ -157,23 +157,28 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* ── RIGHT: transparent logo ── */}
-          <div className="hidden lg:flex flex-1 flex-col items-center justify-center gap-4">
-            <Image
-              src="/logo-transparent.png"
-              alt="91 Poker"
-              width={700}
-              height={700}
-              className="logo-glow"
-              priority
-              style={{ maxWidth: '100%', height: 'auto', maxHeight: '90vh' }}
-            />
-            <p
-              className="text-sm tracking-[0.3em] uppercase font-semibold"
-              style={{ color: '#64748b' }}
-            >
-              Online Poker Sitesi
-            </p>
+          {/* ── RIGHT: transparent logo — absolutely fills the right half ── */}
+          <div
+            className="hidden lg:block absolute top-0 bottom-0"
+            style={{ right: 0, width: '48%', pointerEvents: 'none' }}
+          >
+            <div className="relative w-full h-full flex flex-col items-center justify-center gap-4">
+              <Image
+                src="/logo-transparent.png"
+                alt="91 Poker"
+                width={900}
+                height={900}
+                className="logo-glow"
+                priority
+                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+              />
+              <p
+                className="absolute bottom-6 text-sm tracking-[0.3em] uppercase font-semibold"
+                style={{ color: '#64748b' }}
+              >
+                Online Poker Sitesi
+              </p>
+            </div>
           </div>
         </div>
       </section>
