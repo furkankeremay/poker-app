@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useAuthStore } from '@/store/authStore';
-import { useRouter } from 'next/navigation';
+import api from '@/lib/api';
 
 const NAV_LINKS = [
   'Poker', 'Masalar', 'Bonuslar', 'Destek',
@@ -13,9 +13,21 @@ const NAV_LINKS = [
 
 export default function HomePage() {
   const { user, logout } = useAuthStore();
-  const router = useRouter();
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const [activePlayerCount, setActivePlayerCount] = useState<number | null>(null);
+
+  useEffect(() => { setMounted(true); }, []);
+
+  // Fetch active player count once auth is available
+  useEffect(() => {
+    if (!mounted || !user) return;
+    api.get<Array<{ playerCount: number }>>('/rooms')
+      .then(({ data }) => {
+        const total = data.reduce((sum, r) => sum + r.playerCount, 0);
+        setActivePlayerCount(total);
+      })
+      .catch(() => {});
+  }, [mounted, user]);
 
   const loggedIn = mounted && !!user;
 
@@ -26,13 +38,11 @@ export default function HomePage() {
       <header style={{ background: '#0a0f1e', borderBottom: '1px solid rgba(212,175,55,0.15)' }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
 
-          {/* Logo + brand */}
           <Link href="/" className="flex items-center gap-2">
             <Image src="/logo-transparent.png" alt="91 Poker" width={120} height={120} priority />
             <span className="text-white font-extrabold text-xl tracking-tight">91 Poker</span>
           </Link>
 
-          {/* Right side — auth-aware */}
           {loggedIn ? (
             <div className="flex items-center gap-3">
               <span className="text-lg leading-none">{user!.avatar}</span>
@@ -40,10 +50,7 @@ export default function HomePage() {
               <Link href="/lobby" className="btn-gold" style={{ padding: '9px 22px', fontSize: '13px' }}>
                 Masalara Git
               </Link>
-              <button
-                onClick={() => { logout(); }}
-                className="text-slate-500 hover:text-slate-300 text-sm transition-colors"
-              >
+              <button onClick={() => logout()} className="text-slate-500 hover:text-slate-300 text-sm transition-colors">
                 Çıkış
               </button>
             </div>
@@ -54,7 +61,6 @@ export default function HomePage() {
           )}
         </div>
 
-        {/* ── Nav menu ─────────────────────────────────────────────────────── */}
         <nav style={{ background: '#0d1528', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             <ul className="flex items-center overflow-x-auto">
@@ -76,7 +82,6 @@ export default function HomePage() {
       {/* ── Hero banner ─────────────────────────────────────────────────────── */}
       <section className="relative flex-1 overflow-hidden" style={{ minHeight: '520px' }}>
 
-        {/* Background */}
         <div className="absolute inset-0" style={{
           background: 'linear-gradient(135deg, #060c1a 0%, #0a1535 35%, #0f2060 65%, #07111e 100%)',
         }} />
@@ -84,20 +89,43 @@ export default function HomePage() {
         <div className="bokeh-orb bokeh-2" />
         <div className="bokeh-orb bokeh-3" />
 
-        {/* Two-column content */}
+        {/* RIGHT: logo fills right 55% of hero, edge-to-edge vertically */}
         <div
-          className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-8"
+          className="hidden lg:block absolute top-0 bottom-0 right-0"
+          style={{ width: '55%', pointerEvents: 'none', overflow: 'hidden' }}
+        >
+          <div className="relative w-full h-full">
+            <Image
+              src="/logo-transparent.png"
+              alt="91 Poker"
+              fill
+              className="logo-glow"
+              priority
+              style={{ objectFit: 'contain', objectPosition: 'center' }}
+            />
+          </div>
+          <p
+            className="absolute bottom-6 left-1/2 -translate-x-1/2 text-sm tracking-[0.3em] uppercase font-semibold whitespace-nowrap"
+            style={{ color: '#64748b' }}
+          >
+            Online Poker Sitesi
+          </p>
+        </div>
+
+        {/* LEFT: text + CTA */}
+        <div
+          className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 flex items-center"
           style={{ minHeight: '520px' }}
         >
-          {/* ── LEFT: text + CTA ── */}
           <div className="max-w-xl py-16">
 
+            {/* Badge */}
             <div
               className="inline-flex items-center gap-2 mb-6 px-4 py-1.5 rounded-full text-xs font-semibold tracking-wider uppercase"
               style={{ background: 'rgba(212,175,55,0.12)', border: '1px solid rgba(212,175,55,0.3)', color: '#D4AF37' }}
             >
               <span>★</span>
-              <span>Türkiye&apos;nin #1 Online Poker Platformu</span>
+              <span>BİLKENT POKERİN GURURU</span>
             </div>
 
             <h1 className="font-black leading-none mb-2 text-white" style={{ fontSize: 'clamp(2.4rem, 5vw, 3.8rem)' }}>
@@ -128,10 +156,7 @@ export default function HomePage() {
                   style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)' }}
                 >
                   <span className="text-2xl">{user!.avatar}</span>
-                  <div>
-                    <div className="text-white font-bold text-sm">{user!.username}</div>
-                    <div className="text-xs" style={{ color: '#D4AF37' }}>🪙 {user!.chipBalance.toLocaleString()} çip</div>
-                  </div>
+                  <div className="text-white font-bold text-sm">{user!.username}</div>
                 </div>
                 <Link href="/lobby" className="btn-gold">Masalara Git</Link>
               </div>
@@ -144,40 +169,22 @@ export default function HomePage() {
 
             {/* Stats */}
             <div className="flex flex-wrap gap-6">
-              {[
-                { value: '10.000', label: 'Başlangıç Çipi' },
-                { value: '9 Kişilik', label: 'Masalar' },
-                { value: '7/24', label: 'Canlı Oyun' },
-              ].map(s => (
-                <div key={s.label}>
-                  <div className="text-xl font-extrabold" style={{ color: '#D4AF37' }}>{s.value}</div>
-                  <div className="text-xs mt-0.5" style={{ color: '#64748b' }}>{s.label}</div>
+              <div>
+                <div className="text-xl font-extrabold" style={{ color: '#D4AF37' }}>
+                  {loggedIn ? `🪙 ${user!.chipBalance.toLocaleString()}` : '—'}
                 </div>
-              ))}
-            </div>
-          </div>
-
-          {/* ── RIGHT: transparent logo — absolutely fills the right half ── */}
-          <div
-            className="hidden lg:block absolute top-0 bottom-0"
-            style={{ right: 0, width: '48%', pointerEvents: 'none' }}
-          >
-            <div className="relative w-full h-full flex flex-col items-center justify-center gap-4">
-              <Image
-                src="/logo-transparent.png"
-                alt="91 Poker"
-                width={900}
-                height={900}
-                className="logo-glow"
-                priority
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-              />
-              <p
-                className="absolute bottom-6 text-sm tracking-[0.3em] uppercase font-semibold"
-                style={{ color: '#64748b' }}
-              >
-                Online Poker Sitesi
-              </p>
+                <div className="text-xs mt-0.5" style={{ color: '#64748b' }}>Çipiniz</div>
+              </div>
+              <div>
+                <div className="text-xl font-extrabold" style={{ color: '#D4AF37' }}>
+                  {activePlayerCount !== null ? activePlayerCount : '—'}
+                </div>
+                <div className="text-xs mt-0.5" style={{ color: '#64748b' }}>Aktif Oyuncu</div>
+              </div>
+              <div>
+                <div className="text-xl font-extrabold" style={{ color: '#D4AF37' }}>7/24</div>
+                <div className="text-xs mt-0.5" style={{ color: '#64748b' }}>Canlı Oyun</div>
+              </div>
             </div>
           </div>
         </div>
@@ -187,15 +194,12 @@ export default function HomePage() {
       <section style={{ background: '#0a0f1e', borderTop: '1px solid rgba(212,175,55,0.12)', borderBottom: '1px solid rgba(212,175,55,0.12)' }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 sm:grid-cols-3 gap-6">
           {[
-            { icon: '♠', title: "Texas Hold'em", desc: 'En popüler poker varyantı. 2–9 oyunculu masalar, her seviyeye uygun blindlar.' },
-            { icon: '🏆', title: 'Turnuvalar',    desc: 'Düzenli turnuvalara katıl, sıralama tablosuna gir, ödülleri kap.' },
+            { icon: '♠', title: "Texas Hold'em",     desc: 'En popüler poker varyantı. 2–9 oyunculu masalar, her seviyeye uygun blindlar.' },
+            { icon: '🏆', title: 'Turnuvalar',        desc: 'Düzenli turnuvalara katıl, sıralama tablosuna gir, ödülleri kap.' },
             { icon: '🎁', title: 'Hoş Geldin Bonusu', desc: 'Kayıt ol, 10.000 ücretsiz çip al. Günlük bonuslarla bakiyeni artır.' },
           ].map(f => (
-            <div
-              key={f.title}
-              className="flex gap-4 p-5 rounded-xl"
-              style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}
-            >
+            <div key={f.title} className="flex gap-4 p-5 rounded-xl"
+              style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)' }}>
               <div className="text-3xl shrink-0 mt-0.5">{f.icon}</div>
               <div>
                 <div className="font-bold text-white mb-1">{f.title}</div>
