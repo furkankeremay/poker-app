@@ -49,6 +49,11 @@ export class RoomService {
     const already = room.roomPlayers.find(p => p.userId === userId);
     if (already) throw new BadRequestException('Already seated');
 
+    const seatElsewhere = await this.prisma.roomPlayer.findFirst({ where: { userId } });
+    if (seatElsewhere) {
+      throw new ForbiddenException('Zaten bir masada oturuyorsunuz. Önce o masadan ayrılın.');
+    }
+
     if (room.roomPlayers.length >= room.maxPlayers) {
       throw new BadRequestException('Room is full');
     }
