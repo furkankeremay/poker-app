@@ -1056,10 +1056,10 @@ export default function GamePage() {
         </div>
 
         {/* Chat panel */}
-        <div className={['fixed z-30 left-2 top-1/2 bottom-3 w-64 flex flex-col', 'bg-[#0d1a10]/95 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl', 'transition-transform duration-300', chatOpen ? 'translate-x-0' : '-translate-x-[calc(100%+10px)]', 'sm:translate-x-0'].join(' ')}>
+        <div className={['fixed z-30 left-2 top-1/2 bottom-3 w-64 flex flex-col', 'bg-[#0d1a10]/95 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl', 'transition-transform duration-300', chatOpen ? 'translate-x-0' : '-translate-x-[calc(100%+10px)]'].join(' ')}>
           <div className="flex-none flex items-center justify-between px-3 py-2 border-b border-[#1a3320]">
             <span className="text-slate-300 text-xs font-semibold tracking-wide uppercase">Sohbet</span>
-            <button className="sm:hidden text-slate-500 hover:text-slate-300 text-sm" onClick={() => setChatOpen(false)}>✕</button>
+            <button className="text-slate-500 hover:text-slate-300 text-sm" onClick={() => setChatOpen(false)}>◀</button>
           </div>
           <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0">
             {chatMessages.map(msg => msg.isSystem ? (
