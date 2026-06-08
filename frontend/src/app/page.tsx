@@ -36,10 +36,7 @@ export default function HomePage() {
                 <li key={label}>
                   <Link
                     href={label === 'Giriş' ? '/login' : label === 'Masalar' ? '/lobby' : '/register'}
-                    className="block px-4 py-3 text-sm font-medium whitespace-nowrap transition-colors"
-                    style={{ color: '#94a3b8' }}
-                    onMouseEnter={e => ((e.target as HTMLElement).style.color = '#D4AF37')}
-                    onMouseLeave={e => ((e.target as HTMLElement).style.color = '#94a3b8')}
+                    className="block px-4 py-3 text-sm font-medium whitespace-nowrap text-slate-400 hover:text-[#D4AF37] transition-colors"
                   >
                     {label}
                   </Link>
