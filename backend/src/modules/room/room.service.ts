@@ -38,6 +38,7 @@ export class RoomService {
         smallBlind: dto.smallBlind,
         bigBlind: dto.bigBlind,
         maxPlayers: dto.maxPlayers,
+        gameType: dto.gameType ?? 'holdem',
       },
       include: ROOM_INCLUDE,
     });
@@ -245,6 +246,7 @@ export class RoomService {
       code: r.code,
       name: r.name,
       status: r.status,
+      gameType: r.gameType,
       smallBlind: r.smallBlind,
       bigBlind: r.bigBlind,
       maxPlayers: r.maxPlayers,

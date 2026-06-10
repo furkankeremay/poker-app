@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 export class CreateRoomDto {
   @IsString()
@@ -24,4 +24,9 @@ export class CreateRoomDto {
   @Max(9)
   @Type(() => Number)
   maxPlayers: number;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['holdem', 'omaha'])
+  gameType?: string;
 }

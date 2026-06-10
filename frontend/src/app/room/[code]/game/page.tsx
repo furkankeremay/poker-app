@@ -169,7 +169,7 @@ function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg' }) {
 }
 
 function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -187,6 +187,7 @@ function PlayerSeat({
   heroCards?: boolean;
   isBot?: boolean;
   onKickBot?: () => void;
+  numCards?: number;
 }) {
   const avatar = player.avatar ?? '🦁';
   const ring = isWinner
@@ -240,7 +241,7 @@ function PlayerSeat({
           {player.isFolded
             ? null
             : holeCardFlipCount !== undefined
-            ? [0, 1].map(i => {
+            ? Array.from({ length: numCards ?? 2 }, (_, i) => {
                 const cs = heroCards ? 'md' : 'sm';
                 const card = holeCards?.[i];
                 return card != null
@@ -251,7 +252,7 @@ function PlayerSeat({
             ? holeCards.map((c, i) => <CardFace key={i} card={c} size={heroCards ? 'md' : 'sm'} />)
             : revealedCards
             ? revealedCards.map((c, i) => <CardFace key={i} card={c} size="sm" />)
-            : [0, 1].map(i => <CardBack key={i} size={heroCards ? 'md' : 'sm'} />)
+            : Array.from({ length: numCards ?? 2 }, (_, i) => <CardBack key={i} size={heroCards ? 'md' : 'sm'} />)
           }
         </div>
 
@@ -585,11 +586,18 @@ export default function GamePage() {
         setActionBadges({});
         badgeTimers.current.forEach(t => clearTimeout(t));
         badgeTimers.current = new Map();
-        // Hole-card flip sequence: face-down → flip card 1 at 800ms → card 2 at 1300ms
+        // Hole-card flip sequence — 2 cards for Hold'em, 4 for Omaha
+        const isOmaha = state.gameType === 'omaha';
         setHoleFlipCount(0);
         setIsDealing(true);
         holeFlipTimers.current.forEach(clearTimeout);
-        holeFlipTimers.current = [
+        holeFlipTimers.current = isOmaha ? [
+          setTimeout(() => { setHoleFlipCount(1); sounds.dealCard(); }, 700),
+          setTimeout(() => { setHoleFlipCount(2); sounds.dealCard(); }, 1100),
+          setTimeout(() => { setHoleFlipCount(3); sounds.dealCard(); }, 1500),
+          setTimeout(() => { setHoleFlipCount(4); sounds.dealCard(); }, 1900),
+          setTimeout(() => setIsDealing(false), 2300),
+        ] : [
           setTimeout(() => { setHoleFlipCount(1); sounds.dealCard(); }, 800),
           setTimeout(() => { setHoleFlipCount(2); sounds.dealCard(); }, 1300),
           setTimeout(() => setIsDealing(false), 1700),
@@ -1405,6 +1413,7 @@ export default function GamePage() {
                     heroCards={isLocalPlayer}
                     isBot={player.username.startsWith('Bot_')}
                     onKickBot={isAdmin && player.username.startsWith('Bot_') ? () => void handleKickBot(player.userId) : undefined}
+                    numCards={gameState.gameType === 'omaha' ? 4 : 2}
                   />
                 </div>
               </div>

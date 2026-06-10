@@ -17,6 +17,7 @@ interface CreateForm {
   smallBlind: number;
   bigBlind: number;
   maxPlayers: number;
+  gameType: 'holdem' | 'omaha';
 }
 
 interface RoomListing {
@@ -24,6 +25,7 @@ interface RoomListing {
   code: string;
   name: string;
   status: 'WAITING' | 'PLAYING';
+  gameType: string;
   smallBlind: number;
   bigBlind: number;
   maxPlayers: number;
@@ -42,6 +44,7 @@ const DEFAULT_CREATE: CreateForm = {
   smallBlind: 5,
   bigBlind: 10,
   maxPlayers: 6,
+  gameType: 'holdem',
 };
 
 function extractErrMsg(err: unknown): string {
@@ -63,6 +66,7 @@ export default function LobbyPage() {
 
   const [rooms, setRooms] = useState<RoomListing[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(false);
+  const [activeTab, setActiveTab] = useState<'holdem' | 'omaha'>('holdem');
   const [stats, setStats] = useState<UserStats | null>(null);
   const [buyingChips, setBuyingChips] = useState(false);
 
@@ -255,40 +259,61 @@ export default function LobbyPage() {
 
         {/* Active Tables */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-white font-bold text-base">
-              Aktif Masalar
-              {rooms.length > 0 && (
-                <span className="ml-2 text-xs font-normal text-slate-500">
-                  ({rooms.length} masa)
-                </span>
-              )}
-            </h2>
-            <div className="text-slate-600 text-xs">
-              {roomsLoading ? 'Yenileniyor…' : 'Otomatik yenileme 5s'}
+          {/* Tabs */}
+          <div className="flex items-center gap-1 mb-4 bg-[#0a150c] border border-[#1a3320] rounded-xl p-1 w-fit">
+            <button
+              onClick={() => setActiveTab('holdem')}
+              className={[
+                'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors',
+                activeTab === 'holdem'
+                  ? 'bg-green-700 text-white'
+                  : 'text-slate-400 hover:text-slate-200',
+              ].join(' ')}
+            >
+              Texas Hold&apos;em
+            </button>
+            <button
+              onClick={() => setActiveTab('omaha')}
+              className={[
+                'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors',
+                activeTab === 'omaha'
+                  ? 'bg-purple-700 text-white'
+                  : 'text-slate-400 hover:text-slate-200',
+              ].join(' ')}
+            >
+              Omaha
+            </button>
+            <div className="ml-3 text-slate-600 text-xs pr-2">
+              {roomsLoading ? 'Yenileniyor…' : 'Otomatik 5s'}
             </div>
           </div>
 
-          {rooms.length === 0 && !roomsLoading ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center">
-              <div className="text-5xl mb-4 opacity-30 select-none">♠ ♥ ♦ ♣</div>
-              <p className="text-slate-500 text-sm">Şu an aktif masa yok.</p>
-              {isAdmin && <p className="text-slate-600 text-xs mt-1">Yukarıdan bir tane oluşturun!</p>}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-              {rooms.map(room => (
-                <RoomCard
-                  key={room.id}
-                  room={room}
-                  isAdmin={isAdmin}
-                  deleting={deletingCode === room.code}
-                  onView={() => router.push(`/room/${room.code}/game`)}
-                  onDelete={() => handleDelete(room.code)}
-                />
-              ))}
-            </div>
-          )}
+          {(() => {
+            const filtered = rooms.filter(r => (r.gameType ?? 'holdem') === activeTab);
+            if (filtered.length === 0 && !roomsLoading) {
+              return (
+                <div className="flex flex-col items-center justify-center py-20 text-center">
+                  <div className="text-5xl mb-4 opacity-30 select-none">♠ ♥ ♦ ♣</div>
+                  <p className="text-slate-500 text-sm">Şu an aktif masa yok.</p>
+                  {isAdmin && <p className="text-slate-600 text-xs mt-1">Yukarıdan bir tane oluşturun!</p>}
+                </div>
+              );
+            }
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                {filtered.map(room => (
+                  <RoomCard
+                    key={room.id}
+                    room={room}
+                    isAdmin={isAdmin}
+                    deleting={deletingCode === room.code}
+                    onView={() => router.push(`/room/${room.code}/game`)}
+                    onDelete={() => handleDelete(room.code)}
+                  />
+                ))}
+              </div>
+            );
+          })()}
         </div>
 
         {/* Stats sidebar */}
@@ -355,7 +380,7 @@ export default function LobbyPage() {
           )}
 
           <div className="mt-auto pt-4 border-t border-[#1a3320]">
-            <p className="text-slate-600 text-xs text-center">Texas Hold&apos;em Poker</p>
+            <p className="text-slate-600 text-xs text-center">Texas Hold&apos;em &amp; Omaha</p>
           </div>
         </aside>
       </main>
@@ -442,6 +467,15 @@ export default function LobbyPage() {
                     onChange={(e) => setCreateForm(f => ({ ...f, maxPlayers: +e.target.value }))}
                     className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-3 text-slate-100 focus:outline-none focus:border-green-600 focus:ring-1 focus:ring-green-600 transition-colors">
                     {[2, 3, 4, 5, 6, 7, 8, 9].map(n => <option key={n} value={n}>{n} oyuncu</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-sm font-medium text-slate-300">Oyun Türü</label>
+                  <select value={createForm.gameType}
+                    onChange={(e) => setCreateForm(f => ({ ...f, gameType: e.target.value as 'holdem' | 'omaha' }))}
+                    className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-3 text-slate-100 focus:outline-none focus:border-green-600 focus:ring-1 focus:ring-green-600 transition-colors">
+                    <option value="holdem">Texas Hold&apos;em</option>
+                    <option value="omaha">Omaha</option>
                   </select>
                 </div>
                 <button type="submit" disabled={loading}
@@ -553,6 +587,14 @@ function RoomCard({ room, isAdmin, deleting, onView, onDelete }: {
           <p className="text-white font-semibold text-sm truncate">{room.name}</p>
           <p className="text-slate-500 text-xs font-mono mt-0.5">{room.code}</p>
         </div>
+        <span className={[
+          'shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full border',
+          room.gameType === 'omaha'
+            ? 'bg-purple-900/40 border-purple-700/40 text-purple-300'
+            : 'bg-green-900/30 border-green-700/30 text-green-400',
+        ].join(' ')}>
+          {room.gameType === 'omaha' ? 'Omaha' : "Hold'em"}
+        </span>
       </div>
 
       <div className="grid grid-cols-3 gap-2 text-center">

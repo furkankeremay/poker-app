@@ -1,6 +1,6 @@
 import { freshDeck } from './deck';
 import type { Card } from './deck';
-import { evaluateBestHand } from './hand-evaluator';
+import { evaluateBestHand, evaluateBestHandOmaha } from './hand-evaluator';
 
 export type GamePhase = 'WAITING' | 'PREFLOP' | 'FLOP' | 'TURN' | 'RIVER' | 'SHOWDOWN';
 export type PlayerAction = 'fold' | 'check' | 'call' | 'raise' | 'allin';
@@ -48,6 +48,7 @@ export interface GameState {
   currentBet: number;
   minRaise: number;
   handNumber: number;
+  gameType: string;
   winners?: WinnerInfo[];
   lastAction?: { userId: string; action: PlayerAction; amount?: number };
 }
@@ -66,10 +67,12 @@ export function initGame(
   bigBlind: number,
   gameId: string,
   roomCode: string,
+  gameType = 'holdem',
 ): GameState {
   return {
     gameId,
     roomCode,
+    gameType,
     phase: 'WAITING',
     players: [...players]
       .sort((a, b) => a.seatNumber - b.seatNumber)
@@ -143,7 +146,8 @@ export function startHand(state: GameState): GameState {
   // Solo mode (for testing) — no blinds, deal cards, let player check through rounds
   if (active.length === 1) {
     const soloIdx = active[0];
-    s.players[soloIdx].holeCards = [s.deck.pop()!, s.deck.pop()!];
+    const holesToDeal = s.gameType === 'omaha' ? 4 : 2;
+    s.players[soloIdx].holeCards = Array.from({ length: holesToDeal }, () => s.deck.pop()!);
     s.phase = 'PREFLOP';
     s.currentBet = 0;
     s.currentPlayerIndex = soloIdx;
@@ -179,9 +183,10 @@ export function startHand(state: GameState): GameState {
   s.pot = sbAmt + bbAmt;
   s.currentBet = bbAmt;
 
-  // Deal 2 hole cards to each active player
+  // Deal hole cards — 4 for Omaha, 2 for Hold'em
+  const holesToDeal = s.gameType === 'omaha' ? 4 : 2;
   for (const idx of active) {
-    s.players[idx].holeCards = [s.deck.pop()!, s.deck.pop()!];
+    s.players[idx].holeCards = Array.from({ length: holesToDeal }, () => s.deck.pop()!);
   }
 
   s.phase = 'PREFLOP';
@@ -416,7 +421,12 @@ function resolveShowdown(state: GameState): GameState {
   }
 
   const handOf = new Map(
-    nonFolded.map(p => [p.userId, evaluateBestHand([...p.holeCards, ...s.communityCards])]),
+    nonFolded.map(p => [
+      p.userId,
+      s.gameType === 'omaha'
+        ? evaluateBestHandOmaha(p.holeCards, s.communityCards)
+        : evaluateBestHand([...p.holeCards, ...s.communityCards]),
+    ]),
   );
 
   const distribute = (potAmt: number, eligible: GamePlayer[]) => {

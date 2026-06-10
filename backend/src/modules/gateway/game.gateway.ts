@@ -47,6 +47,7 @@ export interface PublicGameState {
   currentBet: number;
   minRaise: number;
   handNumber: number;
+  gameType: string;
   winners?: WinnerInfo[];
   lastAction?: GameState['lastAction'];
 }
@@ -459,8 +460,9 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     players: Array<{ userId: string; username: string; avatar: string; seatNumber: number; chips: number }>,
     smallBlind: number,
     bigBlind: number,
+    gameType = 'holdem',
   ): Promise<void> {
-    const state = initGame(players, smallBlind, bigBlind, gameId, roomCode);
+    const state = initGame(players, smallBlind, bigBlind, gameId, roomCode, gameType);
     const hand = startHand(state);
     await this.redisState.saveGameState(roomCode, hand);
     this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(hand));
@@ -983,6 +985,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       currentBet: state.currentBet,
       minRaise: state.minRaise,
       handNumber: state.handNumber,
+      gameType: state.gameType ?? 'holdem',
       winners: state.winners,
       lastAction: state.lastAction,
       players: state.players.map(p => ({

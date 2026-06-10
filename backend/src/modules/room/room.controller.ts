@@ -67,6 +67,7 @@ export class RoomController {
         players,
         room.smallBlind,
         room.bigBlind,
+        (room as { gameType?: string }).gameType ?? 'holdem',
       );
     }
 
@@ -110,6 +111,7 @@ export class RoomController {
         players,
         room.smallBlind,
         room.bigBlind,
+        (room as { gameType?: string }).gameType ?? 'holdem',
       );
     } else if (midGame && botInfo) {
       await this.gameGateway.addMidGamePlayer(code.toUpperCase(), { ...botInfo, choice: 'post' });

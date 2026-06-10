@@ -86,3 +86,18 @@ export function evaluateBestHand(cards: Card[]): HandResult {
   const combos = cards.length === 5 ? [cards] : combinations(cards, 5);
   return combos.map(c => evaluate5(c)).reduce((best, curr) => curr.score > best.score ? curr : best);
 }
+
+// Omaha: must use exactly 2 of 4 hole cards + exactly 3 of 5 community cards
+export function evaluateBestHandOmaha(holeCards: Card[], communityCards: Card[]): HandResult {
+  const holeCombos = combinations(holeCards, 2);
+  const boardCombos = combinations(communityCards, 3);
+  let best: HandResult | null = null;
+  for (const h of holeCombos) {
+    for (const b of boardCombos) {
+      const result = evaluate5([...h, ...b]);
+      if (!best || result.score > best.score) best = result;
+    }
+  }
+  if (!best) throw new Error('Could not evaluate Omaha hand');
+  return best;
+}
