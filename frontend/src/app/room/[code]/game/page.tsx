@@ -993,10 +993,21 @@ export default function GamePage() {
                 const seatNum = idx + 1;
                 const player  = wSeatMap.get(seatNum) ?? null;
                 const isMe    = player?.user.id === (user?.id ?? '');
+                const isWBot  = player?.user.username.startsWith('Bot_') ?? false;
                 return (
                   <div key={seatNum} className="absolute" style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%, -50%)' }}>
                     {player ? (
-                      <div className={`flex flex-col items-center gap-0.5 origin-center ${isMe ? 'scale-[0.9] sm:scale-110' : 'scale-75 sm:scale-90'}`}>
+                      <div className={`relative flex flex-col items-center gap-0.5 origin-center ${isMe ? 'scale-[0.9] sm:scale-110' : 'scale-75 sm:scale-90'}`}>
+                        {isAdmin && isWBot && (
+                          <button
+                            onClick={() => void handleKickBot(player.user.id)}
+                            disabled={kickingBotId === player.user.id}
+                            className="absolute z-20 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-red-700 border border-red-500 text-white hover:bg-red-600 transition-colors shadow leading-none disabled:opacity-50"
+                            style={{ top: '-14px', left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap' }}
+                          >
+                            ✕ Kick
+                          </button>
+                        )}
                         <div className={`w-11 h-11 rounded-full border-2 flex items-center justify-center text-2xl bg-[#0d1a10] shadow-lg ${isMe ? 'ring-2 ring-green-500 ring-offset-1 ring-offset-[#0f4d1e] border-green-600' : 'border-[#2a4a30]'}`}>
                           {player.user.avatar ?? '🦁'}
                         </div>
@@ -1140,6 +1151,7 @@ export default function GamePage() {
   }
 
   // ── derived state ──────────────────────────────────────────────────────────
+  const isAdmin = user?.isAdmin === true;
   const myPlayerIndex = gameState.players.findIndex(p => p.userId === (user?.id ?? ''));
   const myPlayer = myPlayerIndex >= 0 ? gameState.players[myPlayerIndex] : null;
   const isMyTurn = myPlayerIndex >= 0
@@ -1369,7 +1381,7 @@ export default function GamePage() {
                     isSittingOut={sittingOutIds.has(player.userId)}
                     heroCards={isLocalPlayer}
                     isBot={player.username.startsWith('Bot_')}
-                    onKickBot={player.username.startsWith('Bot_') ? () => void handleKickBot(player.userId) : undefined}
+                    onKickBot={isAdmin && player.username.startsWith('Bot_') ? () => void handleKickBot(player.userId) : undefined}
                   />
                 </div>
               </div>
