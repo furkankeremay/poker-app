@@ -9,13 +9,22 @@ const PERMANENT_ROOMS: Array<{
   smallBlind: number;
   bigBlind: number;
   maxPlayers: number;
+  gameType: string;
 }> = [
-  { code: 'BGNR26', name: 'Beginners Table', smallBlind: 1, bigBlind: 2,  maxPlayers: 6 },
-  { code: 'BGNR29', name: 'Beginners Table', smallBlind: 1, bigBlind: 2,  maxPlayers: 9 },
-  { code: 'MDSTK6', name: 'Medium Stakes',   smallBlind: 2, bigBlind: 5,  maxPlayers: 6 },
-  { code: 'MDSTK9', name: 'Medium Stakes',   smallBlind: 2, bigBlind: 5,  maxPlayers: 9 },
-  { code: 'HSTKS6', name: 'High Stakes',     smallBlind: 5, bigBlind: 10, maxPlayers: 6 },
-  { code: 'HSTKS9', name: 'High Stakes',     smallBlind: 5, bigBlind: 10, maxPlayers: 9 },
+  // Texas Hold'em
+  { code: 'BGNR26', name: 'Beginners Table', smallBlind: 1, bigBlind: 2,  maxPlayers: 6, gameType: 'holdem' },
+  { code: 'BGNR29', name: 'Beginners Table', smallBlind: 1, bigBlind: 2,  maxPlayers: 9, gameType: 'holdem' },
+  { code: 'MDSTK6', name: 'Medium Stakes',   smallBlind: 2, bigBlind: 5,  maxPlayers: 6, gameType: 'holdem' },
+  { code: 'MDSTK9', name: 'Medium Stakes',   smallBlind: 2, bigBlind: 5,  maxPlayers: 9, gameType: 'holdem' },
+  { code: 'HSTKS6', name: 'High Stakes',     smallBlind: 5, bigBlind: 10, maxPlayers: 6, gameType: 'holdem' },
+  { code: 'HSTKS9', name: 'High Stakes',     smallBlind: 5, bigBlind: 10, maxPlayers: 9, gameType: 'holdem' },
+  // Omaha
+  { code: 'OMH126', name: 'Beginners Omaha', smallBlind: 1, bigBlind: 2,  maxPlayers: 6, gameType: 'omaha' },
+  { code: 'OMH129', name: 'Beginners Omaha', smallBlind: 1, bigBlind: 2,  maxPlayers: 9, gameType: 'omaha' },
+  { code: 'OMH256', name: 'Medium Omaha',    smallBlind: 2, bigBlind: 5,  maxPlayers: 6, gameType: 'omaha' },
+  { code: 'OMH259', name: 'Medium Omaha',    smallBlind: 2, bigBlind: 5,  maxPlayers: 9, gameType: 'omaha' },
+  { code: 'OMHH16', name: 'High Omaha',      smallBlind: 5, bigBlind: 10, maxPlayers: 6, gameType: 'omaha' },
+  { code: 'OMHH19', name: 'High Omaha',      smallBlind: 5, bigBlind: 10, maxPlayers: 9, gameType: 'omaha' },
 ];
 
 async function main() {
@@ -49,17 +58,17 @@ async function main() {
     },
   });
 
-  for (const { code, name, smallBlind: sb, bigBlind: bb, maxPlayers: mp } of PERMANENT_ROOMS) {
+  for (const { code, name, smallBlind: sb, bigBlind: bb, maxPlayers: mp, gameType: gt } of PERMANENT_ROOMS) {
     const exists = await prisma.room.findFirst({
-      where: { name, smallBlind: sb, bigBlind: bb, maxPlayers: mp },
+      where: { name, smallBlind: sb, bigBlind: bb, maxPlayers: mp, gameType: gt },
     });
     if (!exists) {
       await prisma.room.create({
-        data: { code, name, hostId: house.id, smallBlind: sb, bigBlind: bb, maxPlayers: mp, status: 'WAITING' },
+        data: { code, name, hostId: house.id, smallBlind: sb, bigBlind: bb, maxPlayers: mp, status: 'WAITING', gameType: gt },
       });
-      console.log(`Created: "${name}" ${sb}/${bb} (${mp}p) — ${code}`);
+      console.log(`Created: "${name}" ${sb}/${bb} (${mp}p) [${gt}] — ${code}`);
     } else {
-      console.log(`Already exists: "${name}" ${sb}/${bb} (${mp}p) — skipping`);
+      console.log(`Already exists: "${name}" ${sb}/${bb} (${mp}p) [${gt}] — skipping`);
     }
   }
 
