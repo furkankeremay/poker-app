@@ -50,6 +50,8 @@ export interface PublicGameState {
   lastAction?: GameState['lastAction'];
 }
 
+const AFK_TIMEOUT_MS = 30_000; // 30 seconds to act before auto-sit-out
+
 @WebSocketGateway({
   cors: {
     origin: (origin: string, callback: (err: Error | null, allow?: boolean) => void) => {
@@ -65,8 +67,6 @@ export interface PublicGameState {
     credentials: true,
   },
 })
-const AFK_TIMEOUT_MS = 30_000; // 30 seconds to act before auto-sit-out
-
 export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server!: Server;
 
