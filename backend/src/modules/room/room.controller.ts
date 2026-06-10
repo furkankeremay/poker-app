@@ -138,22 +138,28 @@ export class RoomController {
   ) {
     const upperCode = code.toUpperCase();
     const result = await this.roomService.leave(user.userId, upperCode);
-    // Fold the player's hand if they were in an active game
     void this.gameGateway.handlePlayerLeave(upperCode, user.userId);
     this.gameGateway.server?.to(`room:${upperCode}`).emit('player-left', { userId: user.userId });
+    // If no humans remain, clear all bots so the table doesn't run bot-only forever
+    const hasHumans = await this.roomService.hasHumanPlayers(upperCode);
+    if (!hasHumans) void this.gameGateway.clearBotOnlyTable(upperCode);
     return result;
   }
 
   @Delete(':roomId/kick-bot/:userId')
-  @UseGuards(AdminGuard)
   async kickBot(
+    @CurrentUser() user: AuthenticatedUser,
     @Param('roomId') roomId: string,
     @Param('userId') userId: string,
   ) {
-    const { roomCode } = await this.roomService.kickBot(roomId, userId);
+    console.log(`[kick-bot] requester=${user.userId} room=${roomId} bot=${userId}`);
+    const { roomCode } = await this.roomService.kickBot(user.userId, roomId, userId);
     const upperCode = roomCode.toUpperCase();
     void this.gameGateway.handlePlayerLeave(upperCode, userId);
     this.gameGateway.server?.to(`room:${upperCode}`).emit('player-left', { userId });
+    // If no humans remain after kicking the bot, clear the whole table
+    const hasHumans = await this.roomService.hasHumanPlayers(upperCode);
+    if (!hasHumans) void this.gameGateway.clearBotOnlyTable(upperCode);
     return { success: true };
   }
 

@@ -5,6 +5,7 @@ import {
   OnGatewayConnection,
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
+import { OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { Server, Socket } from 'socket.io';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -67,7 +68,7 @@ const AFK_TIMEOUT_MS = 30_000; // 30 seconds to act before auto-sit-out
     credentials: true,
   },
 })
-export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit {
   @WebSocketServer() server!: Server;
 
   // roomCode → pending AFK timeout for the current human player's turn
@@ -723,6 +724,65 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
     } catch (err) {
       console.error(`Bot action error in room ${code}:`, err);
+    }
+  }
+
+  // ── module init / periodic cleanup ──────────────────────────────────────────
+
+  onModuleInit() {
+    setInterval(() => void this.cleanupBotOnlyTables(), 5 * 60 * 1000);
+  }
+
+  private async cleanupBotOnlyTables(): Promise<void> {
+    try {
+      const rooms = await this.prisma.room.findMany({
+        include: {
+          roomPlayers: { include: { user: { select: { username: true } } } },
+        },
+      });
+      for (const room of rooms) {
+        if (room.roomPlayers.length === 0) continue;
+        const hasHuman = room.roomPlayers.some(p => !p.user.username.startsWith('Bot_'));
+        if (!hasHuman) await this.clearBotOnlyTable(room.code);
+      }
+    } catch (err) {
+      console.error('cleanupBotOnlyTables error:', err);
+    }
+  }
+
+  // Public so RoomController can call it after leave/kick-bot.
+  async clearBotOnlyTable(roomCode: string): Promise<void> {
+    const upperCode = roomCode.toUpperCase();
+    try {
+      const room = await this.prisma.room.findUnique({
+        where: { code: upperCode },
+        include: {
+          roomPlayers: { include: { user: { select: { id: true, username: true } } } },
+        },
+      });
+      if (!room) return;
+
+      const botSeats = room.roomPlayers.filter(p => p.user.username.startsWith('Bot_'));
+      if (botSeats.length > 0) {
+        await this.prisma.$transaction([
+          ...botSeats.map(s =>
+            this.prisma.user.update({
+              where: { id: s.userId },
+              data: { chipBalance: { increment: s.chips } },
+            }),
+          ),
+          ...botSeats.map(s => this.prisma.roomPlayer.delete({ where: { id: s.id } })),
+        ]);
+        for (const s of botSeats) {
+          this.server?.to(`room:${upperCode}`).emit('player-left', { userId: s.userId });
+        }
+        console.log(`[clearBotOnlyTable] removed ${botSeats.length} bots from ${upperCode}`);
+      }
+
+      await this.redisState.deleteGameState(upperCode);
+      await this.prisma.room.update({ where: { code: upperCode }, data: { status: 'WAITING' } });
+    } catch (err) {
+      console.error(`clearBotOnlyTable error for ${upperCode}:`, err);
     }
   }
 
