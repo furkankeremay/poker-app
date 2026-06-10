@@ -37,12 +37,13 @@ function shuffle<T>(arr: T[]): T[] {
   return a;
 }
 
-function calcMultipliers(rank: number): { higher: number; lower: number } {
+function calcMultipliers(rank: number): { higher: number; lower: number; same: number } {
   const higherWins = 14 - rank;
   const lowerWins  = rank - 2;
   const higher = higherWins > 0 ? Math.round((13 / higherWins) * HOUSE_EDGE * 100) / 100 : 0;
   const lower  = lowerWins  > 0 ? Math.round((13 / lowerWins)  * HOUSE_EDGE * 100) / 100 : 0;
-  return { higher, lower };
+  const same   = Math.round((13 / 1) * HOUSE_EDGE * 100) / 100; // always 12.35x — rare high reward
+  return { higher, lower, same };
 }
 
 @Injectable()
@@ -86,17 +87,24 @@ export class HiloService {
     };
   }
 
-  async guess(userId: string, direction: 'higher' | 'lower') {
+  async guess(userId: string, direction: 'higher' | 'lower' | 'same') {
     const raw = await this.redisState.getRaw(this.key(userId));
     if (!raw) throw new BadRequestException('Aktif oturum yok. Önce bahis koyun.');
     const session = JSON.parse(raw) as HiloSession;
 
     if (session.deck.length === 0) return this.collect(userId);
 
+    // Server-side guard: reject impossible guesses WITHOUT ending the session
+    const currentRank = session.currentCard.rank;
+    if (direction === 'higher' && currentRank === 14)
+      throw new BadRequestException('As en yüksek kart — yüksek tahmin yapılamaz.');
+    if (direction === 'lower' && currentRank === 2)
+      throw new BadRequestException('2 en düşük kart — düşük tahmin yapılamaz.');
+
     const nextCard = session.deck.pop()!;
     const prev = session.currentCard.rank;
     const next = nextCard.rank;
-    const won = direction === 'higher' ? next > prev : next < prev;
+    const won = direction === 'higher' ? next > prev : direction === 'lower' ? next < prev : next === prev;
 
     if (!won) {
       await this.redisState.deleteRaw(this.key(userId));
@@ -110,7 +118,7 @@ export class HiloService {
     }
 
     const mults = calcMultipliers(prev);
-    const roundMult = direction === 'higher' ? mults.higher : mults.lower;
+    const roundMult = direction === 'higher' ? mults.higher : direction === 'lower' ? mults.lower : mults.same;
     const newMultiplier = Math.round(session.multiplier * roundMult * 100) / 100;
 
     const updated: HiloSession = {

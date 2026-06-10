@@ -12,8 +12,8 @@ class StartDto {
 }
 
 class GuessDto {
-  @IsIn(['higher', 'lower'])
-  direction!: 'higher' | 'lower';
+  @IsIn(['higher', 'lower', 'same'])
+  direction!: 'higher' | 'lower' | 'same';
 }
 
 @Controller('games/hilo')
