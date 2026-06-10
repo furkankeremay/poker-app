@@ -6,10 +6,7 @@ import Link from 'next/link';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
 
-const NAV_LINKS = [
-  'Poker', 'Masalar', 'Bonuslar', 'Destek',
-  'Giriş', 'İletişim', 'Çekim', 'Yatırım', 'SSS', 'Üyelik',
-];
+const NAV_LINKS = ['Poker', 'Masalar'];
 
 export default function HomePage() {
   const { user, logout } = useAuthStore();
