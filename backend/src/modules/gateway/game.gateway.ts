@@ -106,10 +106,10 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     if (!roomCode || !userId) return;
     // 10 s grace period — fold hand if still disconnected
     setTimeout(() => void this.foldOnDisconnect(roomCode, userId), 10_000);
-    // 5 min grace period — remove from table entirely if still disconnected
+    // 2 min grace period — remove from table entirely if still disconnected
     const existing = this.disconnectRemovalTimers.get(userId);
     if (existing) clearTimeout(existing);
-    const t = setTimeout(() => void this.removePlayerOnDisconnect(roomCode, userId), 5 * 60 * 1000);
+    const t = setTimeout(() => void this.removePlayerOnDisconnect(roomCode, userId), 2 * 60 * 1000);
     this.disconnectRemovalTimers.set(userId, t);
   }
 
@@ -244,27 +244,43 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   @SubscribeMessage('game:next-hand')
   async handleNextHand(client: Socket, data: { roomCode: string }) {
     const code = (data?.roomCode ?? '').toUpperCase();
+    console.log(`[handleNextHand] ${code} — client triggered`);
     // Cancel the server-side fallback timer — client already triggered it
     const t = this.nextHandTimers.get(code);
     if (t) { clearTimeout(t); this.nextHandTimers.delete(code); }
-    await this.doNextHand(code);
+    try {
+      await this.doNextHand(code);
+    } catch (err) {
+      console.error(`[handleNextHand] doNextHand threw for ${code}, scheduling retry:`, err);
+      this.scheduleNextHand(code, 2000);
+    }
   }
 
   // Schedule server-side auto-advance after a showdown.
   // If a client emits game:next-hand first, the timer is cancelled.
   private scheduleNextHand(code: string, delayMs = 5000): void {
+    console.log(`[scheduleNextHand] ${code} in ${delayMs}ms`);
     const existing = this.nextHandTimers.get(code);
     if (existing) clearTimeout(existing);
     const t = setTimeout(() => {
+      console.log(`[scheduleNextHand] ${code} timer fired — calling doNextHand`);
       this.nextHandTimers.delete(code);
-      void this.doNextHand(code);
+      void this.doNextHand(code).catch(err =>
+        console.error(`[scheduleNextHand] doNextHand threw for ${code}:`, err),
+      );
     }, delayMs);
     this.nextHandTimers.set(code, t);
   }
 
   private async doNextHand(code: string): Promise<void> {
+    console.log(`[doNextHand] ${code} — entering`);
     const state = await this.redisState.getGameState(code);
-    if (!state || state.phase !== 'SHOWDOWN') return;
+    if (!state || state.phase !== 'SHOWDOWN') {
+      console.log(`[doNextHand] ${code} — skipped (phase=${state?.phase ?? 'null'})`);
+      return;
+    }
+
+    try {
 
     // ── Sit-out check ────────────────────────────────────────────────────────
     const room = await this.prisma.room.findUnique({ where: { code }, select: { id: true } });
@@ -371,6 +387,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     };
 
     const stillIn = updated.players.filter(p => p.isActive);
+    console.log(`[doNextHand] ${code} — stillIn=${stillIn.length}, players=${updated.players.map(p => p.username).join(',')}`);
     if (stillIn.length < 2) {
       this.clearHumanTimeout(code);
       await this.syncChipBalances(updated.players);
@@ -384,6 +401,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       return;
     }
 
+    console.log(`[doNextHand] ${code} — calling startHand for hand #${updated.handNumber + 1}`);
     const next = startHand(updated);
 
     for (const userId of pendingPostBBIds) {
@@ -420,9 +438,16 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       isSystem: true,
     });
 
+    console.log(`[doNextHand] ${code} — hand #${next.handNumber} started, emitting game:state`);
+
     // 2000ms delay so all clients finish their hole-card flip animation
     this.scheduleBotAction(code, 2000);
     this.scheduleNextPlayerTimeout(code, next);
+
+    } catch (err) {
+      console.error(`[doNextHand] uncaught error in ${code}:`, err);
+      throw err; // re-throw so handleNextHand can retry
+    }
   }
 
   async initializeHand(
@@ -783,7 +808,10 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   // ── module init / periodic cleanup ──────────────────────────────────────────
 
   onModuleInit() {
-    setInterval(() => void this.cleanupBotOnlyTables(), 5 * 60 * 1000);
+    // Run once after startup to evict any stuck/offline players from a previous crash
+    setTimeout(() => void this.cleanupBotOnlyTables(), 8_000);
+    // Ongoing: every 2 minutes
+    setInterval(() => void this.cleanupBotOnlyTables(), 2 * 60 * 1000);
   }
 
   private async cleanupBotOnlyTables(): Promise<void> {
@@ -809,16 +837,15 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
           continue;
         }
 
-        // WAITING rooms: remove human players who have been disconnected for the whole cron period
-        if (room.status === 'WAITING') {
-          for (const rp of room.roomPlayers) {
-            if (rp.user.username.startsWith('Bot_')) continue;
-            if (connectedUserIds.has(rp.user.id)) continue;
-            // Already have a pending removal timer — don't double-remove
-            if (this.disconnectRemovalTimers.has(rp.user.id)) continue;
-            // Player is offline and has no pending timer — force-remove them now
-            await this.removePlayerOnDisconnect(room.code, rp.user.id);
-          }
+        // WAITING + PLAYING rooms: remove offline humans who have no pending timer
+        for (const rp of room.roomPlayers) {
+          if (rp.user.username.startsWith('Bot_')) continue;
+          if (connectedUserIds.has(rp.user.id)) continue;
+          // Already have a pending removal timer — don't double-remove
+          if (this.disconnectRemovalTimers.has(rp.user.id)) continue;
+          // Player is offline and has no pending timer — force-remove them now
+          console.log(`[cleanup] removing stuck offline player ${rp.user.username} from ${room.code}`);
+          await this.removePlayerOnDisconnect(room.code, rp.user.id);
         }
       }
     } catch (err) {

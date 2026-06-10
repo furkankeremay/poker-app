@@ -228,7 +228,12 @@ function PlayerSeat({
         className={`flex flex-col items-center gap-1 ${ring} rounded-xl px-2 py-1 transition-shadow duration-300 ${isWinner ? 'winner-lift' : ''}`}
       >
         {/* Avatar */}
-        <span className="text-lg leading-none select-none">{avatar}</span>
+        <div className="relative inline-flex items-center justify-center">
+          <span className="text-lg leading-none select-none">{avatar}</span>
+          {isSittingOut && !player.isFolded && (
+            <span className="absolute -top-1 -right-1 text-[10px] leading-none bg-slate-900/80 rounded-full w-4 h-4 flex items-center justify-center">⏸</span>
+          )}
+        </div>
 
         {/* Cards */}
         <div className="flex gap-0.5">
@@ -469,7 +474,14 @@ export default function GamePage() {
     if (!waitingRoom || gameState) return;
     const id = setInterval(() => {
       api.get<Room>(`/rooms/${code}`)
-        .then(({ data }) => setWaitingRoom(data))
+        .then(({ data }) => {
+          setWaitingRoom(data);
+          // Game already started but socket event was missed — re-request state
+          if (data.status === 'PLAYING' && socketRef.current?.connected) {
+            console.log('[poll] room is PLAYING but no gameState — re-joining socket room');
+            socketRef.current.emit('game:join', { roomCode: code });
+          }
+        })
         .catch(() => {});
     }, 3000);
     return () => clearInterval(id);
@@ -861,10 +873,15 @@ export default function GamePage() {
   }
 
   async function handleKickBot(userId: string) {
-    if (!roomId || kickingBotId) return;
+    const effectiveRoomId = waitingRoom?.id ?? roomId;
+    console.log('[kick-bot] click — userId:', userId, 'roomId:', effectiveRoomId);
+    if (!effectiveRoomId || kickingBotId) {
+      console.warn('[kick-bot] aborted — effectiveRoomId:', effectiveRoomId, 'kickingBotId:', kickingBotId);
+      return;
+    }
     setKickingBotId(userId);
     try {
-      await api.delete(`/rooms/${roomId}/kick-bot/${userId}`);
+      await api.delete(`/rooms/${effectiveRoomId}/kick-bot/${userId}`);
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
       setError(msg ?? 'Bot kaldırılamadı');
@@ -1008,8 +1025,11 @@ export default function GamePage() {
                             ✕ Kick
                           </button>
                         )}
-                        <div className={`w-11 h-11 rounded-full border-2 flex items-center justify-center text-2xl bg-[#0d1a10] shadow-lg ${isMe ? 'ring-2 ring-green-500 ring-offset-1 ring-offset-[#0f4d1e] border-green-600' : 'border-[#2a4a30]'}`}>
+                        <div className={`relative w-11 h-11 rounded-full border-2 flex items-center justify-center text-2xl bg-[#0d1a10] shadow-lg ${isMe ? 'ring-2 ring-green-500 ring-offset-1 ring-offset-[#0f4d1e] border-green-600' : 'border-[#2a4a30]'}`}>
                           {player.user.avatar ?? '🦁'}
+                          {player.isSittingOut && (
+                            <span className="absolute -top-1 -right-1 text-[10px] leading-none bg-slate-900/80 rounded-full w-4 h-4 flex items-center justify-center">⏸</span>
+                          )}
                         </div>
                         <div className={`rounded-full px-2 py-0.5 text-[10px] font-semibold shadow max-w-[72px] truncate text-center ${isMe ? 'bg-green-800 text-green-100' : 'bg-slate-800 text-slate-200'}`}>
                           {player.user.username}
