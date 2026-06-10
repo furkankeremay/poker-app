@@ -23,6 +23,7 @@ export interface Room {
   bigBlind: number;
   maxPlayers: number;
   status: 'WAITING' | 'PLAYING';
+  gameType: string;
   createdAt: string;
   host: { id: string; username: string };
   roomPlayers: RoomPlayer[];

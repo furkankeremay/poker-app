@@ -245,6 +245,13 @@ export function processAction(
 
     case 'raise': {
       if (amount === undefined) throw new Error('Raise amount required');
+      // Pot-limit cap for Omaha: max raise = current_bet + (pot + call_amount)
+      if (s.gameType === 'omaha') {
+        const callAmt = s.currentBet - player.currentBet;
+        const potAfterCall = s.pot + callAmt;
+        const potLimitCap = s.currentBet + potAfterCall;
+        if (amount > potLimitCap) amount = potLimitCap;
+      }
       const raiseIncrease = amount - s.currentBet;
       if (raiseIncrease < s.minRaise)
         throw new Error(`Minimum raise to ${s.currentBet + s.minRaise}`);

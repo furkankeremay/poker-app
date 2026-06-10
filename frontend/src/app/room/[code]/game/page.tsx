@@ -1005,7 +1005,9 @@ export default function GamePage() {
 
               {/* Center label */}
               <div className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%] flex flex-col items-center justify-center gap-1 pointer-events-none">
-                <span className="text-[10px] sm:text-xs text-green-900/60 font-medium tracking-widest uppercase select-none">Texas Hold&apos;em</span>
+                <span className="text-[10px] sm:text-xs text-green-900/60 font-medium tracking-widest uppercase select-none">
+                  {waitingRoom.gameType === 'omaha' ? 'Pot Limit Omaha' : "Texas Hold'em"}
+                </span>
                 <div className="flex items-center gap-2 text-sm select-none">
                   <span className="text-slate-700">♠</span><span className="text-red-900/70">♥</span>
                   <span className="text-red-900/70">♦</span><span className="text-slate-700">♣</span>
@@ -1213,7 +1215,13 @@ export default function GamePage() {
   const canCheck = myPlayer && myPlayer.currentBet === gameState.currentBet;
   const callAmount = myPlayer ? gameState.currentBet - myPlayer.currentBet : 0;
   const minRaiseTarget = gameState.currentBet + gameState.minRaise;
-  const maxRaiseTarget = myPlayer ? myPlayer.chips + myPlayer.currentBet : 0;
+  const isOmahaTable = gameState.gameType === 'omaha';
+  // Pot-limit cap: currentBet + (pot + callAmount). Applies only to Omaha.
+  const callAmountForPL = myPlayer ? gameState.currentBet - myPlayer.currentBet : 0;
+  const potAfterCall = gameState.pot + callAmountForPL;
+  const potLimitMax = gameState.currentBet + potAfterCall;
+  const rawMaxRaise = myPlayer ? myPlayer.chips + myPlayer.currentBet : 0;
+  const maxRaiseTarget = isOmahaTable ? Math.min(rawMaxRaise, potLimitMax) : rawMaxRaise;
   const canRaise = myPlayer && myPlayer.chips > 0 && maxRaiseTarget > gameState.currentBet;
 
   const winnerIds = new Set(showdown?.winners.map(w => w.userId) ?? []);
@@ -1303,6 +1311,11 @@ export default function GamePage() {
 
           {/* Center info */}
           <div className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%] flex flex-col items-center justify-center gap-1.5 pointer-events-none">
+
+            {/* Game type watermark */}
+            <span className="text-[9px] sm:text-[11px] text-green-900/50 font-medium tracking-widest uppercase select-none mb-0.5">
+              {gameState.gameType === 'omaha' ? 'Pot Limit Omaha' : "Texas Hold'em"}
+            </span>
 
             {/* Community cards — flip-animated; face-down until 1 s after dealt */}
             <div className="flex sm:hidden gap-1 items-center">
@@ -1461,12 +1474,19 @@ export default function GamePage() {
           setRaiseInputStr(formatBB(c, gameState!.bigBlind));
         }
 
-        const potPcts = [
-          { label: '33%', chips: gameState.currentBet + Math.round(gameState.pot * 0.33) },
-          { label: '50%', chips: gameState.currentBet + Math.round(gameState.pot * 0.50) },
-          { label: '75%', chips: gameState.currentBet + Math.round(gameState.pot * 0.75) },
-          { label: '100%', chips: gameState.currentBet + gameState.pot },
-        ];
+        const potPcts = isOmahaTable
+          ? [
+              { label: '¼', chips: gameState.currentBet + Math.round(potAfterCall * 0.25) },
+              { label: '½', chips: gameState.currentBet + Math.round(potAfterCall * 0.50) },
+              { label: '¾', chips: gameState.currentBet + Math.round(potAfterCall * 0.75) },
+              { label: 'POT', chips: potLimitMax },
+            ]
+          : [
+              { label: '33%', chips: gameState.currentBet + Math.round(gameState.pot * 0.33) },
+              { label: '50%', chips: gameState.currentBet + Math.round(gameState.pot * 0.50) },
+              { label: '75%', chips: gameState.currentBet + Math.round(gameState.pot * 0.75) },
+              { label: '100%', chips: gameState.currentBet + gameState.pot },
+            ];
 
         return (
           <div className="fixed z-40 bottom-3 inset-x-3 sm:inset-x-auto sm:right-5 sm:w-[340px] max-w-[calc(100vw-24px)] bg-[#0a1208]/96 backdrop-blur-md border border-[#1a3320] rounded-2xl p-3 shadow-2xl space-y-2">
@@ -1478,7 +1498,12 @@ export default function GamePage() {
                   <button
                     key={label}
                     onClick={() => applyChips(chips)}
-                    className="flex-none h-8 px-2 text-xs font-bold rounded-lg bg-[#141f14] border border-[#2a4a30] text-slate-400 hover:bg-[#1e3320] hover:text-slate-200 transition-colors"
+                    className={[
+                      'flex-none h-8 px-2 text-xs font-bold rounded-lg transition-colors',
+                      label === 'POT'
+                        ? 'bg-purple-900/60 border border-purple-700/60 text-purple-300 hover:bg-purple-800/60 hover:text-purple-100'
+                        : 'bg-[#141f14] border border-[#2a4a30] text-slate-400 hover:bg-[#1e3320] hover:text-slate-200',
+                    ].join(' ')}
                   >
                     {label}
                   </button>
