@@ -160,8 +160,10 @@ export default function LobbyPage() {
     try {
       const { data } = await api.get<UserStats>('/user/stats');
       setStats(data);
+      // Keep auth store in sync so landing page and other pages show current balance
+      if (user && token) setAuth({ ...user, chipBalance: data.chipBalance }, token);
     } catch { /* silently ignore */ }
-  }, []);
+  }, [user, token, setAuth]);
 
   const fetchTournaments = useCallback(async () => {
     setTournamentsLoading(true);

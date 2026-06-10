@@ -199,12 +199,17 @@ export default function HiloPage() {
     if (mounted && !token) router.replace('/login');
   }, [mounted, token, router]);
 
-  // Sync balance from auth store & check for active session
+  // Sync balance from DB on mount (always use live value, auth store may be stale)
   useEffect(() => {
     if (!mounted || !token) return;
     setBalance(user?.chipBalance ?? 0);
 
     api.get<StatusResponse>('/games/hilo/status').then(({ data }) => {
+      // Always sync balance from the DB (status endpoint always returns it)
+      const liveBalance = data.balance ?? user?.chipBalance ?? 0;
+      setBalance(liveBalance);
+      if (user) setAuth({ ...user, chipBalance: liveBalance }, token);
+
       if (data.active && data.card) {
         setGame(g => ({
           ...g,
@@ -217,7 +222,6 @@ export default function HiloPage() {
           nextMultipliers: data.nextMultipliers ?? { higher: 0, lower: 0 },
         }));
         setBetInput(data.bet ?? 50);
-        setBalance(data.balance ?? user?.chipBalance ?? 0);
         setPhase('playing');
       }
     }).catch(() => {});
@@ -318,11 +322,11 @@ export default function HiloPage() {
       <nav className="flex items-center justify-between px-4 sm:px-6 py-3 bg-[#080f1c] border-b border-[#1a2a3a]">
         <div className="flex items-center gap-3">
           <button
-            onClick={() => router.push('/lobby')}
+            onClick={() => router.push('/games')}
             className="flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors text-sm"
           >
             <span className="text-base">←</span>
-            <span>Lobi</span>
+            <span>Oyunlar</span>
           </button>
           <span className="text-slate-700">|</span>
           <span className="text-white font-bold text-lg tracking-wide">

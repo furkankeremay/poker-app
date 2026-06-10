@@ -415,7 +415,7 @@ export default function GamePage() {
   const params = useParams();
   const code = (typeof params.code === 'string' ? params.code : '').toUpperCase();
   const router = useRouter();
-  const { user, token, logout } = useAuthStore();
+  const { user, token, logout, setAuth } = useAuthStore();
 
   const socketRef           = useRef<Socket | null>(null);
   const tableRef            = useRef<HTMLDivElement>(null);
@@ -477,6 +477,16 @@ export default function GamePage() {
   const [pendingAction,   setPendingAction]   = useState<'fold' | 'call' | null>(null);
 
   const prevIsMyTurnRef = useRef(false);
+
+  // Fetches the authoritative chipBalance from DB and updates the auth store.
+  // Called after any operation that changes chipBalance (sit, leave, game over).
+  const refreshBalance = useCallback(async () => {
+    if (!user || !token) return;
+    try {
+      const { data } = await api.get<{ chipBalance: number }>('/user/stats');
+      setAuth({ ...user, chipBalance: data.chipBalance }, token);
+    } catch { /* non-fatal */ }
+  }, [user, token, setAuth]);
 
   // ── redirect if no auth ────────────────────────────────────────────────────
   useEffect(() => { setMounted(true); setMuted(sounds.isMuted); }, []);
@@ -714,6 +724,7 @@ export default function GamePage() {
     });
 
     socket.on('game:over', () => {
+      void refreshBalance(); // syncChipBalances ran server-side — pull updated chipBalance
       setTimeout(() => router.push('/lobby'), 4000);
     });
 
@@ -860,6 +871,7 @@ export default function GamePage() {
     try {
       const { data } = await api.post<Room & { midGame?: boolean }>(`/rooms/${code}/sit`, { buyIn });
       setBuyInModal(false);
+      void refreshBalance(); // buy-in deducted from chipBalance
       if (data.midGame) {
         // Joined a game in progress — ask BB preference
         setBBChoiceModal(true);
@@ -891,6 +903,7 @@ export default function GamePage() {
     setWLeaving(true);
     try {
       await api.post(`/rooms/${code}/leave`);
+      void refreshBalance(); // chips returned to chipBalance
       const { data } = await api.get<Room>(`/rooms/${code}`);
       setWaitingRoom(data);
     } catch (err: unknown) {

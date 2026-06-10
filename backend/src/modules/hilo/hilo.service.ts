@@ -159,10 +159,11 @@ export class HiloService {
   }
 
   async getStatus(userId: string) {
-    const raw = await this.redisState.getRaw(this.key(userId));
-    if (!raw) return { active: false as const };
-    const session = JSON.parse(raw) as HiloSession;
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { chipBalance: true } });
+    const balance = user?.chipBalance ?? 0;
+    const raw = await this.redisState.getRaw(this.key(userId));
+    if (!raw) return { active: false as const, balance };
+    const session = JSON.parse(raw) as HiloSession;
     return {
       active: true as const,
       card: session.currentCard,
@@ -172,7 +173,7 @@ export class HiloService {
       winnings: Math.floor(session.bet * session.multiplier),
       nextMultipliers: calcMultipliers(session.currentCard.rank),
       deckRemaining: session.deck.length,
-      balance: user?.chipBalance ?? 0,
+      balance,
     };
   }
 }
