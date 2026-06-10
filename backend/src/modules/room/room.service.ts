@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../prisma/prisma.service';
+import { RedisStateService } from '../game/redis-state.service';
 import { CreateRoomDto } from './dto/create-room.dto';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -22,7 +23,10 @@ const ROOM_INCLUDE = {
 
 @Injectable()
 export class RoomService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redisState: RedisStateService,
+  ) {}
 
   async create(userId: string, dto: CreateRoomDto) {
     const code = await this.generateUniqueCode();
@@ -140,12 +144,16 @@ export class RoomService {
     const seat = room.roomPlayers.find(p => p.userId === userId);
     if (!seat) throw new BadRequestException('Not seated in this room');
 
-    // Always allow leaving. If the game is PLAYING, the caller (controller)
-    // handles folding the player's hand via the game gateway.
+    // Use the live chip count from Redis game state when available so players
+    // get back what they actually have at the table, not just their buy-in.
+    const gameState = await this.redisState.getGameState(code).catch(() => null);
+    const livePlayer = gameState?.players.find(p => p.userId === userId);
+    const chipsToReturn = livePlayer?.chips ?? seat.chips;
+
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: userId },
-        data: { chipBalance: { increment: seat.chips } },
+        data: { chipBalance: { increment: chipsToReturn } },
       }),
       this.prisma.roomPlayer.delete({ where: { id: seat.id } }),
     ]);

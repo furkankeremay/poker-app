@@ -300,8 +300,11 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       const elapsed = sp.sitOutStartTime ? now.getTime() - sp.sitOutStartTime.getTime() : 0;
       if (elapsed >= TEN_MINUTES) {
         try {
+          // Use live chip count from Redis; fall back to DB value if player isn't in game state
+          const livePlayer = state.players.find(p => p.userId === sp.userId);
+          const chipsToReturn = livePlayer?.chips ?? sp.chips;
           await this.prisma.$transaction([
-            this.prisma.user.update({ where: { id: sp.userId }, data: { chipBalance: { increment: sp.chips } } }),
+            this.prisma.user.update({ where: { id: sp.userId }, data: { chipBalance: { increment: chipsToReturn } } }),
             this.prisma.roomPlayer.delete({ where: { id: sp.id } }),
           ]);
           this.server.to(`room:${code}`).emit('player-left', { userId: sp.userId });
@@ -685,12 +688,17 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       });
       if (!seat) return;
 
+      // Use live Redis chip count so the refund reflects actual winnings/losses
+      const gameState = await this.redisState.getGameState(roomCode).catch(() => null);
+      const livePlayer = gameState?.players.find(p => p.userId === userId);
+      const chipsToReturn = livePlayer?.chips ?? seat.chips;
+
       await this.prisma.$transaction([
-        this.prisma.user.update({ where: { id: userId }, data: { chipBalance: { increment: seat.chips } } }),
+        this.prisma.user.update({ where: { id: userId }, data: { chipBalance: { increment: chipsToReturn } } }),
         this.prisma.roomPlayer.delete({ where: { id: seat.id } }),
       ]);
       this.server.to(`room:${roomCode}`).emit('player-left', { userId });
-      console.log(`[removePlayerOnDisconnect] removed ${userId} from ${roomCode}`);
+      console.log(`[removePlayerOnDisconnect] removed ${userId} from ${roomCode} — returned ${chipsToReturn} chips`);
 
       const humanCount = await this.prisma.roomPlayer.count({
         where: { room: { code: roomCode }, user: { username: { not: { startsWith: 'Bot_' } } } },
@@ -905,16 +913,24 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   private async persistShowdownResult(state: GameState): Promise<void> {
     if (!state.winners) return;
     try {
-      await Promise.all(
-        state.players
+      await Promise.all([
+        // Persist final chip counts on GamePlayer records
+        ...state.players
           .filter(p => p.isActive)
           .map(p =>
             this.prisma.gamePlayer.updateMany({
               where: { gameId: state.gameId, userId: p.userId },
               data: { chips: p.chips },
             })
-          )
-      );
+          ),
+        // Keep RoomPlayer.chips in sync so any leave/disconnect refund is accurate
+        ...state.players.map(p =>
+          this.prisma.roomPlayer.updateMany({
+            where: { room: { code: state.roomCode }, userId: p.userId },
+            data: { chips: p.chips },
+          })
+        ),
+      ]);
     } catch (err) {
       console.error('persistShowdownResult error:', err);
     }
