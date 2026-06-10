@@ -67,7 +67,7 @@ export default function HomePage() {
               {NAV_LINKS.map(label => {
                 let href: string;
                 if (label === 'Giriş') href = '/login';
-                else if (label === 'Poker') href = '/register'; // unchanged for now
+                else if (label === 'Poker') href = '/poker';
                 else if (label === 'Masalar') href = loggedIn ? '/lobby' : '/login';
                 else href = loggedIn ? '/lobby' : '/login'; // all others
                 return (
