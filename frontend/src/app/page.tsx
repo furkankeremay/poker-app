@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
 
-const NAV_LINKS = ['Poker', 'Masalar'];
+const NAV_LINKS = ['Poker', 'Masalar', 'Oyunlar'];
 
 export default function HomePage() {
   const { user, logout } = useAuthStore();
@@ -66,7 +66,8 @@ export default function HomePage() {
                 if (label === 'Giriş') href = '/login';
                 else if (label === 'Poker') href = '/poker';
                 else if (label === 'Masalar') href = loggedIn ? '/lobby' : '/login';
-                else href = loggedIn ? '/lobby' : '/login'; // all others
+                else if (label === 'Oyunlar') href = loggedIn ? '/games' : '/login';
+                else href = loggedIn ? '/lobby' : '/login';
                 return (
                 <li key={label}>
                   <Link
