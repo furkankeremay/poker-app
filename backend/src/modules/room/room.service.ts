@@ -311,7 +311,6 @@ export class RoomService {
       include: { roomPlayers: true },
     });
     if (!room) throw new NotFoundException('Room not found');
-    if (room.status !== 'WAITING') throw new BadRequestException('Game already in progress');
     if (room.roomPlayers.length >= room.maxPlayers) throw new BadRequestException('Room is full');
 
     const rnd = Math.random().toString(36).slice(2, 7);
@@ -330,16 +329,30 @@ export class RoomService {
     const buyIn = room.bigBlind * 40;
     const seatNumber = this.nextAvailableSeat(room.roomPlayers.map(p => p.seatNumber));
 
+    // Mid-game: bot joins as pending and will post next hand
+    if (room.status === 'PLAYING') {
+      await this.prisma.roomPlayer.create({
+        data: { roomId: room.id, userId: bot.id, seatNumber, chips: buyIn, pendingPostBB: true },
+      });
+      return {
+        room: await this.findByCode(code),
+        game: null,
+        midGame: true as const,
+        botInfo: { userId: bot.id, seatNumber, chips: buyIn, username: bot.username, avatar: bot.avatar },
+      };
+    }
+
     await this.prisma.roomPlayer.create({
       data: { roomId: room.id, userId: bot.id, seatNumber, chips: buyIn },
     });
 
     const newPlayerCount = room.roomPlayers.length + 1;
     if (newPlayerCount >= 2) {
-      return this.autoStart(code);
+      const started = await this.autoStart(code);
+      return { ...started, midGame: false as const, botInfo: undefined };
     }
 
-    return { room: await this.findByCode(code), game: null };
+    return { room: await this.findByCode(code), game: null, midGame: false as const, botInfo: undefined };
   }
 
   private async autoStart(code: string) {

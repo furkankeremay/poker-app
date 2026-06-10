@@ -88,7 +88,7 @@ export class RoomController {
   @Post(':code/add-bot')
   @UseGuards(AdminGuard)
   async addBot(@Param('code') code: string) {
-    const { room, game } = await this.roomService.addBot(code.toUpperCase());
+    const { room, game, midGame, botInfo } = await this.roomService.addBot(code.toUpperCase());
 
     if (game) {
       const players = game.gamePlayers.map((gp: {
@@ -111,6 +111,8 @@ export class RoomController {
         room.smallBlind,
         room.bigBlind,
       );
+    } else if (midGame && botInfo) {
+      await this.gameGateway.addMidGamePlayer(code.toUpperCase(), { ...botInfo, choice: 'post' });
     }
 
     return room;

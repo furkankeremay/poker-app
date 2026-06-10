@@ -544,7 +544,6 @@ function RoomCard({ room, isAdmin, deleting, onView, onDelete }: {
   onView: () => void;
   onDelete: () => void;
 }) {
-  const isPlaying = room.status === 'PLAYING';
   const isFull = room.playerCount >= room.maxPlayers;
 
   return (
@@ -554,13 +553,6 @@ function RoomCard({ room, isAdmin, deleting, onView, onDelete }: {
           <p className="text-white font-semibold text-sm truncate">{room.name}</p>
           <p className="text-slate-500 text-xs font-mono mt-0.5">{room.code}</p>
         </div>
-        <span className={['shrink-0 text-xs font-medium px-2 py-0.5 rounded-full',
-          isPlaying
-            ? 'bg-blue-900/50 border border-blue-700/40 text-blue-300'
-            : 'bg-green-900/50 border border-green-700/40 text-green-300',
-        ].join(' ')}>
-          {isPlaying ? 'Oynuyor' : 'Bekliyor'}
-        </span>
       </div>
 
       <div className="grid grid-cols-3 gap-2 text-center">
