@@ -413,17 +413,22 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
       if (justEliminated.length > 0) {
         const remaining = updated.players.filter(p => p.isActive && p.chips > 0).length;
-        await this.tournamentService.handleEliminations(
+        const elimResults = await this.tournamentService.handleEliminations(
           state.tournamentId, justEliminated, remaining,
         );
-        for (const uid of justEliminated) {
+        const totalPlayers = state.players.length;
+        for (const { userId: uid, position } of elimResults) {
           const elim = state.players.find(p => p.userId === uid);
           if (elim) {
             this.server.to(`room:${code}`).emit('chat:message', {
               username: 'System',
-              message: `${elim.username} turnuvadan elendi!`,
+              message: `${elim.username} turnuvadan elendi! (${position}. sıra)`,
               timestamp: new Date().toTimeString().slice(0, 5),
               isSystem: true,
+            });
+            this.server.to(`user:${uid}`).emit('tournament:eliminated', {
+              position,
+              totalPlayers,
             });
           }
         }
@@ -1069,5 +1074,82 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
         .filter(p => p.isActive && !p.isFolded)
         .map(p => ({ userId: p.userId, username: p.username, holeCards: p.holeCards })),
     };
+  }
+
+  // Called by TournamentService.rebuy() — restores a player's chips in the live game state
+  async addTournamentRebuyChips(roomCode: string, userId: string, chips: number): Promise<void> {
+    const state = await this.redisState.getGameState(roomCode);
+    if (!state) return;
+
+    const idx = state.players.findIndex(p => p.userId === userId);
+    if (idx < 0) return;
+
+    const updated: GameState = {
+      ...state,
+      players: state.players.map((p, i) =>
+        i === idx ? { ...p, chips, isActive: true, isFolded: false } : p,
+      ),
+    };
+    await this.redisState.saveGameState(roomCode, updated);
+    this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(updated));
+    this.server.to(`user:${userId}`).emit('tournament:rebuy-granted', { chips });
+  }
+
+  // Called by TournamentService.register() during late registration on a running tournament
+  async addLateRegPlayer(roomCode: string, userId: string, chips: number): Promise<void> {
+    const state = await this.redisState.getGameState(roomCode);
+    if (!state) return;
+
+    // Already in game state — just restore chips
+    const existing = state.players.find(p => p.userId === userId);
+    if (existing) {
+      await this.addTournamentRebuyChips(roomCode, userId, chips);
+      return;
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { username: true, avatar: true },
+    });
+    if (!user) return;
+
+    // Assign the next available seat number
+    const usedSeats = new Set(state.players.map(p => p.seatNumber));
+    let seat = 1;
+    while (usedSeats.has(seat)) seat++;
+
+    const newPlayer = {
+      userId,
+      username: user.username,
+      avatar: user.avatar ?? '🦁',
+      seatNumber: seat,
+      chips,
+      holeCards: [] as import('../game/deck').Card[],
+      currentBet: 0,
+      totalBet: 0,
+      isFolded: false,
+      isAllIn: false,
+      isActive: false, // active from next hand
+      hasActed: false,
+    };
+
+    const updated: GameState = {
+      ...state,
+      players: [...state.players, newPlayer].sort((a, b) => a.seatNumber - b.seatNumber),
+    };
+
+    try {
+      const room = await this.prisma.room.findUnique({ where: { code: roomCode }, select: { id: true } });
+      if (room) {
+        await this.prisma.roomPlayer.upsert({
+          where: { roomId_userId: { roomId: room.id, userId } },
+          create: { roomId: room.id, userId, seatNumber: seat, chips },
+          update: { chips, seatNumber: seat },
+        });
+      }
+    } catch { /* ignore */ }
+
+    await this.redisState.saveGameState(roomCode, updated);
+    this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(updated));
   }
 }

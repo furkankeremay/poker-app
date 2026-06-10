@@ -10,15 +10,54 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { GameGateway } from '../gateway/game.gateway';
 import { CreateTournamentDto } from './dto/create-tournament.dto';
 
+// ── PokerStars-style blind levels (15 min each) ──────────────────────────────
 export const BLIND_LEVELS = [
-  { small: 10,  big: 20  },
-  { small: 20,  big: 40  },
-  { small: 50,  big: 100 },
-  { small: 100, big: 200 },
-  { small: 200, big: 400 },
-  { small: 500, big: 1000 },
+  { small:   10, big:    20 }, // L1
+  { small:   20, big:    40 }, // L2
+  { small:   30, big:    60 }, // L3
+  { small:   50, big:   100 }, // L4
+  { small:   75, big:   150 }, // L5
+  { small:  100, big:   200 }, // L6
+  { small:  150, big:   300 }, // L7
+  { small:  200, big:   400 }, // L8
+  { small:  300, big:   600 }, // L9
+  { small:  400, big:   800 }, // L10
+  { small:  500, big:  1000 }, // L11
+  { small:  750, big:  1500 }, // L12
+  { small: 1000, big:  2000 }, // L13
+  { small: 1500, big:  3000 }, // L14
+  { small: 2000, big:  4000 }, // L15
 ];
-export const BLIND_LEVEL_DURATION_MS = 10 * 60 * 1000;
+export const BLIND_LEVEL_DURATION_MS = 15 * 60 * 1000;
+
+// ── Prize structure ───────────────────────────────────────────────────────────
+/**
+ * Returns prize percentages (0-1) for each paid position based on player count.
+ * - 2-4:  100%
+ * - 5-9:  65/35
+ * - 10-17: 50/30/20
+ * - 18-27: 40/25/15/10/10
+ * - 28+:   top 10% paid
+ */
+export function getPrizePercentages(playerCount: number): number[] {
+  if (playerCount <= 4) return [1.0];
+  if (playerCount <= 9) return [0.65, 0.35];
+  if (playerCount <= 17) return [0.50, 0.30, 0.20];
+  if (playerCount <= 27) return [0.40, 0.25, 0.15, 0.10, 0.10];
+
+  // 28+: top 10% of field paid, minimum 3 spots
+  const paidCount = Math.max(3, Math.ceil(playerCount * 0.10));
+  const pcts: number[] = [0.35, 0.20, 0.12];
+  if (paidCount > 3) {
+    const remaining = 1 - pcts.reduce((a, b) => a + b, 0);
+    const perSpot = remaining / (paidCount - 3);
+    for (let i = 3; i < paidCount; i++) pcts.push(perSpot);
+  }
+  // Fix floating-point rounding: add remainder to 1st place
+  const total = pcts.reduce((a, b) => a + b, 0);
+  if (total !== 1) pcts[0] += 1 - total;
+  return pcts;
+}
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -31,30 +70,42 @@ export class TournamentService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    // Check every 30 s for tournaments ready to start
     setInterval(() => void this.checkAndStart(), 30_000);
   }
 
   // ── REST ─────────────────────────────────────────────────────────────────────
 
   async create(adminId: string, dto: CreateTournamentDto) {
+    const startTime = new Date(dto.startTime);
+    let lateRegEndTime: Date | undefined;
+    if (dto.lateRegDuration && dto.lateRegDuration > 0) {
+      lateRegEndTime = new Date(startTime.getTime() + dto.lateRegDuration * 60_000);
+    }
+
     return this.prisma.tournament.create({
       data: {
         name: dto.name,
         gameType: dto.gameType ?? 'holdem',
+        status: 'registering',
         buyIn: dto.buyIn,
         startingChips: dto.startingChips,
         maxPlayers: dto.maxPlayers,
-        startTime: new Date(dto.startTime),
+        minPlayers: dto.minPlayers ?? 2,
+        startTime,
+        lateRegEndTime: lateRegEndTime ?? null,
+        rebuyAllowed: dto.rebuyAllowed ?? false,
+        rebuyChips: dto.rebuyChips ?? 0,
+        rebuyCount: dto.rebuyCount ?? 0,
       },
     });
   }
 
-  async list() {
+  async list(userId: string) {
     const rows = await this.prisma.tournament.findMany({
       orderBy: { startTime: 'asc' },
-      include: { players: { select: { userId: true, status: true, finishPosition: true } } },
+      include: { players: { select: { userId: true, status: true, finishPosition: true, prizeWon: true } } },
     });
+
     return rows.map(t => ({
       id: t.id,
       name: t.name,
@@ -63,27 +114,38 @@ export class TournamentService implements OnModuleInit {
       buyIn: t.buyIn,
       startingChips: t.startingChips,
       maxPlayers: t.maxPlayers,
+      minPlayers: t.minPlayers,
       registeredCount: t.registeredCount,
       startTime: t.startTime.toISOString(),
+      lateRegEndTime: t.lateRegEndTime?.toISOString() ?? null,
+      rebuyAllowed: t.rebuyAllowed,
+      rebuyChips: t.rebuyChips,
+      rebuyCount: t.rebuyCount,
       roomCode: t.roomCode,
       prizePool: t.prizePool,
+      isRegistered: t.players.some(p => p.userId === userId),
+      prizePercentages: getPrizePercentages(Math.max(t.registeredCount, t.minPlayers)),
     }));
   }
 
   async register(tournamentId: string, userId: string) {
     const t = await this.prisma.tournament.findUnique({ where: { id: tournamentId } });
-    if (!t) throw new NotFoundException('Tournament not found');
-    if (t.status !== 'upcoming') throw new BadRequestException('Registration closed');
-    if (t.registeredCount >= t.maxPlayers) throw new BadRequestException('Tournament full');
+    if (!t) throw new NotFoundException('Turnuva bulunamadı');
+
+    const isLateReg = t.status === 'running' && t.lateRegEndTime && new Date() <= t.lateRegEndTime;
+    if (!['registering', 'upcoming'].includes(t.status) && !isLateReg) {
+      throw new BadRequestException('Kayıt süresi doldu');
+    }
+    if (t.registeredCount >= t.maxPlayers) throw new BadRequestException('Turnuva dolu');
 
     const already = await this.prisma.tournamentPlayer.findUnique({
       where: { tournamentId_userId: { tournamentId, userId } },
     });
-    if (already) throw new BadRequestException('Already registered');
+    if (already) throw new BadRequestException('Zaten kayıtlısınız');
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) throw new NotFoundException('User not found');
-    if (user.chipBalance < t.buyIn) throw new BadRequestException('Insufficient chip balance');
+    if (!user) throw new NotFoundException('Kullanıcı bulunamadı');
+    if (user.chipBalance < t.buyIn) throw new BadRequestException('Yetersiz çip bakiyesi');
 
     await this.prisma.$transaction([
       this.prisma.user.update({
@@ -91,7 +153,7 @@ export class TournamentService implements OnModuleInit {
         data: { chipBalance: { decrement: t.buyIn } },
       }),
       this.prisma.tournamentPlayer.create({
-        data: { tournamentId, userId, currentChips: t.startingChips },
+        data: { tournamentId, userId, currentChips: isLateReg ? t.startingChips : t.startingChips },
       }),
       this.prisma.tournament.update({
         where: { id: tournamentId },
@@ -102,13 +164,102 @@ export class TournamentService implements OnModuleInit {
       }),
     ]);
 
+    // Late registration: add the player to the running game
+    if (isLateReg && t.roomCode) {
+      await this.gateway.addLateRegPlayer(t.roomCode, userId, t.startingChips);
+    }
+
     // Auto-start when full
     const updated = await this.prisma.tournament.findUnique({ where: { id: tournamentId } });
-    if (updated && updated.registeredCount >= updated.maxPlayers) {
+    if (updated && updated.registeredCount >= updated.maxPlayers && updated.status === 'registering') {
       void this.startTournament(updated.id);
     }
 
     return { success: true };
+  }
+
+  async unregister(tournamentId: string, userId: string) {
+    const t = await this.prisma.tournament.findUnique({ where: { id: tournamentId } });
+    if (!t) throw new NotFoundException('Turnuva bulunamadı');
+    if (!['registering', 'upcoming'].includes(t.status)) {
+      throw new BadRequestException('Turnuva başladıktan sonra kayıt iptali yapılamaz');
+    }
+
+    const tp = await this.prisma.tournamentPlayer.findUnique({
+      where: { tournamentId_userId: { tournamentId, userId } },
+    });
+    if (!tp) throw new BadRequestException('Bu turnuvaya kayıtlı değilsiniz');
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { chipBalance: { increment: t.buyIn } },
+      }),
+      this.prisma.tournamentPlayer.delete({
+        where: { tournamentId_userId: { tournamentId, userId } },
+      }),
+      this.prisma.tournament.update({
+        where: { id: tournamentId },
+        data: {
+          registeredCount: { decrement: 1 },
+          prizePool: { decrement: t.buyIn },
+        },
+      }),
+    ]);
+
+    return { success: true };
+  }
+
+  async rebuy(tournamentId: string, userId: string) {
+    const t = await this.prisma.tournament.findUnique({ where: { id: tournamentId } });
+    if (!t) throw new NotFoundException('Turnuva bulunamadı');
+    if (!t.rebuyAllowed) throw new BadRequestException('Bu turnuvada rebuy yapılamaz');
+    if (t.status !== 'running') throw new BadRequestException('Turnuva aktif değil');
+    if (t.lateRegEndTime && new Date() > t.lateRegEndTime) {
+      throw new BadRequestException('Rebuy süresi doldu');
+    }
+
+    const tp = await this.prisma.tournamentPlayer.findUnique({
+      where: { tournamentId_userId: { tournamentId, userId } },
+    });
+    if (!tp) throw new NotFoundException('Turnuva oyuncusu bulunamadı');
+    if (tp.status !== 'eliminated') throw new BadRequestException('Sadece elenen oyuncular rebuy yapabilir');
+
+    // Check max rebuys
+    if (t.rebuyCount > 0 && tp.rebuyCount >= t.rebuyCount) {
+      throw new BadRequestException(`Maksimum ${t.rebuyCount} rebuy hakkı doldu`);
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('Kullanıcı bulunamadı');
+    if (user.chipBalance < t.buyIn) throw new BadRequestException('Yetersiz çip bakiyesi');
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { chipBalance: { decrement: t.buyIn } },
+      }),
+      this.prisma.tournamentPlayer.update({
+        where: { tournamentId_userId: { tournamentId, userId } },
+        data: {
+          status: 'active',
+          currentChips: t.rebuyChips,
+          finishPosition: null,
+          rebuyCount: { increment: 1 },
+        },
+      }),
+      this.prisma.tournament.update({
+        where: { id: tournamentId },
+        data: { prizePool: { increment: t.buyIn } },
+      }),
+    ]);
+
+    // Restore chips in live game state
+    if (t.roomCode) {
+      await this.gateway.addTournamentRebuyChips(t.roomCode, userId, t.rebuyChips);
+    }
+
+    return { success: true, chips: t.rebuyChips };
   }
 
   // ── Start logic ───────────────────────────────────────────────────────────────
@@ -116,10 +267,12 @@ export class TournamentService implements OnModuleInit {
   async checkAndStart() {
     const now = new Date();
     const due = await this.prisma.tournament.findMany({
-      where: { status: 'upcoming', startTime: { lte: now }, registeredCount: { gte: 2 } },
+      where: { status: { in: ['registering', 'upcoming'] }, startTime: { lte: now } },
     });
     for (const t of due) {
-      void this.startTournament(t.id);
+      if (t.registeredCount >= t.minPlayers) {
+        void this.startTournament(t.id);
+      }
     }
   }
 
@@ -128,13 +281,12 @@ export class TournamentService implements OnModuleInit {
       where: { id: tournamentId },
       include: { players: { include: { user: { select: { id: true, username: true, avatar: true } } } } },
     });
-    if (!t || t.status !== 'upcoming') return;
-    if (t.players.length < 2) return;
+    if (!t || !['registering', 'upcoming'].includes(t.status)) return;
+    if (t.players.length < t.minPlayers) return;
 
     const code = await this.generateUniqueRoomCode();
-
-    // Create a tournament room hosted by the first registered player (or any user)
     const hostId = t.players[0].userId;
+    const now = new Date();
 
     const room = await this.prisma.room.create({
       data: {
@@ -149,9 +301,6 @@ export class TournamentService implements OnModuleInit {
       },
     });
 
-    const now = new Date();
-
-    // Seat all tournament players
     for (let i = 0; i < t.players.length; i++) {
       const tp = t.players[i];
       await this.prisma.roomPlayer.create({
@@ -164,7 +313,6 @@ export class TournamentService implements OnModuleInit {
       });
     }
 
-    // Create the Game record
     const game = await this.prisma.game.create({
       data: {
         roomId: room.id,
@@ -186,7 +334,7 @@ export class TournamentService implements OnModuleInit {
 
     await this.prisma.tournamentPlayer.updateMany({
       where: { tournamentId },
-      data: { status: 'active' },
+      data: { status: 'active', currentChips: t.startingChips },
     });
 
     const players = t.players.map((tp, i) => ({
@@ -215,7 +363,8 @@ export class TournamentService implements OnModuleInit {
     tournamentId: string,
     eliminatedUserIds: string[],
     remainingCount: number,
-  ) {
+  ): Promise<{ userId: string; position: number }[]> {
+    const results: { userId: string; position: number }[] = [];
     for (let i = 0; i < eliminatedUserIds.length; i++) {
       const userId = eliminatedUserIds[i];
       const finishPosition = remainingCount + eliminatedUserIds.length - i;
@@ -223,7 +372,9 @@ export class TournamentService implements OnModuleInit {
         where: { tournamentId, userId },
         data: { status: 'eliminated', finishPosition, currentChips: 0 },
       });
+      results.push({ userId, position: finishPosition });
     }
+    return results;
   }
 
   async distributePrizes(tournamentId: string, winnerUserId: string) {
@@ -231,48 +382,55 @@ export class TournamentService implements OnModuleInit {
       where: { id: tournamentId },
       include: { players: { orderBy: { finishPosition: 'asc' } } },
     });
-    if (!t) return;
+    if (!t) return [];
 
     const pool = t.prizePool;
+    const totalPlayers = t.players.length;
+    const pcts = getPrizePercentages(totalPlayers);
 
-    // Winner (1st) always gets 70%
-    const first = Math.floor(pool * 0.70);
-    const second = Math.floor(pool * 0.20);
-    const third = Math.floor(pool * 0.10);
-
-    const payouts: { userId: string; amount: number; place: number }[] = [];
-
-    // Mark winner as 1st place
+    // Build ordered list: winner first, then 2nd, 3rd, etc. by finishPosition
     await this.prisma.tournamentPlayer.updateMany({
       where: { tournamentId, userId: winnerUserId },
       data: { status: 'eliminated', finishPosition: 1, currentChips: 0 },
     });
 
-    payouts.push({ userId: winnerUserId, amount: first, place: 1 });
-
-    // Find 2nd and 3rd from the players list
     const others = t.players
-      .filter(p => p.userId !== winnerUserId && p.finishPosition)
+      .filter(p => p.userId !== winnerUserId && p.finishPosition !== null)
       .sort((a, b) => (a.finishPosition ?? 99) - (b.finishPosition ?? 99));
 
-    if (others[0]) payouts.push({ userId: others[0].userId, amount: second, place: 2 });
-    if (others[1]) payouts.push({ userId: others[1].userId, amount: third, place: 3 });
+    const orderedPlayers = [
+      { userId: winnerUserId, position: 1 },
+      ...others.map(p => ({ userId: p.userId, position: p.finishPosition! })),
+    ];
 
-    // Distribute remainder of prize pool to positions > 3 who were registered
-    // (handle rounding remainders by giving to winner)
-    const distributed = payouts.reduce((s, p) => s + p.amount, 0);
-    const remainder = pool - distributed;
-    if (remainder > 0) {
-      payouts[0].amount += remainder;
+    const payouts: { userId: string; amount: number; place: number }[] = [];
+    let distributed = 0;
+
+    for (let i = 0; i < pcts.length && i < orderedPlayers.length; i++) {
+      const amount = i < pcts.length - 1
+        ? Math.floor(pool * pcts[i])
+        : pool - distributed; // give remainder to last paid position
+      distributed += Math.floor(pool * pcts[i]);
+      payouts.push({ userId: orderedPlayers[i].userId, amount, place: i + 1 });
+    }
+
+    // Give any uncaptured rounding remainder to 1st place
+    const totalPaid = payouts.reduce((s, p) => s + p.amount, 0);
+    if (totalPaid < pool && payouts.length > 0) {
+      payouts[0].amount += pool - totalPaid;
     }
 
     await Promise.all(
-      payouts.map(p =>
-        this.prisma.user.update({
+      payouts.map(async p => {
+        await this.prisma.user.update({
           where: { id: p.userId },
           data: { chipBalance: { increment: p.amount } },
-        }),
-      ),
+        });
+        await this.prisma.tournamentPlayer.updateMany({
+          where: { tournamentId, userId: p.userId },
+          data: { prizeWon: p.amount },
+        });
+      }),
     );
 
     await this.prisma.tournament.update({

@@ -45,15 +45,25 @@ function formatBB(chips: number, bigBlind: number): string {
   const str = bb.toFixed(1);
   return str.endsWith('.0') ? str.slice(0, -2) : str;
 }
+// Must stay in sync with backend BLIND_LEVELS in tournament.service.ts
 const TOURNAMENT_BLIND_LEVELS = [
-  { small: 10,  big: 20  },
-  { small: 20,  big: 40  },
-  { small: 50,  big: 100 },
-  { small: 100, big: 200 },
-  { small: 200, big: 400 },
-  { small: 500, big: 1000 },
+  { small:   10, big:    20 }, // L1
+  { small:   20, big:    40 }, // L2
+  { small:   30, big:    60 }, // L3
+  { small:   50, big:   100 }, // L4
+  { small:   75, big:   150 }, // L5
+  { small:  100, big:   200 }, // L6
+  { small:  150, big:   300 }, // L7
+  { small:  200, big:   400 }, // L8
+  { small:  300, big:   600 }, // L9
+  { small:  400, big:   800 }, // L10
+  { small:  500, big:  1000 }, // L11
+  { small:  750, big:  1500 }, // L12
+  { small: 1000, big:  2000 }, // L13
+  { small: 1500, big:  3000 }, // L14
+  { small: 2000, big:  4000 }, // L15
 ];
-const BLIND_LEVEL_DURATION_MS = 10 * 60 * 1000;
+const BLIND_LEVEL_DURATION_MS = 15 * 60 * 1000;
 
 const RANK_DISPLAY: Record<string, string> = { T: '10', J: 'J', Q: 'Q', K: 'K', A: 'A' };
 const PHASE_LABEL: Record<string, string> = {
@@ -444,6 +454,7 @@ export default function GamePage() {
   const [chatOpen,        setChatOpen]        = useState(false);
   const [muted,           setMuted]           = useState(false);
   const [blindCountdown,  setBlindCountdown]  = useState('');
+  const [elimData,        setElimData]        = useState<{ position: number; totalPlayers: number } | null>(null);
   // Prevents server/client HTML mismatch: localStorage is unavailable on the server,
   // so the Zustand store starts with token=null. We show a neutral loading screen
   // until the component mounts and the real auth state is readable.
@@ -704,6 +715,14 @@ export default function GamePage() {
 
     socket.on('game:over', () => {
       setTimeout(() => router.push('/lobby'), 4000);
+    });
+
+    socket.on('tournament:eliminated', (data: { position: number; totalPlayers: number }) => {
+      setElimData(data);
+    });
+
+    socket.on('tournament:over', () => {
+      setTimeout(() => router.push('/lobby'), 6000);
     });
 
     socket.on('game:error', ({ message }: { message: string }) => {
@@ -1302,16 +1321,23 @@ export default function GamePage() {
         const elapsed = Date.now() - gameState.tournamentStart;
         const levelIdx = Math.min(Math.floor(elapsed / BLIND_LEVEL_DURATION_MS), TOURNAMENT_BLIND_LEVELS.length - 1);
         const level = TOURNAMENT_BLIND_LEVELS[levelIdx];
+        const activePlayers = gameState.players.filter(p => p.isActive).length;
+        const totalPlayers  = gameState.players.length;
         return (
           <div className="flex-none bg-amber-950/40 border-b border-amber-800/30 px-3 py-1.5 flex items-center justify-between text-xs">
             <div className="flex items-center gap-3">
               <span className="text-amber-400 font-semibold">🏆 Turnuva</span>
               <span className="text-amber-300/80">
-                Seviye {levelIdx + 1} — {level.small}/{level.big} blind
+                Seviye {levelIdx + 1}/{TOURNAMENT_BLIND_LEVELS.length} · {level.small}/{level.big}
+              </span>
+              <span className="text-slate-500">
+                {activePlayers}/{totalPlayers} oyuncu
               </span>
             </div>
-            {blindCountdown && (
-              <span className="text-amber-500/70 font-mono">Sonraki: {blindCountdown}</span>
+            {blindCountdown && levelIdx < TOURNAMENT_BLIND_LEVELS.length - 1 && (
+              <span className="text-amber-500/70 font-mono">
+                Sonraki seviye: {blindCountdown}
+              </span>
             )}
           </div>
         );
@@ -1326,6 +1352,26 @@ export default function GamePage() {
 
       {/* ── Game area ─────────────────────────────────────────────────────── */}
       <div className="flex-1 min-h-0 relative overflow-hidden">
+
+        {/* ── Elimination overlay (tournament only) ──────────────────────── */}
+        {elimData && gameState.tournamentId && (
+          <div className="absolute inset-0 z-40 bg-black/80 backdrop-blur-sm flex flex-col items-center justify-center pointer-events-auto">
+            <div className="bg-[#0d1a10] border border-amber-800/50 rounded-2xl p-8 text-center max-w-sm shadow-2xl">
+              <div className="text-5xl mb-3">😔</div>
+              <h2 className="text-white font-bold text-xl mb-1">Elendiniz</h2>
+              <p className="text-slate-400 text-sm mb-4">
+                {elimData.totalPlayers} oyuncu arasından{' '}
+                <span className="text-amber-400 font-bold text-base">{elimData.position}. sıra</span>
+              </p>
+              <button
+                onClick={() => router.push('/lobby')}
+                className="bg-amber-700 hover:bg-amber-600 text-white font-semibold px-6 py-2.5 rounded-lg transition-colors"
+              >
+                Lobiye Dön
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Table — centered with responsive aspect ratio */}
         <div

@@ -80,12 +80,17 @@ model Tournament {
   id              String    @id @default(uuid())
   name            String
   gameType        String    @default("holdem")
-  status          String    @default("upcoming")
+  status          String    @default("registering")
   buyIn           Int
   startingChips   Int
   maxPlayers      Int
+  minPlayers      Int       @default(2)
   registeredCount Int       @default(0)
   startTime       DateTime
+  lateRegEndTime  DateTime?
+  rebuyAllowed    Boolean   @default(false)
+  rebuyChips      Int       @default(0)
+  rebuyCount      Int       @default(0)
   roomCode        String?
   prizePool       Int       @default(0)
   blindStartTime  DateTime?
@@ -101,6 +106,8 @@ model TournamentPlayer {
   status         String    @default("registered")
   currentChips   Int       @default(0)
   finishPosition Int?
+  prizeWon       Int       @default(0)
+  rebuyCount     Int       @default(0)
 
   tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
   user       User       @relation(fields: [userId], references: [id])

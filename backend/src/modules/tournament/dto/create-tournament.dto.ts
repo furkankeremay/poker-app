@@ -1,5 +1,16 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsDateString,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
 
 export class CreateTournamentDto {
   @IsString()
@@ -19,7 +30,7 @@ export class CreateTournamentDto {
 
   @IsInt()
   @Min(100)
-  @Max(100000)
+  @Max(100_000)
   @Type(() => Number)
   startingChips: number;
 
@@ -29,6 +40,40 @@ export class CreateTournamentDto {
   @Type(() => Number)
   maxPlayers: number;
 
+  @IsOptional()
+  @IsInt()
+  @Min(2)
+  @Max(9)
+  @Type(() => Number)
+  minPlayers?: number;
+
   @IsDateString()
   startTime: string;
+
+  /** Minutes of late registration after startTime (0 = none) */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(60)
+  @Type(() => Number)
+  lateRegDuration?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  rebuyAllowed?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  @Type(() => Number)
+  rebuyChips?: number;
+
+  /** Max rebuys per player (0 = unlimited) */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  @Type(() => Number)
+  rebuyCount?: number;
 }

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { AdminGuard } from '../../common/guards/admin.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -12,8 +12,8 @@ export class TournamentController {
   constructor(private readonly tournamentService: TournamentService) {}
 
   @Get()
-  list() {
-    return this.tournamentService.list();
+  list(@CurrentUser() user: AuthenticatedUser) {
+    return this.tournamentService.list(user.userId);
   }
 
   @Post()
@@ -25,5 +25,15 @@ export class TournamentController {
   @Post(':id/register')
   register(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.tournamentService.register(id, user.userId);
+  }
+
+  @Delete(':id/register')
+  unregister(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.tournamentService.unregister(id, user.userId);
+  }
+
+  @Post(':id/rebuy')
+  rebuy(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.tournamentService.rebuy(id, user.userId);
   }
 }

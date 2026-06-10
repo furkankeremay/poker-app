@@ -47,10 +47,31 @@ interface Tournament {
   buyIn: number;
   startingChips: number;
   maxPlayers: number;
+  minPlayers: number;
   registeredCount: number;
   startTime: string;
+  lateRegEndTime?: string | null;
+  rebuyAllowed: boolean;
+  rebuyChips: number;
+  rebuyCount: number;
   roomCode?: string;
   prizePool: number;
+  isRegistered: boolean;
+  prizePercentages: number[];
+}
+
+interface CreateTournamentForm {
+  name: string;
+  gameType: 'holdem' | 'omaha';
+  buyIn: number;
+  startingChips: number;
+  maxPlayers: number;
+  minPlayers: number;
+  startTime: string;
+  lateRegDuration: number;
+  rebuyAllowed: boolean;
+  rebuyChips: number;
+  rebuyCount: number;
 }
 
 const DEFAULT_CREATE: CreateForm = {
@@ -59,6 +80,26 @@ const DEFAULT_CREATE: CreateForm = {
   bigBlind: 10,
   maxPlayers: 6,
   gameType: 'holdem',
+};
+
+function defaultStartTime(): string {
+  const d = new Date(Date.now() + 60 * 60 * 1000); // 1 hour from now
+  d.setSeconds(0, 0);
+  return d.toISOString().slice(0, 16);
+}
+
+const DEFAULT_TOURNAMENT: CreateTournamentForm = {
+  name: '',
+  gameType: 'holdem',
+  buyIn: 500,
+  startingChips: 5000,
+  maxPlayers: 9,
+  minPlayers: 2,
+  startTime: defaultStartTime(),
+  lateRegDuration: 15,
+  rebuyAllowed: false,
+  rebuyChips: 2500,
+  rebuyCount: 1,
 };
 
 function extractErrMsg(err: unknown): string {
@@ -72,11 +113,13 @@ export default function LobbyPage() {
   const { user, token, logout, setAuth } = useAuthStore();
   const [mounted, setMounted] = useState(false);
 
-  const [modal, setModal] = useState<'create' | 'avatar' | 'bonus' | null>(null);
+  const [modal, setModal] = useState<'create' | 'create-tournament' | 'avatar' | 'bonus' | null>(null);
   const [createForm, setCreateForm] = useState<CreateForm>(DEFAULT_CREATE);
+  const [tournamentForm, setTournamentForm] = useState<CreateTournamentForm>(DEFAULT_TOURNAMENT);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [deletingCode, setDeletingCode] = useState<string | null>(null);
+  const [unregisteringId, setUnregisteringId] = useState<string | null>(null);
 
   const [rooms, setRooms] = useState<RoomListing[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(false);
@@ -153,6 +196,7 @@ export default function LobbyPage() {
     setModal(null);
     setError('');
     setCreateForm(DEFAULT_CREATE);
+    setTournamentForm({ ...DEFAULT_TOURNAMENT, startTime: defaultStartTime() });
     setBonusPhrase('');
     setBonusResult('idle');
   }
@@ -182,6 +226,36 @@ export default function LobbyPage() {
       setError(extractErrMsg(err));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleCreateTournament(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      await api.post('/tournaments', tournamentForm);
+      await fetchTournaments();
+      closeModal();
+      setActiveTab('tournaments');
+    } catch (err) {
+      setError(extractErrMsg(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleUnregister(tournamentId: string) {
+    if (!confirm('Turnuva kaydınızı iptal etmek istiyor musunuz? Buy-in iade edilecek.')) return;
+    setUnregisteringId(tournamentId);
+    try {
+      await api.delete(`/tournaments/${tournamentId}/register`);
+      await fetchTournaments();
+      await fetchStats();
+    } catch (err) {
+      alert(extractErrMsg(err));
+    } finally {
+      setUnregisteringId(null);
     }
   }
 
@@ -292,6 +366,12 @@ export default function LobbyPage() {
           >
             <span>+</span> Masa Oluştur
           </button>
+          <button
+            onClick={() => setModal('create-tournament')}
+            className="flex items-center gap-2 bg-amber-700 hover:bg-amber-600 active:bg-amber-800 text-white font-semibold px-4 py-2 rounded-lg transition-colors text-sm"
+          >
+            <span>🏆</span> Turnuva Oluştur
+          </button>
         </div>
       )}
 
@@ -357,7 +437,9 @@ export default function LobbyPage() {
                       key={t.id}
                       tournament={t}
                       registering={registeringId === t.id}
+                      unregistering={unregisteringId === t.id}
                       onRegister={() => void handleRegister(t.id)}
+                      onUnregister={() => void handleUnregister(t.id)}
                       onWatch={() => t.roomCode && router.push(`/room/${t.roomCode}/game`)}
                     />
                   ))}
@@ -566,6 +648,137 @@ export default function LobbyPage() {
         </div>
       )}
 
+      {/* ── Create Tournament modal ── */}
+      {modal === 'create-tournament' && (
+        <div
+          className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto"
+          onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}
+        >
+          <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-5 sm:p-7 w-full max-w-md shadow-2xl my-4">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-white font-bold text-lg">🏆 Turnuva Oluştur</h3>
+              <button onClick={closeModal} className="text-slate-500 hover:text-slate-300 text-xl leading-none transition-colors">✕</button>
+            </div>
+
+            {error && (
+              <div className="bg-red-950/60 border border-red-800/50 text-red-300 text-sm rounded-lg px-4 py-3 mb-5">
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={(e) => void handleCreateTournament(e)} className="space-y-3">
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-slate-300">Turnuva Adı</label>
+                <input
+                  type="text"
+                  value={tournamentForm.name}
+                  onChange={(e) => setTournamentForm(f => ({ ...f, name: e.target.value }))}
+                  required maxLength={40} placeholder="Sunday Million"
+                  className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-4 py-2.5 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="block text-sm font-medium text-slate-300">Oyun Türü</label>
+                  <select value={tournamentForm.gameType}
+                    onChange={(e) => setTournamentForm(f => ({ ...f, gameType: e.target.value as 'holdem' | 'omaha' }))}
+                    className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-2.5 text-slate-100 focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors">
+                    <option value="holdem">Texas Hold&apos;em</option>
+                    <option value="omaha">Omaha</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-sm font-medium text-slate-300">Buy-in (çip)</label>
+                  <input type="number" value={tournamentForm.buyIn}
+                    onChange={(e) => setTournamentForm(f => ({ ...f, buyIn: +e.target.value }))}
+                    min={0} max={100000} required
+                    className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-2.5 text-slate-100 focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="block text-sm font-medium text-slate-300">Başlangıç Çipi</label>
+                  <input type="number" value={tournamentForm.startingChips}
+                    onChange={(e) => setTournamentForm(f => ({ ...f, startingChips: +e.target.value }))}
+                    min={100} max={100000} required
+                    className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-2.5 text-slate-100 focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors" />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-sm font-medium text-slate-300">Maks. Oyuncu</label>
+                  <select value={tournamentForm.maxPlayers}
+                    onChange={(e) => setTournamentForm(f => ({ ...f, maxPlayers: +e.target.value }))}
+                    className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-2.5 text-slate-100 focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors">
+                    {[2, 3, 4, 5, 6, 7, 8, 9].map(n => <option key={n} value={n}>{n} oyuncu</option>)}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="block text-sm font-medium text-slate-300">Min. Başlangıç</label>
+                  <select value={tournamentForm.minPlayers}
+                    onChange={(e) => setTournamentForm(f => ({ ...f, minPlayers: +e.target.value }))}
+                    className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-2.5 text-slate-100 focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors">
+                    {[2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n} oyuncu</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="block text-sm font-medium text-slate-300">Geç Kayıt (dk)</label>
+                  <input type="number" value={tournamentForm.lateRegDuration}
+                    onChange={(e) => setTournamentForm(f => ({ ...f, lateRegDuration: +e.target.value }))}
+                    min={0} max={60}
+                    className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-2.5 text-slate-100 focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors" />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium text-slate-300">Başlangıç Zamanı</label>
+                <input type="datetime-local" value={tournamentForm.startTime}
+                  onChange={(e) => setTournamentForm(f => ({ ...f, startTime: e.target.value }))}
+                  required
+                  className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-2.5 text-slate-100 focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors" />
+              </div>
+
+              <div className="bg-[#060d08] rounded-xl p-3 space-y-2">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox"
+                    checked={tournamentForm.rebuyAllowed}
+                    onChange={(e) => setTournamentForm(f => ({ ...f, rebuyAllowed: e.target.checked }))}
+                    className="w-4 h-4 accent-amber-500"
+                  />
+                  <span className="text-sm font-medium text-slate-300">Rebuy İzin Ver</span>
+                </label>
+                {tournamentForm.rebuyAllowed && (
+                  <div className="grid grid-cols-2 gap-2 mt-1">
+                    <div className="space-y-1">
+                      <label className="block text-xs text-slate-400">Rebuy Çipi</label>
+                      <input type="number" value={tournamentForm.rebuyChips}
+                        onChange={(e) => setTournamentForm(f => ({ ...f, rebuyChips: +e.target.value }))}
+                        min={100} max={100000}
+                        className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-2 py-2 text-slate-100 text-sm focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors" />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-xs text-slate-400">Maks. Rebuy (0=sınırsız)</label>
+                      <input type="number" value={tournamentForm.rebuyCount}
+                        onChange={(e) => setTournamentForm(f => ({ ...f, rebuyCount: +e.target.value }))}
+                        min={0} max={10}
+                        className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-2 py-2 text-slate-100 text-sm focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors" />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <button type="submit" disabled={loading}
+                className="w-full bg-amber-700 hover:bg-amber-600 disabled:bg-amber-900/50 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition-colors mt-1">
+                {loading ? 'Oluşturuluyor…' : 'Turnuva Oluştur'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* ── Bonus çip modal ── */}
       {modal === 'bonus' && (
         <div
@@ -712,16 +925,27 @@ function Stat({ label, value, truncate }: { label: string; value: string; trunca
   );
 }
 
-function TournamentCard({ tournament: t, registering, onRegister, onWatch }: {
+const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+  registering: { label: 'Kayıt Açık',   cls: 'bg-amber-900/40 border-amber-700/40 text-amber-300' },
+  upcoming:    { label: 'Yakında',       cls: 'bg-blue-900/40  border-blue-700/40  text-blue-300'  },
+  running:     { label: 'Devam Ediyor',  cls: 'bg-green-900/40 border-green-700/40 text-green-300' },
+  finished:    { label: 'Bitti',         cls: 'bg-slate-800/60 border-slate-700/40 text-slate-400' },
+};
+const PLACE_MEDALS = ['🥇', '🥈', '🥉'];
+
+function TournamentCard({ tournament: t, registering, unregistering, onRegister, onUnregister, onWatch }: {
   tournament: Tournament;
   registering: boolean;
+  unregistering: boolean;
   onRegister: () => void;
+  onUnregister: () => void;
   onWatch: () => void;
 }) {
   const [countdown, setCountdown] = useState('');
+  const [showPrizes, setShowPrizes] = useState(false);
 
   useEffect(() => {
-    if (t.status !== 'upcoming') { setCountdown(''); return; }
+    if (!['registering', 'upcoming'].includes(t.status)) { setCountdown(''); return; }
     function update() {
       const diff = new Date(t.startTime).getTime() - Date.now();
       if (diff <= 0) { setCountdown('Başlıyor…'); return; }
@@ -735,24 +959,32 @@ function TournamentCard({ tournament: t, registering, onRegister, onWatch }: {
     return () => clearInterval(id);
   }, [t.startTime, t.status]);
 
-  const statusBadge = {
-    upcoming: { label: 'Yakında', cls: 'bg-blue-900/40 border-blue-700/40 text-blue-300' },
-    running:  { label: 'Devam Ediyor', cls: 'bg-green-900/40 border-green-700/40 text-green-300' },
-    finished: { label: 'Bitti', cls: 'bg-slate-800/60 border-slate-700/40 text-slate-400' },
-  }[t.status] ?? { label: t.status, cls: 'bg-slate-800 border-slate-700 text-slate-400' };
+  const badge = STATUS_BADGE[t.status] ?? { label: t.status, cls: 'bg-slate-800 border-slate-700 text-slate-400' };
+  const canRegister = ['registering', 'upcoming'].includes(t.status) && !t.isRegistered;
+  const canUnregister = ['registering', 'upcoming'].includes(t.status) && t.isRegistered;
+  const pool = t.prizePool;
 
   return (
     <div className="bg-[#0d1a10] border border-[#1a3320] rounded-xl p-4 flex flex-col gap-3 hover:border-amber-900/50 transition-colors">
+      {/* Header */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-white font-semibold text-sm truncate">{t.name}</p>
+          <div className="flex items-center gap-1.5">
+            <p className="text-white font-semibold text-sm truncate">{t.name}</p>
+            {t.isRegistered && (
+              <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-900/50 border border-amber-700/50 text-amber-300">
+                Kayıtlı
+              </span>
+            )}
+          </div>
           <p className="text-slate-500 text-xs mt-0.5">
             {t.gameType === 'omaha' ? 'Pot Limit Omaha' : "Texas Hold'em"}
+            {t.rebuyAllowed && <span className="ml-1.5 text-[10px] text-purple-400/70">Rebuy</span>}
           </p>
         </div>
         <div className="flex flex-col items-end gap-1 shrink-0">
-          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${statusBadge.cls}`}>
-            {statusBadge.label}
+          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badge.cls}`}>
+            {badge.label}
           </span>
           <span className={[
             'text-[10px] font-semibold px-2 py-0.5 rounded-full border',
@@ -765,26 +997,80 @@ function TournamentCard({ tournament: t, registering, onRegister, onWatch }: {
         </div>
       </div>
 
+      {/* Stats */}
       <div className="grid grid-cols-3 gap-2 text-center">
-        <Stat label="Buy-in" value={`🪙 ${t.buyIn.toLocaleString()}`} />
+        <Stat label="Buy-in"    value={t.buyIn > 0 ? `🪙 ${t.buyIn.toLocaleString()}` : 'Ücretsiz'} />
         <Stat label="Oyuncular" value={`${t.registeredCount}/${t.maxPlayers}`} />
-        <Stat label="Ödül" value={t.prizePool > 0 ? `🪙 ${t.prizePool.toLocaleString()}` : '—'} />
+        <Stat label="Ödül Havuzu" value={pool > 0 ? `🪙 ${pool.toLocaleString()}` : '—'} />
       </div>
 
-      {t.status === 'upcoming' && countdown && (
+      {/* Countdown */}
+      {['registering', 'upcoming'].includes(t.status) && countdown && (
         <div className="text-center text-amber-400/80 text-xs font-mono">
           ⏱ Başlangıç: {countdown}
         </div>
       )}
 
+      {/* Late reg badge */}
+      {t.status === 'running' && t.lateRegEndTime && new Date(t.lateRegEndTime) > new Date() && (
+        <div className="text-center text-yellow-400/70 text-xs">
+          Geç kayıt açık — {(() => {
+            const diff = new Date(t.lateRegEndTime!).getTime() - Date.now();
+            const m = Math.floor(diff / 60000);
+            const s = Math.floor((diff % 60000) / 1000);
+            return `${m}:${String(s).padStart(2, '0')}`;
+          })()}
+        </div>
+      )}
+
+      {/* Prize structure toggle */}
+      {t.prizePercentages && t.prizePercentages.length > 0 && (
+        <div>
+          <button
+            onClick={() => setShowPrizes(v => !v)}
+            className="text-xs text-slate-500 hover:text-slate-300 transition-colors"
+          >
+            {showPrizes ? '▲' : '▼'} Ödül Yapısı
+          </button>
+          {showPrizes && (
+            <div className="mt-2 space-y-1">
+              {t.prizePercentages.map((pct, i) => {
+                const amount = pool > 0 ? Math.floor(pool * pct) : null;
+                return (
+                  <div key={i} className="flex items-center justify-between text-xs px-2">
+                    <span className="text-slate-400">
+                      {PLACE_MEDALS[i] ?? `${i + 1}.`} {i + 1}. sıra
+                    </span>
+                    <span className="text-amber-400/90 font-mono">
+                      {(pct * 100).toFixed(0)}%
+                      {amount !== null && <span className="text-slate-500 ml-1">({amount.toLocaleString()})</span>}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Action buttons */}
       <div className="flex gap-2">
-        {t.status === 'upcoming' && (
+        {canRegister && (
           <button
             onClick={onRegister}
             disabled={registering}
             className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-amber-700 hover:bg-amber-600 active:bg-amber-800 disabled:bg-amber-900/40 disabled:cursor-not-allowed text-white"
           >
-            {registering ? 'Kaydediliyor…' : `Kayıt Ol — 🪙 ${t.buyIn.toLocaleString()}`}
+            {registering ? 'Kaydediliyor…' : t.buyIn > 0 ? `Kayıt Ol — 🪙 ${t.buyIn.toLocaleString()}` : 'Kayıt Ol'}
+          </button>
+        )}
+        {canUnregister && (
+          <button
+            onClick={onUnregister}
+            disabled={unregistering}
+            className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-slate-700 hover:bg-slate-600 active:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white"
+          >
+            {unregistering ? 'İptal ediliyor…' : 'Kayıttan Çık'}
           </button>
         )}
         {t.status === 'running' && t.roomCode && (
@@ -792,7 +1078,7 @@ function TournamentCard({ tournament: t, registering, onRegister, onWatch }: {
             onClick={onWatch}
             className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-green-800 hover:bg-green-700 active:bg-green-900 text-white"
           >
-            İzle
+            {t.isRegistered ? 'Masaya Dön' : 'İzle'}
           </button>
         )}
         {t.status === 'finished' && (
