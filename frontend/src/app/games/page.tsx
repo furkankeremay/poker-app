@@ -24,7 +24,7 @@ export default function GamesPage() {
       {/* Navbar — matches lobby header */}
       <header className="bg-[#0d1a10] border-b border-[#1a3320] px-4 sm:px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <Link href="/lobby" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+          <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
             <Image src="/logo-transparent.png" alt="91 Poker" width={40} height={40} />
             <span className="text-white font-bold text-lg">91 Poker</span>
           </Link>
