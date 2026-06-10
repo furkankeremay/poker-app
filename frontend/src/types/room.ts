@@ -10,6 +10,7 @@ export interface RoomPlayer {
   seatNumber: number;
   chips: number;
   isReady: boolean;
+  isSittingOut: boolean;
   user: RoomUser;
 }
 
