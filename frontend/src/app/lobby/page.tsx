@@ -123,7 +123,7 @@ export default function LobbyPage() {
 
   const [rooms, setRooms] = useState<RoomListing[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'holdem' | 'omaha' | 'tournaments'>('holdem');
+  const [activeTab, setActiveTab] = useState<'holdem' | 'omaha' | 'tournaments' | 'games'>('holdem');
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [tournamentsLoading, setTournamentsLoading] = useState(false);
   const [registeringId, setRegisteringId] = useState<string | null>(null);
@@ -405,6 +405,17 @@ export default function LobbyPage() {
               Omaha
             </button>
             <button
+              onClick={() => setActiveTab('games')}
+              className={[
+                'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors',
+                activeTab === 'games'
+                  ? 'bg-yellow-600 text-white'
+                  : 'text-slate-400 hover:text-slate-200',
+              ].join(' ')}
+            >
+              Oyunlar
+            </button>
+            <button
               onClick={() => setActiveTab('tournaments')}
               className={[
                 'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors',
@@ -420,7 +431,36 @@ export default function LobbyPage() {
             </div>
           </div>
 
-          {activeTab === 'tournaments' ? (
+          {activeTab === 'games' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
+              {/* Hi-Lo */}
+              <button
+                onClick={() => router.push('/games/hilo')}
+                className="group relative bg-gradient-to-br from-[#0a1628] to-[#0d2040] border border-[#1e3a5f] rounded-2xl p-6 text-left hover:border-yellow-500/60 hover:shadow-xl hover:shadow-yellow-500/10 transition-all duration-200 cursor-pointer"
+              >
+                <div className="text-5xl mb-3">🃏</div>
+                <h3 className="text-white font-bold text-xl mb-1">Hi-Lo</h3>
+                <p className="text-slate-400 text-sm">Bir sonraki kart daha yüksek mi düşük mü?</p>
+                <div className="mt-4 flex items-center gap-1.5">
+                  <div className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+                  <span className="text-green-400 text-xs font-medium">Oynanabilir</span>
+                </div>
+                <div className="absolute top-4 right-4 text-yellow-500/40 group-hover:text-yellow-400/70 transition-colors text-2xl">→</div>
+              </button>
+
+              {/* Coming soon placeholders */}
+              {['Blackjack', 'Rulet', 'Baccarat'].map(name => (
+                <div key={name} className="relative bg-[#0a1020] border border-[#1a2535] rounded-2xl p-6 opacity-40 select-none">
+                  <div className="text-5xl mb-3">🎰</div>
+                  <h3 className="text-slate-500 font-bold text-xl mb-1">{name}</h3>
+                  <p className="text-slate-600 text-sm">Yakında eklenecek</p>
+                  <div className="mt-4">
+                    <span className="text-xs font-semibold bg-slate-700/50 text-slate-500 px-2 py-0.5 rounded-full">Çok Yakında</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : activeTab === 'tournaments' ? (
             (() => {
               if (tournaments.length === 0 && !tournamentsLoading) {
                 return (

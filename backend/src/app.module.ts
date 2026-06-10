@@ -7,6 +7,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { RoomModule } from './modules/room/room.module';
 import { UserModule } from './modules/user/user.module';
 import { TournamentModule } from './modules/tournament/tournament.module';
+import { HiloModule } from './modules/hilo/hilo.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { TournamentModule } from './modules/tournament/tournament.module';
     RoomModule,
     UserModule,
     TournamentModule,
+    HiloModule,
   ],
   controllers: [AppController],
   providers: [AppService],

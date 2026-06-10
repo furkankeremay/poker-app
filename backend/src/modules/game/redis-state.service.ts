@@ -67,4 +67,31 @@ export class RedisStateService implements OnModuleInit, OnModuleDestroy {
     }
     this.memoryStore.delete(`game:${roomCode}`);
   }
+
+  async getRaw(key: string): Promise<string | null> {
+    if (this.redisAvailable) {
+      try { return await this.client.get(key); }
+      catch { this.redisAvailable = false; }
+    }
+    return this.memoryStore.get(key) ?? null;
+  }
+
+  async setRaw(key: string, value: string, ttlSeconds?: number): Promise<void> {
+    if (this.redisAvailable) {
+      try {
+        if (ttlSeconds) await this.client.set(key, value, 'EX', ttlSeconds);
+        else await this.client.set(key, value);
+        return;
+      } catch { this.redisAvailable = false; }
+    }
+    this.memoryStore.set(key, value);
+  }
+
+  async deleteRaw(key: string): Promise<void> {
+    if (this.redisAvailable) {
+      try { await this.client.del(key); return; }
+      catch { this.redisAvailable = false; }
+    }
+    this.memoryStore.delete(key);
+  }
 }
