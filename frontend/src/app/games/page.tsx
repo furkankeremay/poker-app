@@ -1,12 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
 
 export default function GamesPage() {
   const router = useRouter();
-  const { user, token } = useAuthStore();
+  const { user, token, logout } = useAuthStore();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
@@ -17,29 +19,33 @@ export default function GamesPage() {
   if (!mounted || !user) return null;
 
   return (
-    <div className="min-h-screen bg-[#060e1a] flex flex-col overflow-hidden">
+    <div className="min-h-screen bg-[#060d08] flex flex-col overflow-hidden">
 
-      {/* Navbar */}
-      <nav className="flex items-center justify-between px-4 sm:px-6 py-3 bg-[#080f1c] border-b border-[#1a2a3a]">
+      {/* Navbar — matches lobby header */}
+      <header className="bg-[#0d1a10] border-b border-[#1a3320] px-4 sm:px-6 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
+          <Link href="/lobby" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+            <Image src="/logo-transparent.png" alt="91 Poker" width={40} height={40} />
+            <span className="text-white font-bold text-lg">91 Poker</span>
+          </Link>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-1.5">
+            <span className="text-yellow-500 text-sm">🪙</span>
+            <span className="text-yellow-400 font-semibold text-sm">
+              {user.chipBalance.toLocaleString()}
+            </span>
+          </div>
+          <span className="text-xl leading-none">{user.avatar}</span>
+          <span className="text-slate-400 text-sm hidden sm:block">{user.username}</span>
           <button
-            onClick={() => router.push('/lobby')}
-            className="flex items-center gap-1.5 text-slate-400 hover:text-white transition-colors text-sm"
+            onClick={() => { logout(); router.push('/login'); }}
+            className="text-slate-500 hover:text-slate-300 text-sm transition-colors"
           >
-            <span className="text-base">←</span>
-            <span>Lobi</span>
+            Çıkış
           </button>
-          <span className="text-slate-700">|</span>
-          <span className="text-white font-bold text-lg tracking-wide">
-            <span className="text-yellow-400">91</span> Poker
-          </span>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-lg leading-none">{user.avatar}</span>
-          <span className="text-slate-300 text-sm font-medium hidden sm:block">{user.username}</span>
-          <span className="text-yellow-400 font-bold text-sm ml-1">{user.chipBalance.toLocaleString()} chip</span>
-        </div>
-      </nav>
+      </header>
 
       {/* Content */}
       <div className="flex-1 flex flex-col items-center justify-center px-4 py-10">
@@ -53,7 +59,7 @@ export default function GamesPage() {
             {/* Hi-Lo */}
             <button
               onClick={() => router.push('/games/hilo')}
-              className="group relative bg-gradient-to-br from-[#0a1628] to-[#0d2040] border border-[#1e3a5f] rounded-2xl p-6 text-left hover:border-yellow-500/60 hover:shadow-xl hover:shadow-yellow-500/10 transition-all duration-200 cursor-pointer"
+              className="group relative bg-linear-to-br from-[#0a1628] to-[#0d2040] border border-[#1e3a5f] rounded-2xl p-6 text-left hover:border-yellow-500/60 hover:shadow-xl hover:shadow-yellow-500/10 transition-all duration-200 cursor-pointer"
             >
               <div className="text-5xl mb-3">🃏</div>
               <h3 className="text-white font-bold text-xl mb-1">Hi-Lo</h3>
