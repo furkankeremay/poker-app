@@ -1,11 +1,13 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { GameGateway } from './game.gateway';
 import { GameModule } from '../game/game.module';
+import { TournamentModule } from '../tournament/tournament.module';
 
 @Module({
   imports: [
     GameModule,
+    forwardRef(() => TournamentModule),
     JwtModule.registerAsync({
       useFactory: () => ({
         secret: process.env.JWT_SECRET!,

@@ -39,6 +39,20 @@ interface UserStats {
   handsPlayed: number;
 }
 
+interface Tournament {
+  id: string;
+  name: string;
+  gameType: string;
+  status: string;
+  buyIn: number;
+  startingChips: number;
+  maxPlayers: number;
+  registeredCount: number;
+  startTime: string;
+  roomCode?: string;
+  prizePool: number;
+}
+
 const DEFAULT_CREATE: CreateForm = {
   name: '',
   smallBlind: 5,
@@ -66,7 +80,10 @@ export default function LobbyPage() {
 
   const [rooms, setRooms] = useState<RoomListing[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'holdem' | 'omaha'>('holdem');
+  const [activeTab, setActiveTab] = useState<'holdem' | 'omaha' | 'tournaments'>('holdem');
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [tournamentsLoading, setTournamentsLoading] = useState(false);
+  const [registeringId, setRegisteringId] = useState<string | null>(null);
   const [stats, setStats] = useState<UserStats | null>(null);
   const [buyingChips, setBuyingChips] = useState(false);
 
@@ -103,13 +120,24 @@ export default function LobbyPage() {
     } catch { /* silently ignore */ }
   }, []);
 
+  const fetchTournaments = useCallback(async () => {
+    setTournamentsLoading(true);
+    try {
+      const { data } = await api.get<Tournament[]>('/tournaments');
+      setTournaments(data);
+    } catch { /* silently ignore */ } finally {
+      setTournamentsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!mounted || !token) return;
     fetchRooms();
     fetchStats();
-    refreshTimerRef.current = setInterval(fetchRooms, 5000);
+    fetchTournaments();
+    refreshTimerRef.current = setInterval(() => { void fetchRooms(); void fetchTournaments(); }, 5000);
     return () => { if (refreshTimerRef.current) clearInterval(refreshTimerRef.current); };
-  }, [mounted, token, fetchRooms, fetchStats]);
+  }, [mounted, token, fetchRooms, fetchStats, fetchTournaments]);
 
   if (!mounted || !user) return null;
 
@@ -190,6 +218,19 @@ export default function LobbyPage() {
       else setBonusResult('wrong');
     } finally {
       setClaimingBonus(false);
+    }
+  }
+
+  async function handleRegister(tournamentId: string) {
+    setRegisteringId(tournamentId);
+    try {
+      await api.post(`/tournaments/${tournamentId}/register`);
+      await fetchTournaments();
+      await fetchStats();
+    } catch (err) {
+      alert(extractErrMsg(err));
+    } finally {
+      setRegisteringId(null);
     }
   }
 
@@ -283,37 +324,74 @@ export default function LobbyPage() {
             >
               Omaha
             </button>
+            <button
+              onClick={() => setActiveTab('tournaments')}
+              className={[
+                'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors',
+                activeTab === 'tournaments'
+                  ? 'bg-amber-700 text-white'
+                  : 'text-slate-400 hover:text-slate-200',
+              ].join(' ')}
+            >
+              Turnuvalar
+            </button>
             <div className="ml-3 text-slate-600 text-xs pr-2">
-              {roomsLoading ? 'Yenileniyor…' : 'Otomatik 5s'}
+              {(roomsLoading || tournamentsLoading) ? 'Yenileniyor…' : 'Otomatik 5s'}
             </div>
           </div>
 
-          {(() => {
-            const filtered = rooms.filter(r => (r.gameType ?? 'holdem') === activeTab);
-            if (filtered.length === 0 && !roomsLoading) {
+          {activeTab === 'tournaments' ? (
+            (() => {
+              if (tournaments.length === 0 && !tournamentsLoading) {
+                return (
+                  <div className="flex flex-col items-center justify-center py-20 text-center">
+                    <div className="text-5xl mb-4 opacity-30 select-none">🏆</div>
+                    <p className="text-slate-500 text-sm">Yaklaşan turnuva yok.</p>
+                  </div>
+                );
+              }
               return (
-                <div className="flex flex-col items-center justify-center py-20 text-center">
-                  <div className="text-5xl mb-4 opacity-30 select-none">♠ ♥ ♦ ♣</div>
-                  <p className="text-slate-500 text-sm">Şu an aktif masa yok.</p>
-                  {isAdmin && <p className="text-slate-600 text-xs mt-1">Yukarıdan bir tane oluşturun!</p>}
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {tournaments.map(t => (
+                    <TournamentCard
+                      key={t.id}
+                      tournament={t}
+                      registering={registeringId === t.id}
+                      onRegister={() => void handleRegister(t.id)}
+                      onWatch={() => t.roomCode && router.push(`/room/${t.roomCode}/game`)}
+                    />
+                  ))}
                 </div>
               );
-            }
-            return (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-                {filtered.map(room => (
-                  <RoomCard
-                    key={room.id}
-                    room={room}
-                    isAdmin={isAdmin}
-                    deleting={deletingCode === room.code}
-                    onView={() => router.push(`/room/${room.code}/game`)}
-                    onDelete={() => handleDelete(room.code)}
-                  />
-                ))}
-              </div>
-            );
-          })()}
+            })()
+          ) : (
+            (() => {
+              const filtered = rooms.filter(r => (r.gameType ?? 'holdem') === activeTab);
+              if (filtered.length === 0 && !roomsLoading) {
+                return (
+                  <div className="flex flex-col items-center justify-center py-20 text-center">
+                    <div className="text-5xl mb-4 opacity-30 select-none">♠ ♥ ♦ ♣</div>
+                    <p className="text-slate-500 text-sm">Şu an aktif masa yok.</p>
+                    {isAdmin && <p className="text-slate-600 text-xs mt-1">Yukarıdan bir tane oluşturun!</p>}
+                  </div>
+                );
+              }
+              return (
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {filtered.map(room => (
+                    <RoomCard
+                      key={room.id}
+                      room={room}
+                      isAdmin={isAdmin}
+                      deleting={deletingCode === room.code}
+                      onView={() => router.push(`/room/${room.code}/game`)}
+                      onDelete={() => handleDelete(room.code)}
+                    />
+                  ))}
+                </div>
+              );
+            })()
+          )}
         </div>
 
         {/* Stats sidebar */}
@@ -630,6 +708,99 @@ function Stat({ label, value, truncate }: { label: string; value: string; trunca
     <div className="bg-[#060d08] rounded-lg px-2 py-1.5">
       <p className="text-slate-600 text-[10px] mb-0.5">{label}</p>
       <p className={`text-slate-300 text-xs font-medium ${truncate ? 'truncate' : ''}`}>{value}</p>
+    </div>
+  );
+}
+
+function TournamentCard({ tournament: t, registering, onRegister, onWatch }: {
+  tournament: Tournament;
+  registering: boolean;
+  onRegister: () => void;
+  onWatch: () => void;
+}) {
+  const [countdown, setCountdown] = useState('');
+
+  useEffect(() => {
+    if (t.status !== 'upcoming') { setCountdown(''); return; }
+    function update() {
+      const diff = new Date(t.startTime).getTime() - Date.now();
+      if (diff <= 0) { setCountdown('Başlıyor…'); return; }
+      const h = Math.floor(diff / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      setCountdown(h > 0 ? `${h}s ${m}d ${s}s` : m > 0 ? `${m}d ${s}s` : `${s}s`);
+    }
+    update();
+    const id = setInterval(update, 1000);
+    return () => clearInterval(id);
+  }, [t.startTime, t.status]);
+
+  const statusBadge = {
+    upcoming: { label: 'Yakında', cls: 'bg-blue-900/40 border-blue-700/40 text-blue-300' },
+    running:  { label: 'Devam Ediyor', cls: 'bg-green-900/40 border-green-700/40 text-green-300' },
+    finished: { label: 'Bitti', cls: 'bg-slate-800/60 border-slate-700/40 text-slate-400' },
+  }[t.status] ?? { label: t.status, cls: 'bg-slate-800 border-slate-700 text-slate-400' };
+
+  return (
+    <div className="bg-[#0d1a10] border border-[#1a3320] rounded-xl p-4 flex flex-col gap-3 hover:border-amber-900/50 transition-colors">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-white font-semibold text-sm truncate">{t.name}</p>
+          <p className="text-slate-500 text-xs mt-0.5">
+            {t.gameType === 'omaha' ? 'Pot Limit Omaha' : "Texas Hold'em"}
+          </p>
+        </div>
+        <div className="flex flex-col items-end gap-1 shrink-0">
+          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${statusBadge.cls}`}>
+            {statusBadge.label}
+          </span>
+          <span className={[
+            'text-[10px] font-semibold px-2 py-0.5 rounded-full border',
+            t.gameType === 'omaha'
+              ? 'bg-purple-900/40 border-purple-700/40 text-purple-300'
+              : 'bg-green-900/30 border-green-700/30 text-green-400',
+          ].join(' ')}>
+            {t.gameType === 'omaha' ? 'Omaha' : "Hold'em"}
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <Stat label="Buy-in" value={`🪙 ${t.buyIn.toLocaleString()}`} />
+        <Stat label="Oyuncular" value={`${t.registeredCount}/${t.maxPlayers}`} />
+        <Stat label="Ödül" value={t.prizePool > 0 ? `🪙 ${t.prizePool.toLocaleString()}` : '—'} />
+      </div>
+
+      {t.status === 'upcoming' && countdown && (
+        <div className="text-center text-amber-400/80 text-xs font-mono">
+          ⏱ Başlangıç: {countdown}
+        </div>
+      )}
+
+      <div className="flex gap-2">
+        {t.status === 'upcoming' && (
+          <button
+            onClick={onRegister}
+            disabled={registering}
+            className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-amber-700 hover:bg-amber-600 active:bg-amber-800 disabled:bg-amber-900/40 disabled:cursor-not-allowed text-white"
+          >
+            {registering ? 'Kaydediliyor…' : `Kayıt Ol — 🪙 ${t.buyIn.toLocaleString()}`}
+          </button>
+        )}
+        {t.status === 'running' && t.roomCode && (
+          <button
+            onClick={onWatch}
+            className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-green-800 hover:bg-green-700 active:bg-green-900 text-white"
+          >
+            İzle
+          </button>
+        )}
+        {t.status === 'finished' && (
+          <div className="flex-1 py-2 rounded-lg text-sm font-semibold text-center text-slate-500 bg-[#060d08]">
+            Turnuva Bitti
+          </div>
+        )}
+      </div>
     </div>
   );
 }

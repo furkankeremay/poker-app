@@ -49,6 +49,8 @@ export interface GameState {
   minRaise: number;
   handNumber: number;
   gameType: string;
+  tournamentId?: string;
+  tournamentStart?: number;
   winners?: WinnerInfo[];
   lastAction?: { userId: string; action: PlayerAction; amount?: number };
 }
@@ -68,11 +70,15 @@ export function initGame(
   gameId: string,
   roomCode: string,
   gameType = 'holdem',
+  tournamentId?: string,
+  tournamentStart?: number,
 ): GameState {
   return {
     gameId,
     roomCode,
     gameType,
+    tournamentId,
+    tournamentStart,
     phase: 'WAITING',
     players: [...players]
       .sort((a, b) => a.seatNumber - b.seatNumber)

@@ -19,9 +19,10 @@ model User {
   lastBonusClaim  DateTime?
   createdAt       DateTime  @default(now())
 
-  roomsHosted  Room[]       @relation("RoomHost")
-  roomPlayers  RoomPlayer[]
-  gamePlayers  GamePlayer[]
+  roomsHosted        Room[]             @relation("RoomHost")
+  roomPlayers        RoomPlayer[]
+  gamePlayers        GamePlayer[]
+  tournamentPlayers  TournamentPlayer[]
 }
 
 model Room {
@@ -73,6 +74,38 @@ model Game {
 
   room        Room         @relation(fields: [roomId], references: [id])
   gamePlayers GamePlayer[]
+}
+
+model Tournament {
+  id              String    @id @default(uuid())
+  name            String
+  gameType        String    @default("holdem")
+  status          String    @default("upcoming")
+  buyIn           Int
+  startingChips   Int
+  maxPlayers      Int
+  registeredCount Int       @default(0)
+  startTime       DateTime
+  roomCode        String?
+  prizePool       Int       @default(0)
+  blindStartTime  DateTime?
+  createdAt       DateTime  @default(now())
+
+  players TournamentPlayer[]
+}
+
+model TournamentPlayer {
+  id             String    @id @default(uuid())
+  tournamentId   String
+  userId         String
+  status         String    @default("registered")
+  currentChips   Int       @default(0)
+  finishPosition Int?
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id])
+
+  @@unique([tournamentId, userId])
 }
 
 model GamePlayer {

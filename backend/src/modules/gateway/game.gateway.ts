@@ -5,12 +5,13 @@ import {
   OnGatewayConnection,
   OnGatewayDisconnect,
 } from '@nestjs/websockets';
-import { OnModuleInit } from '@nestjs/common';
+import { forwardRef, Inject, OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { Server, Socket } from 'socket.io';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisStateService } from '../game/redis-state.service';
 import { BotService } from '../game/bot.service';
+import { BLIND_LEVELS, BLIND_LEVEL_DURATION_MS, TournamentService } from '../tournament/tournament.service';
 import {
   initGame,
   startHand,
@@ -48,6 +49,8 @@ export interface PublicGameState {
   minRaise: number;
   handNumber: number;
   gameType: string;
+  tournamentId?: string;
+  tournamentStart?: number;
   winners?: WinnerInfo[];
   lastAction?: GameState['lastAction'];
 }
@@ -84,6 +87,8 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     private readonly redisState: RedisStateService,
     private readonly botService: BotService,
     private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => TournamentService))
+    private readonly tournamentService: TournamentService,
   ) {}
 
   handleConnection(client: Socket) {
@@ -283,9 +288,10 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
     try {
 
-    // ── Sit-out check ────────────────────────────────────────────────────────
+    // ── Sit-out check (skipped for tournament tables) ────────────────────────
+    const isTournament = !!state.tournamentId;
     const room = await this.prisma.room.findUnique({ where: { code }, select: { id: true } });
-    const sittingOutPlayers = room
+    const sittingOutPlayers = room && !isTournament
       ? await this.prisma.roomPlayer.findMany({
           where: { roomId: room.id, isSittingOut: true },
           include: { user: { select: { username: true } } },
@@ -390,10 +396,58 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       })),
     };
 
+    // ── Tournament: update blind level + handle eliminations ─────────────────
+    if (state.tournamentId && state.tournamentStart) {
+      const elapsed = Date.now() - state.tournamentStart;
+      const levelIdx = Math.min(
+        Math.floor(elapsed / BLIND_LEVEL_DURATION_MS),
+        BLIND_LEVELS.length - 1,
+      );
+      updated.smallBlind = BLIND_LEVELS[levelIdx].small;
+      updated.bigBlind = BLIND_LEVELS[levelIdx].big;
+
+      // Detect newly-eliminated players (were active last hand, now chips=0)
+      const justEliminated = state.players.filter(
+        p => p.isActive && !updated.players.find(u => u.userId === p.userId)?.isActive,
+      ).map(p => p.userId);
+
+      if (justEliminated.length > 0) {
+        const remaining = updated.players.filter(p => p.isActive && p.chips > 0).length;
+        await this.tournamentService.handleEliminations(
+          state.tournamentId, justEliminated, remaining,
+        );
+        for (const uid of justEliminated) {
+          const elim = state.players.find(p => p.userId === uid);
+          if (elim) {
+            this.server.to(`room:${code}`).emit('chat:message', {
+              username: 'System',
+              message: `${elim.username} turnuvadan elendi!`,
+              timestamp: new Date().toTimeString().slice(0, 5),
+              isSystem: true,
+            });
+          }
+        }
+      }
+    }
+
     const stillIn = updated.players.filter(p => p.isActive);
     console.log(`[doNextHand] ${code} — stillIn=${stillIn.length}, players=${updated.players.map(p => p.username).join(',')}`);
     if (stillIn.length < 2) {
       this.clearHumanTimeout(code);
+
+      // Tournament winner — distribute prizes then close
+      if (state.tournamentId && stillIn.length === 1) {
+        const winner = stillIn[0];
+        const payouts = await this.tournamentService.distributePrizes(state.tournamentId, winner.userId);
+        this.server.to(`room:${code}`).emit('tournament:over', {
+          winner: { userId: winner.userId, username: winner.username },
+          payouts,
+        });
+        await this.redisState.deleteGameState(code);
+        await this.resetRoom(code);
+        return;
+      }
+
       await this.syncChipBalances(updated.players);
       if (stillIn.length === 1 && !this.botService.isBot(stillIn[0].username)) {
         this.server.to(`room:${code}`).emit('game:over', { winner: stillIn[0] });
@@ -461,8 +515,10 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     smallBlind: number,
     bigBlind: number,
     gameType = 'holdem',
+    tournamentId?: string,
+    tournamentStart?: number,
   ): Promise<void> {
-    const state = initGame(players, smallBlind, bigBlind, gameId, roomCode, gameType);
+    const state = initGame(players, smallBlind, bigBlind, gameId, roomCode, gameType, tournamentId, tournamentStart);
     const hand = startHand(state);
     await this.redisState.saveGameState(roomCode, hand);
     this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(hand));
@@ -986,6 +1042,8 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       minRaise: state.minRaise,
       handNumber: state.handNumber,
       gameType: state.gameType ?? 'holdem',
+      tournamentId: state.tournamentId,
+      tournamentStart: state.tournamentStart,
       winners: state.winners,
       lastAction: state.lastAction,
       players: state.players.map(p => ({

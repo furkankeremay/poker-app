@@ -47,6 +47,8 @@ export interface PublicGameState {
   minRaise: number;
   handNumber: number;
   gameType: string;
+  tournamentId?: string;
+  tournamentStart?: number;
   winners?: WinnerInfo[];
   lastAction?: { userId: string; action: string; amount?: number };
 }

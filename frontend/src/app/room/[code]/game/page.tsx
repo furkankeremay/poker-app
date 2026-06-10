@@ -45,6 +45,16 @@ function formatBB(chips: number, bigBlind: number): string {
   const str = bb.toFixed(1);
   return str.endsWith('.0') ? str.slice(0, -2) : str;
 }
+const TOURNAMENT_BLIND_LEVELS = [
+  { small: 10,  big: 20  },
+  { small: 20,  big: 40  },
+  { small: 50,  big: 100 },
+  { small: 100, big: 200 },
+  { small: 200, big: 400 },
+  { small: 500, big: 1000 },
+];
+const BLIND_LEVEL_DURATION_MS = 10 * 60 * 1000;
+
 const RANK_DISPLAY: Record<string, string> = { T: '10', J: 'J', Q: 'Q', K: 'K', A: 'A' };
 const PHASE_LABEL: Record<string, string> = {
   PREFLOP: 'Pre-Flop', FLOP: 'Flop', TURN: 'Turn', RIVER: 'River', SHOWDOWN: 'Showdown',
@@ -433,6 +443,7 @@ export default function GamePage() {
   const [chatInput,       setChatInput]       = useState('');
   const [chatOpen,        setChatOpen]        = useState(false);
   const [muted,           setMuted]           = useState(false);
+  const [blindCountdown,  setBlindCountdown]  = useState('');
   // Prevents server/client HTML mismatch: localStorage is unavailable on the server,
   // so the Zustand store starts with token=null. We show a neutral loading screen
   // until the component mounts and the real auth state is readable.
@@ -918,6 +929,24 @@ export default function GamePage() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatMessages]);
 
+  // ── tournament blind level countdown ──────────────────────────────────────
+  useEffect(() => {
+    if (!gameState?.tournamentId || !gameState.tournamentStart) return;
+    function update() {
+      const elapsed = Date.now() - gameState!.tournamentStart!;
+      const levelIdx = Math.min(Math.floor(elapsed / BLIND_LEVEL_DURATION_MS), TOURNAMENT_BLIND_LEVELS.length - 1);
+      const isLastLevel = levelIdx >= TOURNAMENT_BLIND_LEVELS.length - 1;
+      if (isLastLevel) { setBlindCountdown(''); return; }
+      const msUntilNext = BLIND_LEVEL_DURATION_MS - (elapsed % BLIND_LEVEL_DURATION_MS);
+      const m = Math.floor(msUntilNext / 60000);
+      const s = Math.floor((msUntilNext % 60000) / 1000);
+      setBlindCountdown(`${m}:${String(s).padStart(2, '0')}`);
+    }
+    update();
+    const id = setInterval(update, 1000);
+    return () => clearInterval(id);
+  }, [gameState?.tournamentId, gameState?.tournamentStart]);
+
   // ── loading / error states ─────────────────────────────────────────────────
   // Before mount: both server and client render the same neutral screen so
   // React can hydrate without a mismatch, then re-render with real auth state.
@@ -1267,6 +1296,26 @@ export default function GamePage() {
           <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Çıkış</button>
         </div>
       </header>
+
+      {/* ── Tournament blind level bar ─────────────────────────────────────── */}
+      {gameState.tournamentId && gameState.tournamentStart && (() => {
+        const elapsed = Date.now() - gameState.tournamentStart;
+        const levelIdx = Math.min(Math.floor(elapsed / BLIND_LEVEL_DURATION_MS), TOURNAMENT_BLIND_LEVELS.length - 1);
+        const level = TOURNAMENT_BLIND_LEVELS[levelIdx];
+        return (
+          <div className="flex-none bg-amber-950/40 border-b border-amber-800/30 px-3 py-1.5 flex items-center justify-between text-xs">
+            <div className="flex items-center gap-3">
+              <span className="text-amber-400 font-semibold">🏆 Turnuva</span>
+              <span className="text-amber-300/80">
+                Seviye {levelIdx + 1} — {level.small}/{level.big} blind
+              </span>
+            </div>
+            {blindCountdown && (
+              <span className="text-amber-500/70 font-mono">Sonraki: {blindCountdown}</span>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ── Error banner ───────────────────────────────────────────────────── */}
       {error && (
