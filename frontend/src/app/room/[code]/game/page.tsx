@@ -1359,6 +1359,9 @@ export default function GamePage() {
           {/* Player seats + ghost seats */}
           {seatSlots.map(({ displayPos, player }) => {
             const [left, top] = seatPositions[displayPos];
+            // Push the local player (bottom-center, displayPos 0) 6% lower so it
+            // stays well clear of the community cards in the table center.
+            const adjustedTop = displayPos === 0 ? Math.min(top + 6, 97) : top;
             const isLocalPlayer = player?.userId === (user?.id ?? '');
 
             if (!player) {
@@ -1366,7 +1369,7 @@ export default function GamePage() {
                 <div
                   key={`ghost-${displayPos}`}
                   className="absolute"
-                  style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%, -50%)' }}
+                  style={{ left: `${left}%`, top: `${adjustedTop}%`, transform: 'translate(-50%, -50%)' }}
                 >
                   <div className="scale-75 sm:scale-100 origin-center">
                     <GhostSeat />
@@ -1381,7 +1384,7 @@ export default function GamePage() {
               <div
                 key={player.userId}
                 className="absolute"
-                style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%, -50%)' }}
+                style={{ left: `${left}%`, top: `${adjustedTop}%`, transform: 'translate(-50%, -50%)' }}
               >
                 {/* Local player is ~1.4× larger than others */}
                 <div className={isLocalPlayer ? 'scale-[1.05] sm:scale-[1.4] origin-center' : 'scale-75 sm:scale-100 origin-center'}>
@@ -1457,7 +1460,7 @@ export default function GamePage() {
         ];
 
         return (
-          <div className="fixed z-40 bottom-3 inset-x-3 sm:inset-x-auto sm:right-3 sm:w-[360px] bg-[#0a1208]/96 backdrop-blur-md border border-[#1a3320] rounded-2xl p-3 shadow-2xl space-y-2">
+          <div className="fixed z-40 bottom-3 inset-x-3 sm:inset-x-auto sm:right-5 sm:w-[340px] max-w-[calc(100vw-24px)] bg-[#0a1208]/96 backdrop-blur-md border border-[#1a3320] rounded-2xl p-3 shadow-2xl space-y-2">
 
             {/* Row 1: % buttons + BB input + slider */}
             {canRaise && (
@@ -1491,7 +1494,7 @@ export default function GamePage() {
                   step={Math.max(1, gameState.bigBlind)}
                   value={clampedRaise}
                   onChange={e => applyChips(+e.target.value)}
-                  className="flex-1 accent-green-500 h-2 cursor-pointer"
+                  className="flex-1 min-w-0 w-0 accent-green-500 h-2 cursor-pointer"
                 />
               </div>
             )}
@@ -1538,7 +1541,7 @@ export default function GamePage() {
 
       {/* ── Pre-action panel — not my turn, there's a bet ────────────────────── */}
       {showPreActionPanel && (
-        <div className="fixed z-30 bottom-3 right-3 sm:w-[240px] bg-[#0a1208]/80 backdrop-blur-md border border-[#1a3320]/60 rounded-2xl p-2.5 shadow-xl">
+        <div className="fixed z-30 bottom-3 right-3 sm:right-5 w-[calc(100vw-24px)] sm:w-[240px] max-w-[calc(100vw-24px)] bg-[#0a1208]/80 backdrop-blur-md border border-[#1a3320]/60 rounded-2xl p-2.5 shadow-xl">
           <p className="text-center text-slate-600 text-[10px] mb-2 font-medium tracking-wide uppercase">Sıra gelmeden seç</p>
           <div className="flex gap-2">
             <button
