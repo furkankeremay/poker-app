@@ -1369,7 +1369,7 @@ export default function GamePage() {
                     isSittingOut={sittingOutIds.has(player.userId)}
                     heroCards={isLocalPlayer}
                     isBot={player.username.startsWith('Bot_')}
-                    onKickBot={user?.isAdmin && player.username.startsWith('Bot_') ? () => void handleKickBot(player.userId) : undefined}
+                    onKickBot={player.username.startsWith('Bot_') ? () => void handleKickBot(player.userId) : undefined}
                   />
                 </div>
               </div>
