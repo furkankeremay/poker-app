@@ -321,6 +321,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
             timestamp: now.toTimeString().slice(0, 5),
             isSystem: true,
           });
+          console.log(`[doNextHand/afk-remove] ${sp.user.username} from ${code}: returned ${chipsToReturn} chips`);
           autoRemovedIds.add(sp.userId);
         } catch (err) {
           console.error(`Auto-remove sit-out error for ${sp.userId}:`, err);
@@ -453,7 +454,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
         return;
       }
 
-      await this.syncChipBalances(updated.players);
+      await this.syncChipBalances(code, updated.players);
       if (stillIn.length === 1 && !this.botService.isBot(stillIn[0].username)) {
         this.server.to(`room:${code}`).emit('game:over', { winner: stillIn[0] });
       } else {
@@ -999,20 +1000,31 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     }
   }
 
-  // Net P&L from a 1 000-chip buy-in is written to User.chipBalance when the game ends
-  private async syncChipBalances(players: GamePlayer[]): Promise<void> {
-    const BUY_IN = 1000;
+  // Return each player's current chip stack to their balance when the game ends naturally.
+  // We check for an existing RoomPlayer record to avoid double-crediting players who already
+  // left via leave/disconnect (those handlers already refunded them when they departed).
+  private async syncChipBalances(roomCode: string, players: GamePlayer[]): Promise<void> {
     await Promise.all(
       players
         .filter(p => !this.botService.isBot(p.username))
-        .map(p =>
-          this.prisma.user
-            .update({
+        .map(async p => {
+          try {
+            const seat = await this.prisma.roomPlayer.findFirst({
+              where: { room: { code: roomCode }, userId: p.userId },
+            });
+            if (!seat) {
+              console.log(`[syncChipBalances] ${p.username} (${roomCode}): no seat record — already left, skipping`);
+              return;
+            }
+            await this.prisma.user.update({
               where: { id: p.userId },
-              data: { chipBalance: { increment: p.chips - BUY_IN } },
-            })
-            .catch(err => console.error('syncChipBalances error:', err))
-        )
+              data: { chipBalance: { increment: p.chips } },
+            });
+            console.log(`[syncChipBalances] ${p.username} (${roomCode}): returned ${p.chips} chips`);
+          } catch (err) {
+            console.error(`[syncChipBalances] error for ${p.username}:`, err);
+          }
+        })
     );
   }
 

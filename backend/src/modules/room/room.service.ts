@@ -151,6 +151,8 @@ export class RoomService {
     const livePlayer = gameState?.players.find(p => p.userId === userId);
     const chipsToReturn = livePlayer?.chips ?? seat.chips;
 
+    console.log(`[leave] ${userId} from ${code}: returning ${chipsToReturn} chips (liveRedis=${!!livePlayer})`);
+
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: userId },
@@ -277,10 +279,16 @@ export class RoomService {
       throw new BadRequestException('Player is not a bot');
     }
 
+    const gameState = await this.redisState.getGameState(room.code).catch(() => null);
+    const livePlayer = gameState?.players.find(p => p.userId === botUserId);
+    const chipsToReturn = livePlayer?.chips ?? seat.chips;
+
+    console.log(`[kickBot] ${seat.user.username} from ${room.code}: returning ${chipsToReturn} chips (liveRedis=${!!livePlayer})`);
+
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: botUserId },
-        data: { chipBalance: { increment: seat.chips } },
+        data: { chipBalance: { increment: chipsToReturn } },
       }),
       this.prisma.roomPlayer.delete({ where: { id: seat.id } }),
     ]);
