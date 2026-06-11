@@ -219,7 +219,7 @@ function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg' }) {
 }
 
 function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -239,6 +239,7 @@ function PlayerSeat({
   onKickBot?: () => void;
   numCards?: number;
   hudStats?: PlayerHudStats;
+  isStraddle?: boolean;
 }) {
   const avatar = player.avatar ?? '🦁';
   const ring = isWinner
@@ -365,6 +366,7 @@ function PlayerSeat({
         )}
 
         {player.isAllIn && <span className="text-orange-400 text-[10px] font-bold">ALL-IN</span>}
+        {isStraddle && <span className="text-cyan-400 text-[9px] font-bold bg-cyan-950/60 border border-cyan-700/50 rounded px-1 py-0.5">STR</span>}
         {isSittingOut && !player.isFolded && (
           <span className="text-amber-400 text-[9px] font-semibold bg-amber-950/70 border border-amber-800/50 rounded-full px-1.5 py-0.5">
             Beklemede
@@ -525,6 +527,7 @@ export default function GamePage() {
   const ritTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [rabbitCards,     setRabbitCards]     = useState<Card[] | null>(null);
   const [rabbitUsed,      setRabbitUsed]      = useState(false);
+  const [straddleOn,      setStraddleOn]      = useState(false);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -773,6 +776,10 @@ export default function GamePage() {
           socketRef.current?.emit('game:next-hand', { roomCode: code });
         }, 3300),
       );
+    });
+
+    socket.on('straddle:toggled', ({ enabled }: { enabled: boolean }) => {
+      setStraddleOn(enabled);
     });
 
     socket.on('rabbit:result', (data: { communityCards?: Card[]; revealedCards?: Card[]; error?: string }) => {
@@ -1698,6 +1705,7 @@ export default function GamePage() {
                     onKickBot={isAdmin && player.username.startsWith('Bot_') ? () => void handleKickBot(player.userId) : undefined}
                     numCards={gameState.gameType === 'omaha' ? 4 : 2}
                     hudStats={!isLocalPlayer ? playerHud[player.userId] : undefined}
+                    isStraddle={gameState.straddlePlayerId === player.userId}
                   />
                 </div>
               </div>
@@ -1916,6 +1924,24 @@ export default function GamePage() {
       >
         💬
       </button>
+
+      {/* Straddle toggle — shown during showdown/countdown, not in tournaments */}
+      {myPlayer && isShowdownActive && !gameState.tournamentId && (
+        <button
+          onClick={() => {
+            setStraddleOn(o => !o);
+            socketRef.current?.emit('game:straddle', { roomCode: code });
+          }}
+          className={`fixed z-40 bottom-5 left-[136px] h-11 px-3 flex items-center rounded-full text-xs font-bold shadow-2xl border transition-colors ${
+            straddleOn
+              ? 'bg-cyan-800 border-cyan-600 text-white'
+              : 'bg-[#0d1a10] border-[#1a3320] text-slate-500 hover:border-cyan-800 hover:text-cyan-400'
+          }`}
+          title="Straddle — sonraki elde 2×BB kör bahis yap"
+        >
+          STR
+        </button>
+      )}
 
       {/* Sit-out toggle — only when seated */}
       {myPlayer && (

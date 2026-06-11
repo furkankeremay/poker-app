@@ -51,6 +51,7 @@ export interface PublicGameState {
   tournamentStart?: number;
   winners?: WinnerInfo[];
   lastAction?: { userId: string; action: string; amount?: number };
+  straddlePlayerId?: string;
 }
 
 export interface ShowdownData {

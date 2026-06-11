@@ -58,6 +58,8 @@ export interface GameState {
   runItTwiceEnabled?: boolean;
   runItTwiceBoard1?: Card[];
   runItTwiceBoard2?: Card[];
+  straddleNextHandUserId?: string;
+  straddlePlayerId?: string;
 }
 
 function clone<T>(v: T): T {
@@ -196,6 +198,26 @@ export function startHand(state: GameState): GameState {
   s.pot = sbAmt + bbAmt;
   s.currentBet = bbAmt;
 
+  // Straddle: UTG posts 2×BB (only with 3+ players, not heads-up)
+  let straddleApplied = false;
+  s.straddlePlayerId = undefined;
+  if (s.straddleNextHandUserId && n >= 3 && !isHeadsUp) {
+    const utgIdx = active[utgPos];
+    const utgPlayer = s.players[utgIdx];
+    if (utgPlayer.userId === s.straddleNextHandUserId && utgPlayer.chips > 0) {
+      const straddleAmt = Math.min(s.bigBlind * 2, utgPlayer.chips);
+      utgPlayer.chips -= straddleAmt;
+      utgPlayer.currentBet = straddleAmt;
+      utgPlayer.totalBet = straddleAmt;
+      if (utgPlayer.chips === 0) utgPlayer.isAllIn = true;
+      s.pot += straddleAmt;
+      s.currentBet = straddleAmt;
+      s.straddlePlayerId = utgPlayer.userId;
+      straddleApplied = true;
+    }
+    s.straddleNextHandUserId = undefined;
+  }
+
   // Deal hole cards — 4 for Omaha, 2 for Hold'em
   const holesToDeal = s.gameType === 'omaha' ? 4 : 2;
   for (const idx of active) {
@@ -204,8 +226,13 @@ export function startHand(state: GameState): GameState {
 
   s.phase = 'PREFLOP';
 
-  // UTG acts first preflop; in heads-up, dealer/SB acts first
-  s.currentPlayerIndex = isHeadsUp ? sbIdx : active[utgPos];
+  // UTG acts first preflop; if straddle: player after UTG acts first; heads-up: SB
+  if (straddleApplied) {
+    const afterUtgPos = (utgPos + 1) % n;
+    s.currentPlayerIndex = active[afterUtgPos];
+  } else {
+    s.currentPlayerIndex = isHeadsUp ? sbIdx : active[utgPos];
+  }
 
   // Edge case: everyone instantly all-in
   const canAct = s.players.filter(p => p.isActive && !p.isAllIn);

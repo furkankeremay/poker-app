@@ -54,6 +54,7 @@ export interface PublicGameState {
   tournamentStart?: number;
   winners?: WinnerInfo[];
   lastAction?: GameState['lastAction'];
+  straddlePlayerId?: string;
 }
 
 const AFK_TIMEOUT_MS = 30_000; // 30 seconds to act before auto-sit-out
@@ -234,6 +235,21 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     } catch (err) {
       client.emit('game:error', { message: err instanceof Error ? err.message : 'Action failed' });
     }
+  }
+
+  @SubscribeMessage('game:straddle')
+  async handleStraddle(client: Socket, data: { roomCode: string }) {
+    const code = (data?.roomCode ?? '').toUpperCase();
+    const userId = client.data.userId as string;
+    const state = await this.redisState.getGameState(code);
+    if (!state) return;
+    if (state.tournamentId) return; // no straddle in tournaments
+    const player = state.players.find(p => p.userId === userId);
+    if (!player || !player.isActive) return;
+    // Toggle: if already set by this player, clear it; otherwise set
+    state.straddleNextHandUserId = state.straddleNextHandUserId === userId ? undefined : userId;
+    await this.redisState.saveGameState(code, state);
+    client.emit('straddle:toggled', { enabled: state.straddleNextHandUserId === userId });
   }
 
   @SubscribeMessage('rabbit:hunt')
@@ -1242,6 +1258,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       tournamentStart: state.tournamentStart,
       winners: state.winners,
       lastAction: state.lastAction,
+      straddlePlayerId: state.straddlePlayerId,
       players: state.players.map(p => ({
         userId: p.userId,
         username: p.username,
