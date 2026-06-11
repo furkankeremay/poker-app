@@ -512,6 +512,7 @@ export default function GamePage() {
   const [actionBadges,    setActionBadges]    = useState<Record<string, { action: string; amount?: number; id: number } | undefined>>({});
   const [chatMessages,    setChatMessages]    = useState<ChatMessage[]>([]);
   const [chatInput,       setChatInput]       = useState('');
+  const [cmdIdx,          setCmdIdx]          = useState(-1);
   const [chatOpen,        setChatOpen]        = useState(false);
   const [muted,           setMuted]           = useState(false);
   const [blindCountdown,  setBlindCountdown]  = useState('');
@@ -1065,6 +1066,55 @@ export default function GamePage() {
     socketRef.current?.emit('chat:message', { roomCode: code, message: msg });
   }, [code]);
 
+  const SLASH_COMMANDS = [
+    { cmd: '/gg',    icon: '👏', desc: 'Good game!' },
+    { cmd: '/nh',    icon: '🎉', desc: 'Nice hand!' },
+    { cmd: '/fold',  icon: '🃏', desc: 'Fold mesajı gönder' },
+    { cmd: '/allin', icon: '💥', desc: 'All-in mesajı gönder' },
+    { cmd: '/flip',  icon: '🪙', desc: 'Yazı-tura at' },
+    { cmd: '/stats', icon: '📊', desc: 'Mevcut istatistikleri gör' },
+  ];
+
+  const cmdSuggestions = chatInput.startsWith('/')
+    ? SLASH_COMMANDS.filter(c => c.cmd.startsWith(chatInput.toLowerCase()))
+    : [];
+
+  function handleChatSubmit(raw: string) {
+    const msg = raw.trim();
+    if (!msg) return;
+    setCmdIdx(-1);
+    if (msg === '/gg')    { sendChat('GG 👏'); setChatInput(''); return; }
+    if (msg === '/nh')    { sendChat('NH 🎉'); setChatInput(''); return; }
+    if (msg === '/fold')  { sendChat('Bu elimi geçiyorum 🃏'); setChatInput(''); return; }
+    if (msg === '/allin') { sendChat('ALL IN! 💥'); setChatInput(''); return; }
+    if (msg === '/flip')  {
+      const result = Math.random() < 0.5 ? 'Yazı! 🔵' : 'Tura! 🟡';
+      sendChat(`/flip → ${result}`); setChatInput(''); return;
+    }
+    if (msg === '/stats') {
+      const hud = playerHud[user?.id ?? ''];
+      const stack = gameState?.players.find(p => p.userId === user?.id)?.chips ?? 0;
+      const statsMsg = hud
+        ? `📊 Stack: ${stack.toLocaleString()} 🪙 | VPIP: ${hud.vpip}% | ${hud.handsPlayed} el`
+        : `📊 Stack: ${stack.toLocaleString()} 🪙`;
+      setChatMessages(prev => [...prev, { id: `local-${Date.now()}`, username: 'System', message: statsMsg, timestamp: new Date().toTimeString().slice(0, 5), isSystem: true }]);
+      setChatInput(''); return;
+    }
+    sendChat(msg);
+    setChatInput('');
+  }
+
+  function handleChatKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (cmdSuggestions.length > 0) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setCmdIdx(i => Math.min(i + 1, cmdSuggestions.length - 1)); return; }
+      if (e.key === 'ArrowUp')   { e.preventDefault(); setCmdIdx(i => Math.max(i - 1, 0)); return; }
+      if (e.key === 'Tab' && cmdIdx >= 0) { e.preventDefault(); setChatInput(cmdSuggestions[cmdIdx].cmd); setCmdIdx(-1); return; }
+      if (e.key === 'Enter' && cmdIdx >= 0) { e.preventDefault(); handleChatSubmit(cmdSuggestions[cmdIdx].cmd); return; }
+    }
+    if (e.key === 'Escape') { setCmdIdx(-1); setChatInput(''); return; }
+    if (e.key === 'Enter') handleChatSubmit(chatInput);
+  }
+
   // ── waiting-room REST actions ──────────────────────────────────────────────
   async function handleSitDown() {
     setSitting(true); setSitError('');
@@ -1441,13 +1491,28 @@ export default function GamePage() {
               <button key={emoji} onClick={() => sendChat(emoji)} className="text-base hover:scale-125 active:scale-95 transition-transform">{emoji}</button>
             ))}
           </div>
-          <div className="flex-none flex gap-1.5 px-2 pb-2 pt-1">
-            <input ref={chatInputRef} value={chatInput} onChange={e => setChatInput(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') { sendChat(chatInput); setChatInput(''); } }}
-              placeholder="Mesaj yaz..." maxLength={200}
-              className="flex-1 min-w-0 bg-[#101e13] border border-[#1a3320] focus:border-[#2a5a30] rounded-lg px-2 py-1.5 text-[11px] text-slate-200 placeholder-slate-600 outline-none transition-colors" />
-            <button onClick={() => { sendChat(chatInput); setChatInput(''); }}
-              className="flex-none bg-green-800 hover:bg-green-700 text-white text-sm font-bold px-2.5 rounded-lg transition-colors">↑</button>
+          <div className="flex-none px-2 pb-2 pt-1 relative">
+            {cmdSuggestions.length > 0 && (
+              <div className="absolute bottom-full left-2 right-2 mb-1 bg-[#0d1a10] border border-[#1a3320] rounded-lg overflow-hidden z-10 shadow-xl">
+                {cmdSuggestions.map((c, i) => (
+                  <button key={c.cmd} onMouseDown={() => { setChatInput(c.cmd); setCmdIdx(-1); }}
+                    className={['w-full px-3 py-1.5 text-left flex items-center gap-2 text-xs transition-colors', i === cmdIdx ? 'bg-green-800/40 text-white' : 'hover:bg-white/5 text-slate-300'].join(' ')}>
+                    <span>{c.icon}</span>
+                    <span className="font-mono text-green-400">{c.cmd}</span>
+                    <span className="text-slate-500 text-[10px]">{c.desc}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="flex gap-1.5">
+              <input ref={chatInputRef} value={chatInput}
+                onChange={e => { setChatInput(e.target.value); setCmdIdx(-1); }}
+                onKeyDown={handleChatKeyDown}
+                placeholder="Mesaj yaz... (/ komutlar)" maxLength={200}
+                className="flex-1 min-w-0 bg-[#101e13] border border-[#1a3320] focus:border-[#2a5a30] rounded-lg px-2 py-1.5 text-[11px] text-slate-200 placeholder-slate-600 outline-none transition-colors" />
+              <button onClick={() => handleChatSubmit(chatInput)}
+                className="flex-none bg-green-800 hover:bg-green-700 text-white text-sm font-bold px-2.5 rounded-lg transition-colors">↑</button>
+            </div>
           </div>
         </div>
 
@@ -2450,27 +2515,36 @@ export default function GamePage() {
         </div>
 
         {/* Text input */}
-        <div className="flex-none flex gap-1.5 px-2 pb-2 pt-1">
-          <input
-            ref={chatInputRef}
-            value={chatInput}
-            onChange={e => setChatInput(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Enter') {
-                sendChat(chatInput);
-                setChatInput('');
-              }
-            }}
-            placeholder="Mesaj yaz..."
-            maxLength={200}
-            className="flex-1 min-w-0 bg-[#101e13] border border-[#1a3320] focus:border-[#2a5a30] rounded-lg px-2 py-1.5 text-[11px] text-slate-200 placeholder-slate-600 outline-none transition-colors"
-          />
-          <button
-            onClick={() => { sendChat(chatInput); setChatInput(''); }}
-            className="flex-none bg-green-800 hover:bg-green-700 active:bg-green-900 text-white text-sm font-bold px-2.5 rounded-lg transition-colors"
-          >
-            ↑
-          </button>
+        <div className="flex-none px-2 pb-2 pt-1 relative">
+          {cmdSuggestions.length > 0 && (
+            <div className="absolute bottom-full left-2 right-2 mb-1 bg-[#0d1a10] border border-[#1a3320] rounded-lg overflow-hidden z-10 shadow-xl">
+              {cmdSuggestions.map((c, i) => (
+                <button key={c.cmd} onMouseDown={() => { setChatInput(c.cmd); setCmdIdx(-1); }}
+                  className={['w-full px-3 py-1.5 text-left flex items-center gap-2 text-xs transition-colors', i === cmdIdx ? 'bg-green-800/40 text-white' : 'hover:bg-white/5 text-slate-300'].join(' ')}>
+                  <span>{c.icon}</span>
+                  <span className="font-mono text-green-400">{c.cmd}</span>
+                  <span className="text-slate-500 text-[10px]">{c.desc}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex gap-1.5">
+            <input
+              ref={chatInputRef}
+              value={chatInput}
+              onChange={e => { setChatInput(e.target.value); setCmdIdx(-1); }}
+              onKeyDown={handleChatKeyDown}
+              placeholder="Mesaj yaz... (/ komutlar)"
+              maxLength={200}
+              className="flex-1 min-w-0 bg-[#101e13] border border-[#1a3320] focus:border-[#2a5a30] rounded-lg px-2 py-1.5 text-[11px] text-slate-200 placeholder-slate-600 outline-none transition-colors"
+            />
+            <button
+              onClick={() => handleChatSubmit(chatInput)}
+              className="flex-none bg-green-800 hover:bg-green-700 active:bg-green-900 text-white text-sm font-bold px-2.5 rounded-lg transition-colors"
+            >
+              ↑
+            </button>
+          </div>
         </div>
       </div>
 
