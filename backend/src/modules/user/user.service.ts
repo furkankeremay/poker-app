@@ -5,6 +5,58 @@ import { PrismaService } from '../../prisma/prisma.service';
 export class UserService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async getLeaderboard() {
+    const users = await this.prisma.user.findMany({
+      where: { username: { not: { startsWith: 'Bot_' } } },
+      select: {
+        id: true,
+        username: true,
+        avatar: true,
+        chipBalance: true,
+        playerStats: { select: { winCount: true, handsPlayed: true, biggestPot: true } },
+        _count: { select: { achievements: true } },
+      },
+    });
+
+    const byChips = [...users]
+      .sort((a, b) => b.chipBalance - a.chipBalance)
+      .slice(0, 20)
+      .map((u, i) => ({
+        rank: i + 1,
+        userId: u.id,
+        username: u.username,
+        avatar: u.avatar,
+        value: u.chipBalance,
+        achievementCount: u._count.achievements,
+      }));
+
+    const byWins = [...users]
+      .sort((a, b) => (b.playerStats?.winCount ?? 0) - (a.playerStats?.winCount ?? 0))
+      .slice(0, 20)
+      .map((u, i) => ({
+        rank: i + 1,
+        userId: u.id,
+        username: u.username,
+        avatar: u.avatar,
+        value: u.playerStats?.winCount ?? 0,
+        achievementCount: u._count.achievements,
+      }));
+
+    const byBiggestPot = [...users]
+      .sort((a, b) => (b.playerStats?.biggestPot ?? 0) - (a.playerStats?.biggestPot ?? 0))
+      .slice(0, 20)
+      .map((u, i) => ({
+        rank: i + 1,
+        userId: u.id,
+        username: u.username,
+        avatar: u.avatar,
+        value: u.playerStats?.biggestPot ?? 0,
+        achievementCount: u._count.achievements,
+      }));
+
+    return { byChips, byWins, byBiggestPot };
+  }
+
   async getAchievements(userId: string) {
     const ACHIEVEMENT_META: Record<string, { label: string; icon: string; description: string }> = {
       FIRST_WIN:    { label: 'İlk Galibiyet',    icon: '🏆', description: 'İlk elini kazan!' },

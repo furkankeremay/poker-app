@@ -485,6 +485,13 @@ export default function LobbyPage() {
           </button>
           <span className="text-slate-400 text-sm hidden sm:block">{user.username}</span>
           <button
+            onClick={() => router.push('/leaderboard')}
+            className="text-slate-400 hover:text-yellow-400 text-sm transition-colors hidden sm:block"
+            title="Sıralama Tablosu"
+          >
+            🏆 Sıralama
+          </button>
+          <button
             onClick={() => { logout(); router.push('/login'); }}
             className="text-slate-500 hover:text-slate-300 text-sm transition-colors"
           >
