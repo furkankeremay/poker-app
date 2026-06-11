@@ -29,4 +29,9 @@ export class CreateRoomDto {
   @IsString()
   @IsIn(['holdem', 'omaha'])
   gameType?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['normal', 'fast', 'turbo'])
+  speed?: string;
 }

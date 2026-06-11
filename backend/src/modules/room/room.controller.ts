@@ -57,6 +57,8 @@ export class RoomController {
         room.smallBlind,
         room.bigBlind,
         (room as { gameType?: string }).gameType ?? 'holdem',
+        undefined, undefined, undefined, undefined, undefined,
+        (room as { speed?: string }).speed ?? 'normal',
       );
     }
 
@@ -102,6 +104,8 @@ export class RoomController {
         room.smallBlind,
         room.bigBlind,
         (room as { gameType?: string }).gameType ?? 'holdem',
+        undefined, undefined, undefined, undefined, undefined,
+        (room as { speed?: string }).speed ?? 'normal',
       );
     }
 
@@ -146,6 +150,8 @@ export class RoomController {
         room.smallBlind,
         room.bigBlind,
         (room as { gameType?: string }).gameType ?? 'holdem',
+        undefined, undefined, undefined, undefined, undefined,
+        (room as { speed?: string }).speed ?? 'normal',
       );
     } else if (midGame && botInfo) {
       await this.gameGateway.addMidGamePlayer(code.toUpperCase(), { ...botInfo, choice: 'post' });

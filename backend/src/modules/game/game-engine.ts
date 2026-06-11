@@ -51,6 +51,7 @@ export interface GameState {
   gameType: string;
   tournamentId?: string;
   tournamentStart?: number;
+  speed?: string;
   isSpinGo?: boolean;
   spinGoMultiplier?: number;
   spinGoPrizePool?: number;
@@ -85,11 +86,13 @@ export function initGame(
   isSpinGo?: boolean,
   spinGoMultiplier?: number,
   spinGoPrizePool?: number,
+  speed?: string,
 ): GameState {
   return {
     gameId,
     roomCode,
     gameType,
+    speed,
     tournamentId,
     tournamentStart,
     isSpinGo,

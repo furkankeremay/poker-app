@@ -48,6 +48,7 @@ export interface PublicGameState {
   minRaise: number;
   handNumber: number;
   gameType: string;
+  speed?: string;
   tournamentId?: string;
   tournamentStart?: number;
   isSpinGo?: boolean;

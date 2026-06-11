@@ -553,6 +553,9 @@ export default function GamePage() {
   const [notePopup, setNotePopup] = useState<{ username: string; x: number; y: number } | null>(null);
   const noteTextRef = useRef<HTMLTextAreaElement | null>(null);
   const [myTables, setMyTables] = useState<{ code: string; name: string; smallBlind: number; bigBlind: number }[]>([]);
+  const [timerPct, setTimerPct] = useState(100);
+  const timerRafRef = useRef<number | null>(null);
+  const timerStartRef = useRef<number>(0);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -1008,22 +1011,43 @@ export default function GamePage() {
     );
   }, [gameState?.communityCards.length, gameState?.handNumber]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── your-turn sound + timer warning at 20 s ──────────────────────────────
+  // ── your-turn sound + timer warning ─────────────────────────────────────
   const turnWarnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!gameState || !user) return;
     const myIdx = gameState.players.findIndex(p => p.userId === user.id);
     const nowMyTurn = myIdx >= 0 && gameState.currentPlayerIndex === myIdx && gameState.phase !== 'SHOWDOWN';
+    const speedTimeouts: Record<string, number> = { normal: 30_000, fast: 15_000, turbo: 8_000 };
+    const totalMs = speedTimeouts[gameState.speed ?? 'normal'] ?? 30_000;
     if (nowMyTurn && !prevIsMyTurnRef.current) {
       sounds.yourTurn();
-      // Server auto-folds after 30 s — warn at 20 s (10 s remaining)
       if (turnWarnTimerRef.current) clearTimeout(turnWarnTimerRef.current);
-      turnWarnTimerRef.current = setTimeout(() => sounds.timerWarning(), 20_000);
+      turnWarnTimerRef.current = setTimeout(() => sounds.timerWarning(), totalMs * 0.67);
     }
     if (!nowMyTurn) {
       if (turnWarnTimerRef.current) { clearTimeout(turnWarnTimerRef.current); turnWarnTimerRef.current = null; }
     }
     prevIsMyTurnRef.current = nowMyTurn;
+  }, [gameState?.currentPlayerIndex, gameState?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── animated countdown timer bar ─────────────────────────────────────────
+  useEffect(() => {
+    if (!gameState || !user) return;
+    const myIdx = gameState.players.findIndex(p => p.userId === user.id);
+    const nowMyTurn = myIdx >= 0 && gameState.currentPlayerIndex === myIdx && gameState.phase !== 'SHOWDOWN';
+    if (timerRafRef.current) cancelAnimationFrame(timerRafRef.current);
+    if (!nowMyTurn) { setTimerPct(100); return; }
+    const speedMs: Record<string, number> = { normal: 30_000, fast: 15_000, turbo: 8_000 };
+    const totalMs = speedMs[gameState.speed ?? 'normal'] ?? 30_000;
+    timerStartRef.current = performance.now();
+    function tick() {
+      const elapsed = performance.now() - timerStartRef.current;
+      const pct = Math.max(0, 100 - (elapsed / totalMs) * 100);
+      setTimerPct(pct);
+      if (pct > 0) timerRafRef.current = requestAnimationFrame(tick);
+    }
+    timerRafRef.current = requestAnimationFrame(tick);
+    return () => { if (timerRafRef.current) cancelAnimationFrame(timerRafRef.current); };
   }, [gameState?.currentPlayerIndex, gameState?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── actions ────────────────────────────────────────────────────────────────
@@ -1964,6 +1988,23 @@ export default function GamePage() {
           </div>
         )}
       </div>
+
+      {/* ── Action timer bar ─────────────────────────────────────────────────── */}
+      {isMyTurn && !isShowdownActive && (
+        <div className="fixed bottom-0 left-0 right-0 z-30 h-1 bg-white/10">
+          <div
+            className="h-full transition-none"
+            style={{
+              width: `${timerPct}%`,
+              background: timerPct > 50
+                ? '#22c55e'
+                : timerPct > 25
+                ? '#eab308'
+                : '#ef4444',
+            }}
+          />
+        </div>
+      )}
 
       {/* ── Action panel — my turn ───────────────────────────────────────────── */}
       {showActionPanel && (() => {

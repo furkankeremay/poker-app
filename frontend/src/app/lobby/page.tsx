@@ -20,6 +20,7 @@ interface CreateForm {
   bigBlind: number;
   maxPlayers: number;
   gameType: 'holdem' | 'omaha';
+  speed: 'normal' | 'fast' | 'turbo';
 }
 
 interface RoomListing {
@@ -28,6 +29,7 @@ interface RoomListing {
   name: string;
   status: 'WAITING' | 'PLAYING';
   gameType: string;
+  speed?: string;
   smallBlind: number;
   bigBlind: number;
   maxPlayers: number;
@@ -113,6 +115,7 @@ const DEFAULT_CREATE: CreateForm = {
   smallBlind: 5,
   bigBlind: 10,
   maxPlayers: 6,
+  speed: 'normal',
   gameType: 'holdem',
 };
 
@@ -1087,6 +1090,33 @@ export default function LobbyPage() {
                     <option value="omaha">Omaha</option>
                   </select>
                 </div>
+                <div className="space-y-1.5">
+                  <label className="block text-sm font-medium text-slate-300">Hız</label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {([
+                      { value: 'normal', label: 'Normal', sub: '30s', color: 'green' },
+                      { value: 'fast',   label: 'Fast',   sub: '15s', color: 'yellow' },
+                      { value: 'turbo',  label: 'Turbo',  sub: '8s',  color: 'red' },
+                    ] as const).map(opt => (
+                      <button
+                        type="button"
+                        key={opt.value}
+                        onClick={() => setCreateForm(f => ({ ...f, speed: opt.value }))}
+                        className={[
+                          'py-2 rounded-lg border text-xs font-semibold transition-colors flex flex-col items-center gap-0.5',
+                          createForm.speed === opt.value
+                            ? opt.color === 'green' ? 'bg-green-800/60 border-green-500 text-white'
+                              : opt.color === 'yellow' ? 'bg-yellow-800/60 border-yellow-500 text-white'
+                              : 'bg-red-800/60 border-red-500 text-white'
+                            : 'bg-[#101e13] border-[#1a3320] text-slate-400 hover:border-slate-500',
+                        ].join(' ')}
+                      >
+                        <span>{opt.label}</span>
+                        <span className="text-[10px] opacity-60">{opt.sub}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <button type="submit" disabled={loading}
                   className="w-full bg-green-700 hover:bg-green-600 disabled:bg-green-900/50 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg transition-colors mt-1">
                   {loading ? 'Oluşturuluyor…' : 'Masa Oluştur'}
@@ -1339,14 +1369,26 @@ function RoomCard({ room, isAdmin, deleting, onView, onDelete }: {
           <p className="text-white font-semibold text-sm truncate">{room.name}</p>
           <p className="text-slate-500 text-xs font-mono mt-0.5">{room.code}</p>
         </div>
-        <span className={[
-          'shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full border',
-          room.gameType === 'omaha'
-            ? 'bg-purple-900/40 border-purple-700/40 text-purple-300'
-            : 'bg-green-900/30 border-green-700/30 text-green-400',
-        ].join(' ')}>
-          {room.gameType === 'omaha' ? 'Omaha' : "Hold'em"}
-        </span>
+        <div className="flex gap-1.5 items-center shrink-0">
+          {room.speed && room.speed !== 'normal' && (
+            <span className={[
+              'text-[10px] font-bold px-2 py-0.5 rounded-full border',
+              room.speed === 'turbo'
+                ? 'bg-red-900/40 border-red-700/40 text-red-300'
+                : 'bg-yellow-900/40 border-yellow-700/40 text-yellow-300',
+            ].join(' ')}>
+              {room.speed === 'turbo' ? '⚡ Turbo' : '⚡ Fast'}
+            </span>
+          )}
+          <span className={[
+            'text-[10px] font-semibold px-2 py-0.5 rounded-full border',
+            room.gameType === 'omaha'
+              ? 'bg-purple-900/40 border-purple-700/40 text-purple-300'
+              : 'bg-green-900/30 border-green-700/30 text-green-400',
+          ].join(' ')}>
+            {room.gameType === 'omaha' ? 'Omaha' : "Hold'em"}
+          </span>
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2 text-center">

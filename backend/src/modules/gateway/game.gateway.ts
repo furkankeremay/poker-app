@@ -52,6 +52,7 @@ export interface PublicGameState {
   minRaise: number;
   handNumber: number;
   gameType: string;
+  speed?: string;
   tournamentId?: string;
   tournamentStart?: number;
   isSpinGo?: boolean;
@@ -62,7 +63,8 @@ export interface PublicGameState {
   straddlePlayerId?: string;
 }
 
-const AFK_TIMEOUT_MS = 30_000; // 30 seconds to act before auto-sit-out
+const SPEED_TIMEOUTS: Record<string, number> = { normal: 30_000, fast: 15_000, turbo: 8_000 };
+const AFK_TIMEOUT_MS = 30_000; // fallback
 
 @WebSocketGateway({
   cors: {
@@ -694,8 +696,9 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     isSpinGo?: boolean,
     spinGoMultiplier?: number,
     spinGoPrizePool?: number,
+    speed?: string,
   ): Promise<void> {
-    const state = initGame(players, smallBlind, bigBlind, gameId, roomCode, gameType, tournamentId, tournamentStart, isSpinGo, spinGoMultiplier, spinGoPrizePool);
+    const state = initGame(players, smallBlind, bigBlind, gameId, roomCode, gameType, tournamentId, tournamentStart, isSpinGo, spinGoMultiplier, spinGoPrizePool, speed);
     const hand = startHand(state);
     await this.redisState.saveGameState(roomCode, hand);
     this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(hand));
@@ -958,7 +961,8 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     if (state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
     const current = state.players[state.currentPlayerIndex];
     if (!current || this.botService.isBot(current.username)) return;
-    const timer = setTimeout(() => void this.handleHumanTimeout(code, current.userId), AFK_TIMEOUT_MS);
+    const timeoutMs = SPEED_TIMEOUTS[state.speed ?? 'normal'] ?? AFK_TIMEOUT_MS;
+    const timer = setTimeout(() => void this.handleHumanTimeout(code, current.userId), timeoutMs);
     this.humanTurnTimers.set(code, timer);
   }
 
@@ -1331,6 +1335,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       minRaise: state.minRaise,
       handNumber: state.handNumber,
       gameType: state.gameType ?? 'holdem',
+      speed: state.speed,
       tournamentId: state.tournamentId,
       tournamentStart: state.tournamentStart,
       isSpinGo: state.isSpinGo,

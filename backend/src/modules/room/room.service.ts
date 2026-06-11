@@ -39,6 +39,7 @@ export class RoomService {
         bigBlind: dto.bigBlind,
         maxPlayers: dto.maxPlayers,
         gameType: dto.gameType ?? 'holdem',
+        speed: dto.speed ?? 'normal',
       },
       include: ROOM_INCLUDE,
     });
@@ -244,6 +245,7 @@ export class RoomService {
       name: r.name,
       status: r.status,
       gameType: r.gameType,
+      speed: r.speed,
       smallBlind: r.smallBlind,
       bigBlind: r.bigBlind,
       maxPlayers: r.maxPlayers,
