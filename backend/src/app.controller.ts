@@ -14,4 +14,9 @@ export class AppController {
   health(): { status: string } {
     return { status: 'ok' };
   }
+
+  @Get('stats/public')
+  getPublicStats() {
+    return this.appService.getPublicStats();
+  }
 }
