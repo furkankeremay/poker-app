@@ -513,10 +513,11 @@ export default function LobbyPage() {
           <span className="text-slate-400 text-sm hidden sm:block">{user.username}</span>
           <button
             onClick={() => router.push('/leaderboard')}
-            className="text-slate-400 hover:text-yellow-400 text-sm transition-colors hidden sm:block"
+            className="text-slate-400 hover:text-yellow-400 text-sm transition-colors"
             title="Sıralama Tablosu"
           >
-            🏆 Sıralama
+            <span className="hidden sm:inline">🏆 Sıralama</span>
+            <span className="sm:hidden text-lg leading-none">🏆</span>
           </button>
           <button
             onClick={() => { logout(); router.push('/login'); }}
@@ -563,22 +564,23 @@ export default function LobbyPage() {
         {/* Active Tables */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {/* Tabs */}
-          <div className="flex items-center gap-1 mb-4 bg-[#0a150c] border border-[#1a3320] rounded-xl p-1 w-fit">
+          <div className="overflow-x-auto pb-1 mb-4 -mx-1 px-1">
+            <div className="flex items-center gap-1 bg-[#0a150c] border border-[#1a3320] rounded-xl p-1 w-max min-w-full sm:w-fit">
             <button
               onClick={() => setActiveTab('holdem')}
               className={[
-                'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors',
+                'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap',
                 activeTab === 'holdem'
                   ? 'bg-green-700 text-white'
                   : 'text-slate-400 hover:text-slate-200',
               ].join(' ')}
             >
-              Texas Hold&apos;em
+              Hold&apos;em
             </button>
             <button
               onClick={() => setActiveTab('omaha')}
               className={[
-                'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors',
+                'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap',
                 activeTab === 'omaha'
                   ? 'bg-purple-700 text-white'
                   : 'text-slate-400 hover:text-slate-200',
@@ -589,7 +591,7 @@ export default function LobbyPage() {
             <button
               onClick={() => setActiveTab('tournaments')}
               className={[
-                'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors',
+                'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap',
                 activeTab === 'tournaments'
                   ? 'bg-amber-700 text-white'
                   : 'text-slate-400 hover:text-slate-200',
@@ -600,19 +602,19 @@ export default function LobbyPage() {
             <button
               onClick={() => setActiveTab('spinGo')}
               className={[
-                'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5',
+                'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap',
                 activeTab === 'spinGo'
                   ? 'bg-rose-700 text-white'
                   : 'text-slate-400 hover:text-slate-200',
               ].join(' ')}
             >
-              🎰 Spin & Go
+              🎰 Spin
               {joinedSpinGo && <span className="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" />}
             </button>
             <button
               onClick={() => setActiveTab('achievements')}
               className={[
-                'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5',
+                'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap',
                 activeTab === 'achievements'
                   ? 'bg-yellow-700 text-white'
                   : 'text-slate-400 hover:text-slate-200',
@@ -621,8 +623,9 @@ export default function LobbyPage() {
               🎖 Başarımlar
               {achievements.length > 0 && <span className="text-xs bg-yellow-600/60 text-yellow-200 rounded-full px-1.5 py-0.5 leading-none">{achievements.length}</span>}
             </button>
-            <div className="ml-3 text-slate-600 text-xs pr-2">
+            <div className="ml-2 text-slate-600 text-xs pr-2 hidden sm:block">
               {(roomsLoading || tournamentsLoading) ? 'Yenileniyor…' : 'Otomatik 5s'}
+            </div>
             </div>
           </div>
 
@@ -1257,7 +1260,7 @@ export default function LobbyPage() {
       {/* ── Spin & Go Multiplier Reveal Overlay ── */}
       {spinGoReveal && (
         <div className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-[#1a0a0a] border border-rose-800/60 rounded-2xl p-8 flex flex-col items-center gap-5 shadow-2xl w-72 text-center">
+          <div className="bg-[#1a0a0a] border border-rose-800/60 rounded-2xl p-8 flex flex-col items-center gap-5 shadow-2xl w-full max-w-xs mx-4 text-center">
             <p className="text-rose-300 text-sm font-semibold uppercase tracking-widest">Spin & Go</p>
             <p className="text-slate-400 text-sm">Buy-in: {spinGoReveal.buyIn} çip × 3 oyuncu</p>
 
