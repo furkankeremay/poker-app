@@ -550,6 +550,7 @@ export default function GamePage() {
   const [playerNotes, setPlayerNotes] = useState<Record<string, string>>({});
   const [notePopup, setNotePopup] = useState<{ username: string; x: number; y: number } | null>(null);
   const noteTextRef = useRef<HTMLTextAreaElement | null>(null);
+  const [myTables, setMyTables] = useState<{ code: string; name: string; smallBlind: number; bigBlind: number }[]>([]);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -576,6 +577,19 @@ export default function GamePage() {
   useEffect(() => {
     if (mounted && !token) router.replace('/login');
   }, [mounted, token, router]);
+
+  // ── fetch my other tables for multi-table switcher ────────────────────────
+  useEffect(() => {
+    if (!token) return;
+    const fetchMyTables = () => {
+      api.get<{ code: string; name: string; smallBlind: number; bigBlind: number }[]>('/rooms/my-tables')
+        .then(({ data }) => setMyTables(data.filter(t => t.code !== code?.toUpperCase())))
+        .catch(() => {});
+    };
+    fetchMyTables();
+    const interval = setInterval(fetchMyTables, 10_000);
+    return () => clearInterval(interval);
+  }, [token, code]);
 
   // ── fetch room data (maxPlayers for ghost seats; full data when waiting) ────
   useEffect(() => {
@@ -2184,6 +2198,23 @@ export default function GamePage() {
                 <p className="text-purple-200 text-sm font-bold">+{t.amount} çip kazandın!</p>
               </div>
             </div>
+          ))}
+        </div>
+      )}
+
+      {/* ── Multi-table mini-preview bar ────────────────────────────────────── */}
+      {myTables.length > 0 && (
+        <div className="fixed bottom-0 left-0 right-0 z-40 flex items-center gap-2 px-3 py-1.5 bg-[#060d08]/95 backdrop-blur-sm border-t border-[#1a3320] overflow-x-auto">
+          <span className="text-slate-600 text-[10px] shrink-0 mr-1">Diğer Masalar:</span>
+          {myTables.map(t => (
+            <button
+              key={t.code}
+              onClick={() => router.push(`/room/${t.code}/game`)}
+              className="shrink-0 flex flex-col items-start gap-0.5 bg-[#0d1a10] border border-[#1a3320] hover:border-green-700/60 rounded-lg px-3 py-1 transition-colors"
+            >
+              <span className="text-white text-[11px] font-semibold leading-none">{t.name}</span>
+              <span className="text-slate-500 text-[9px] leading-none">{t.smallBlind}/{t.bigBlind} · {t.code}</span>
+            </button>
           ))}
         </div>
       )}

@@ -54,11 +54,6 @@ export class RoomService {
     const already = room.roomPlayers.find(p => p.userId === userId);
     if (already) throw new BadRequestException('Already seated');
 
-    const seatElsewhere = await this.prisma.roomPlayer.findFirst({ where: { userId } });
-    if (seatElsewhere) {
-      throw new ForbiddenException('Zaten bir masada oturuyorsunuz. Önce o masadan ayrılın.');
-    }
-
     if (room.roomPlayers.length >= room.maxPlayers) {
       throw new BadRequestException('Room is full');
     }
@@ -234,7 +229,7 @@ export class RoomService {
     return { room: updatedRoom, game };
   }
 
-  async listRooms() {
+  async listRooms(userId?: string) {
     const rooms = await this.prisma.room.findMany({
       where: { status: { in: ['WAITING', 'PLAYING'] } },
       orderBy: [{ smallBlind: 'asc' }, { maxPlayers: 'asc' }],
@@ -254,6 +249,7 @@ export class RoomService {
       maxPlayers: r.maxPlayers,
       playerCount: r.roomPlayers.length,
       hostUsername: r.host.username,
+      isSeatedHere: userId ? r.roomPlayers.some(p => p.userId === userId) : false,
     }));
   }
 
@@ -463,6 +459,22 @@ export class RoomService {
         holeCards: JSON.parse(p.holeCards) as string[],
         chipDelta: p.chipDelta,
       })),
+    }));
+  }
+
+  async getMyTables(userId: string) {
+    const seats = await this.prisma.roomPlayer.findMany({
+      where: { userId },
+      include: { room: { select: { code: true, name: true, status: true, smallBlind: true, bigBlind: true, gameType: true } } },
+    });
+    return seats.map(s => ({
+      code: s.room.code,
+      name: s.room.name,
+      status: s.room.status,
+      smallBlind: s.room.smallBlind,
+      bigBlind: s.room.bigBlind,
+      gameType: s.room.gameType,
+      chips: s.chips,
     }));
   }
 

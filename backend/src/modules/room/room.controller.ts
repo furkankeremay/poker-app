@@ -25,8 +25,13 @@ export class RoomController {
   ) {}
 
   @Get()
-  listRooms() {
-    return this.roomService.listRooms();
+  listRooms(@CurrentUser() user: AuthenticatedUser) {
+    return this.roomService.listRooms(user.userId);
+  }
+
+  @Get('my-tables')
+  getMyTables(@CurrentUser() user: AuthenticatedUser) {
+    return this.roomService.getMyTables(user.userId);
   }
 
   @Post('quick-seat')

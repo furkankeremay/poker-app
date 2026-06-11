@@ -31,6 +31,7 @@ interface RoomListing {
   maxPlayers: number;
   playerCount: number;
   hostUsername: string;
+  isSeatedHere: boolean;
 }
 
 interface UserStats {
@@ -1214,9 +1215,14 @@ function RoomCard({ room, isAdmin, deleting, onView, onDelete }: {
       <div className="flex gap-2">
         <button
           onClick={onView}
-          className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-green-800 hover:bg-green-700 active:bg-green-900 text-white"
+          className={[
+            'flex-1 py-2 rounded-lg text-sm font-semibold transition-colors',
+            room.isSeatedHere
+              ? 'bg-yellow-700 hover:bg-yellow-600 active:bg-yellow-800 text-white'
+              : 'bg-green-800 hover:bg-green-700 active:bg-green-900 text-white',
+          ].join(' ')}
         >
-          Masayı Aç
+          {room.isSeatedHere ? '↩ Masaya Dön' : 'Masayı Aç'}
         </button>
         {isAdmin && (
           <button
