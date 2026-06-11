@@ -23,6 +23,7 @@ model User {
   roomPlayers        RoomPlayer[]
   gamePlayers        GamePlayer[]
   tournamentPlayers  TournamentPlayer[]
+  spinGoPlayers      SpinGoPlayer[]
 }
 
 model Room {
@@ -113,6 +114,29 @@ model TournamentPlayer {
   user       User       @relation(fields: [userId], references: [id])
 
   @@unique([tournamentId, userId])
+}
+
+model SpinGoGame {
+  id         String    @id @default(uuid())
+  status     String    @default("WAITING")
+  buyIn      Int
+  multiplier Int?
+  prizePool  Int       @default(0)
+  roomCode   String?
+  createdAt  DateTime  @default(now())
+
+  players SpinGoPlayer[]
+}
+
+model SpinGoPlayer {
+  id       String @id @default(uuid())
+  spinGoId String
+  userId   String
+
+  spinGo SpinGoGame @relation(fields: [spinGoId], references: [id], onDelete: Cascade)
+  user   User       @relation(fields: [userId], references: [id])
+
+  @@unique([spinGoId, userId])
 }
 
 model GamePlayer {

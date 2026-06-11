@@ -10,6 +10,7 @@ import { TournamentModule } from './modules/tournament/tournament.module';
 import { HiloModule } from './modules/hilo/hilo.module';
 import { BlackjackModule } from './modules/blackjack/blackjack.module';
 import { RouletteModule } from './modules/roulette/roulette.module';
+import { SpinGoModule } from './modules/spin-go/spin-go.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { RouletteModule } from './modules/roulette/roulette.module';
     HiloModule,
     BlackjackModule,
     RouletteModule,
+    SpinGoModule,
   ],
   controllers: [AppController],
   providers: [AppService],

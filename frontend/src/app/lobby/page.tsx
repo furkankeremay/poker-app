@@ -39,6 +39,21 @@ interface UserStats {
   handsPlayed: number;
 }
 
+interface SpinGoSlot {
+  buyIn: number;
+  playerCount: number;
+  spinGoId: string | null;
+}
+
+interface SpinGoReveal {
+  spinGoId: string;
+  multiplier: number;
+  prizePool: number;
+  buyIn: number;
+  phase: 'spinning' | 'result';
+  roomCode: string | null;
+}
+
 interface Tournament {
   id: string;
   name: string;
@@ -123,10 +138,15 @@ export default function LobbyPage() {
 
   const [rooms, setRooms] = useState<RoomListing[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'holdem' | 'omaha' | 'tournaments'>('holdem');
+  const [activeTab, setActiveTab] = useState<'holdem' | 'omaha' | 'tournaments' | 'spinGo'>('holdem');
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [tournamentsLoading, setTournamentsLoading] = useState(false);
   const [registeringId, setRegisteringId] = useState<string | null>(null);
+  const [spinGoSlots, setSpinGoSlots] = useState<SpinGoSlot[]>([]);
+  const [spinGoLoading, setSpinGoLoading] = useState(false);
+  const [joinedSpinGo, setJoinedSpinGo] = useState<{ spinGoId: string; buyIn: number } | null>(null);
+  const [spinGoReveal, setSpinGoReveal] = useState<SpinGoReveal | null>(null);
+  const spinGoPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [stats, setStats] = useState<UserStats | null>(null);
   const [buyingChips, setBuyingChips] = useState(false);
 
@@ -175,14 +195,29 @@ export default function LobbyPage() {
     }
   }, []);
 
+  const fetchSpinGoLobby = useCallback(async () => {
+    setSpinGoLoading(true);
+    try {
+      const { data } = await api.get<SpinGoSlot[]>('/spin-go/lobby');
+      setSpinGoSlots(data);
+    } catch { /* silently ignore */ } finally {
+      setSpinGoLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!mounted || !token) return;
     fetchRooms();
     fetchStats();
     fetchTournaments();
-    refreshTimerRef.current = setInterval(() => { void fetchRooms(); void fetchTournaments(); }, 5000);
+    fetchSpinGoLobby();
+    refreshTimerRef.current = setInterval(() => {
+      void fetchRooms();
+      void fetchTournaments();
+      if (!joinedSpinGo) void fetchSpinGoLobby();
+    }, 5000);
     return () => { if (refreshTimerRef.current) clearInterval(refreshTimerRef.current); };
-  }, [mounted, token, fetchRooms, fetchStats, fetchTournaments]);
+  }, [mounted, token, fetchRooms, fetchStats, fetchTournaments, fetchSpinGoLobby, joinedSpinGo]);
 
   if (!mounted || !user) return null;
 
@@ -280,6 +315,57 @@ export default function LobbyPage() {
       const { data } = await api.post<{ chipBalance: number }>('/user/buy-chips');
       setStats(prev => prev ? { ...prev, chipBalance: data.chipBalance } : null);
     } catch (err) { alert(extractErrMsg(err)); } finally { setBuyingChips(false); }
+  }
+
+  async function handleJoinSpinGo(buyIn: number) {
+    try {
+      const { data } = await api.post<{ spinGoId: string; playerCount: number; status: string }>('/spin-go/join', { buyIn });
+      setJoinedSpinGo({ spinGoId: data.spinGoId, buyIn });
+      void fetchStats();
+      // Start polling for game start
+      if (spinGoPollRef.current) clearInterval(spinGoPollRef.current);
+      spinGoPollRef.current = setInterval(() => void pollSpinGoStatus(data.spinGoId), 1000);
+    } catch (err) {
+      alert(extractErrMsg(err));
+    }
+  }
+
+  async function pollSpinGoStatus(spinGoId: string) {
+    try {
+      const { data } = await api.get<{ status: string; multiplier: number | null; prizePool: number; roomCode: string | null; buyIn: number }>(`/spin-go/status/${spinGoId}`);
+      if (data.status === 'STARTING' && data.multiplier) {
+        if (spinGoPollRef.current) clearInterval(spinGoPollRef.current);
+        spinGoPollRef.current = null;
+        setSpinGoReveal({ spinGoId, multiplier: data.multiplier, prizePool: data.prizePool, buyIn: data.buyIn, phase: 'spinning', roomCode: null });
+        // After 3.5s switch to result phase
+        setTimeout(() => {
+          setSpinGoReveal(prev => prev ? { ...prev, phase: 'result' } : null);
+        }, 3500);
+      } else if (data.status === 'PLAYING' && data.roomCode) {
+        if (spinGoPollRef.current) clearInterval(spinGoPollRef.current);
+        spinGoPollRef.current = null;
+        setSpinGoReveal(prev => prev ? { ...prev, roomCode: data.roomCode, phase: 'result' } : null);
+        setTimeout(() => {
+          router.push(`/room/${data.roomCode!}/game`);
+          setJoinedSpinGo(null);
+          setSpinGoReveal(null);
+        }, 2000);
+      }
+    } catch { /* ignore */ }
+  }
+
+  async function handleLeaveSpinGo() {
+    if (!joinedSpinGo) return;
+    try {
+      await api.delete(`/spin-go/leave/${joinedSpinGo.spinGoId}`);
+      if (spinGoPollRef.current) clearInterval(spinGoPollRef.current);
+      spinGoPollRef.current = null;
+      setJoinedSpinGo(null);
+      void fetchSpinGoLobby();
+      void fetchStats();
+    } catch (err) {
+      alert(extractErrMsg(err));
+    }
   }
 
   async function handleBonusChips() {
@@ -417,12 +503,77 @@ export default function LobbyPage() {
             >
               Turnuvalar
             </button>
+            <button
+              onClick={() => setActiveTab('spinGo')}
+              className={[
+                'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5',
+                activeTab === 'spinGo'
+                  ? 'bg-rose-700 text-white'
+                  : 'text-slate-400 hover:text-slate-200',
+              ].join(' ')}
+            >
+              🎰 Spin & Go
+              {joinedSpinGo && <span className="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" />}
+            </button>
             <div className="ml-3 text-slate-600 text-xs pr-2">
               {(roomsLoading || tournamentsLoading) ? 'Yenileniyor…' : 'Otomatik 5s'}
             </div>
           </div>
 
-          {activeTab === 'tournaments' ? (
+          {activeTab === 'spinGo' ? (
+            <div className="space-y-4">
+              <div className="bg-[#1a0a0a] border border-rose-900/40 rounded-xl p-4">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-xl">🎰</span>
+                  <span className="text-white font-bold">Spin & Go</span>
+                  <span className="text-rose-400 text-xs font-semibold px-2 py-0.5 bg-rose-900/30 border border-rose-800/40 rounded-full">Hyper-Turbo</span>
+                </div>
+                <p className="text-slate-400 text-xs">3 oyuncu · 500 çip başlangıç · Kazanan her şeyi alır · Çarpan: 2x–100x</p>
+              </div>
+
+              {joinedSpinGo ? (
+                <div className="bg-[#0d1a10] border border-yellow-700/40 rounded-xl p-5 flex flex-col items-center gap-3 text-center">
+                  <div className="text-4xl animate-spin" style={{ animationDuration: '2s' }}>🎰</div>
+                  <p className="text-yellow-300 font-semibold">Oyuncu bekleniyor…</p>
+                  <p className="text-slate-400 text-sm">Buy-in: <span className="text-yellow-400 font-bold">{joinedSpinGo.buyIn} çip</span></p>
+                  <button
+                    onClick={() => void handleLeaveSpinGo()}
+                    className="mt-1 px-4 py-2 rounded-xl text-sm font-semibold border border-red-900/50 text-red-400 hover:bg-red-950/30 transition-colors"
+                  >
+                    Çıkış
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {(spinGoLoading && spinGoSlots.length === 0 ? [50, 100, 250, 500].map(b => ({ buyIn: b, playerCount: 0, spinGoId: null })) : spinGoSlots).map(slot => (
+                    <div key={slot.buyIn} className="bg-[#0d1a10] border border-[#1a3320] rounded-xl p-4 flex flex-col items-center gap-3 hover:border-rose-800/50 transition-colors">
+                      <div className="text-3xl">🎰</div>
+                      <div className="text-center">
+                        <p className="text-white font-bold text-lg">{slot.buyIn} çip</p>
+                        <p className="text-slate-500 text-xs">buy-in</p>
+                      </div>
+                      <div className="flex gap-1.5">
+                        {[0, 1, 2].map(i => (
+                          <div
+                            key={i}
+                            className={`w-3 h-3 rounded-full border ${i < slot.playerCount ? 'bg-green-500 border-green-400' : 'bg-slate-700 border-slate-600'}`}
+                          />
+                        ))}
+                      </div>
+                      <p className="text-slate-400 text-xs">{slot.playerCount}/3 oyuncu</p>
+                      <button
+                        onClick={() => void handleJoinSpinGo(slot.buyIn)}
+                        disabled={!user || (user.chipBalance ?? 0) < slot.buyIn}
+                        className="w-full py-2 rounded-lg text-sm font-bold bg-rose-700 hover:bg-rose-600 text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        Katıl
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : activeTab === 'tournaments' ? (
             (() => {
               if (tournaments.length === 0 && !tournamentsLoading) {
                 return (
@@ -856,6 +1007,34 @@ export default function LobbyPage() {
                 <p className="text-yellow-400 font-semibold">Bugün zaten aldın! Yarın tekrar gel.</p>
                 <button onClick={closeModal} className="mt-3 text-slate-400 hover:text-slate-200 text-sm transition-colors">Kapat</button>
               </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Spin & Go Multiplier Reveal Overlay ── */}
+      {spinGoReveal && (
+        <div className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center z-50">
+          <div className="bg-[#1a0a0a] border border-rose-800/60 rounded-2xl p-8 flex flex-col items-center gap-5 shadow-2xl w-72 text-center">
+            <p className="text-rose-300 text-sm font-semibold uppercase tracking-widest">Spin & Go</p>
+            <p className="text-slate-400 text-sm">Buy-in: {spinGoReveal.buyIn} çip × 3 oyuncu</p>
+
+            {spinGoReveal.phase === 'spinning' ? (
+              <>
+                <div className="text-7xl animate-spin" style={{ animationDuration: '0.5s' }}>🎰</div>
+                <p className="text-yellow-400 font-bold text-lg animate-pulse">Çarpan belirleniyor…</p>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-col items-center gap-2 bj-result-in">
+                  <div className="text-7xl font-black text-yellow-400">{spinGoReveal.multiplier}x</div>
+                  <div className="text-4xl font-black text-white">{spinGoReveal.prizePool.toLocaleString()} çip</div>
+                  <p className="text-green-400 text-sm font-semibold">ödül havuzu</p>
+                </div>
+                <p className="text-slate-400 text-sm animate-pulse">
+                  {spinGoReveal.roomCode ? 'Masaya yönlendiriliyorsunuz…' : 'Oyun başlıyor…'}
+                </p>
+              </>
             )}
           </div>
         </div>
