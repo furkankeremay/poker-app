@@ -979,6 +979,9 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     try {
       const winnerIds = state.winners.map(w => w.userId);
       const winnerAmounts = new Map(state.winners.map(w => [w.userId, w.amount]));
+      const potTotal = state.winners.reduce((sum, w) => sum + w.amount, 0);
+      const vpipSet = new Set(state.vpipPlayerIds ?? []);
+      const pfrSet = new Set(state.pfrPlayerIds ?? []);
 
       await Promise.all([
         // Persist final chip counts on GamePlayer records
@@ -1002,7 +1005,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
           data: {
             roomCode: state.roomCode,
             handNumber: state.handNumber,
-            pot: state.pot + state.winners.reduce((s, w) => s + w.amount, 0),
+            pot: state.pot + potTotal,
             winnerIds: JSON.stringify(winnerIds),
             winnerNames: JSON.stringify(state.winners.map(w => w.username)),
             communityCards: JSON.stringify(state.communityCards),
@@ -1020,7 +1023,49 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
             },
           },
         }),
+        // Upsert PlayerStats for each active player
+        ...state.players
+          .filter(p => p.isActive && !p.username.startsWith('Bot_'))
+          .map(p => {
+            const wonAmount = winnerAmounts.get(p.userId) ?? 0;
+            const isWinner = wonAmount > 0;
+            const lostAmount = Math.max(0, p.totalBet - wonAmount);
+            return this.prisma.playerStats.upsert({
+              where: { userId: p.userId },
+              create: {
+                userId: p.userId,
+                handsPlayed: 1,
+                vpipCount: vpipSet.has(p.userId) ? 1 : 0,
+                pfrCount: pfrSet.has(p.userId) ? 1 : 0,
+                winCount: isWinner ? 1 : 0,
+                totalWon: wonAmount,
+                totalLost: lostAmount,
+                biggestPot: isWinner ? potTotal : 0,
+              },
+              update: {
+                handsPlayed: { increment: 1 },
+                ...(vpipSet.has(p.userId) && { vpipCount: { increment: 1 } }),
+                ...(pfrSet.has(p.userId) && { pfrCount: { increment: 1 } }),
+                ...(isWinner && { winCount: { increment: 1 } }),
+                ...(wonAmount > 0 && { totalWon: { increment: wonAmount } }),
+                ...(lostAmount > 0 && { totalLost: { increment: lostAmount } }),
+              },
+            });
+          }),
       ]);
+
+      // Update biggestPot for winners where this pot exceeds their record
+      if (potTotal > 0 && winnerIds.length > 0) {
+        await Promise.all(
+          winnerIds.map(uid =>
+            this.prisma.$executeRaw`
+              UPDATE "PlayerStats"
+              SET "biggestPot" = ${potTotal}
+              WHERE "userId" = ${uid} AND "biggestPot" < ${potTotal}
+            `
+          )
+        );
+      }
     } catch (err) {
       console.error('persistShowdownResult error:', err);
     }

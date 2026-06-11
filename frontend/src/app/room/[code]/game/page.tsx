@@ -23,6 +23,12 @@ interface HandHistoryEntry {
   players: { userId: string; username: string; holeCards: string[]; chipDelta: number }[];
 }
 
+interface PlayerHudStats {
+  userId: string;
+  handsPlayed: number;
+  vpip: number;
+}
+
 // ─── constants ────────────────────────────────────────────────────────────────
 
 // Symmetric seat positions: rx=36%, ry=38% around the oval center (50%,50%).
@@ -202,7 +208,7 @@ function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg' }) {
 }
 
 function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -221,6 +227,7 @@ function PlayerSeat({
   isBot?: boolean;
   onKickBot?: () => void;
   numCards?: number;
+  hudStats?: PlayerHudStats;
 }) {
   const avatar = player.avatar ?? '🦁';
   const ring = isWinner
@@ -303,6 +310,17 @@ function PlayerSeat({
           )}
           <span className="max-w-18 truncate">{player.username}</span>
         </div>
+        {/* HUD stats — shown for opponents when we have data */}
+        {!isMe && hudStats && hudStats.handsPlayed > 0 && (
+          <div className="flex items-center gap-1 text-[9px] font-mono text-slate-400">
+            <span className="bg-slate-900/80 border border-slate-700 rounded px-1 py-0.5 leading-none">
+              {hudStats.handsPlayed}h
+            </span>
+            <span className="bg-slate-900/80 border border-slate-700 rounded px-1 py-0.5 leading-none">
+              {hudStats.vpip}%
+            </span>
+          </div>
+        )}
 
         {/* Thinking indicator — animated dots while bot is deciding */}
         {isThinking && (
@@ -490,6 +508,7 @@ export default function GamePage() {
   const [pendingAction,   setPendingAction]   = useState<'fold' | 'call' | null>(null);
   const [handHistoryOpen, setHandHistoryOpen] = useState(false);
   const [handHistory,     setHandHistory]     = useState<HandHistoryEntry[]>([]);
+  const [playerHud,       setPlayerHud]       = useState<Record<string, PlayerHudStats>>({});
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -588,6 +607,7 @@ export default function GamePage() {
     socket.on('game:state', (state: PublicGameState) => {
       setWaitingRoom(null);
       setThinkingBotId(null);
+      if (state.phase === 'PREFLOP' && state.handNumber === 1) void fetchPlayerStats();
 
       // Bet chip animation: fire when someone calls/bets/raises
       if (state.lastAction) {
@@ -723,6 +743,9 @@ export default function GamePage() {
       sounds.countdown();
       showdownTimers.current.push(setTimeout(() => { setShowdown(s => s ? { ...s, countdown: 2 } : s); sounds.countdown(); }, 1100));
       showdownTimers.current.push(setTimeout(() => { setShowdown(s => s ? { ...s, countdown: 1 } : s); sounds.countdown(); }, 2100));
+
+      // Refresh HUD stats after hand ends
+      void fetchPlayerStats();
 
       // Auto-advance to next hand
       showdownTimers.current.push(
@@ -966,6 +989,15 @@ export default function GamePage() {
     try {
       const { data } = await api.get<HandHistoryEntry[]>(`/rooms/${code}/hand-history`);
       setHandHistory(data);
+    } catch { /* ignore */ }
+  }
+
+  async function fetchPlayerStats() {
+    try {
+      const { data } = await api.get<PlayerHudStats[]>(`/rooms/${code}/player-stats`);
+      const map: Record<string, PlayerHudStats> = {};
+      for (const s of data) map[s.userId] = s;
+      setPlayerHud(map);
     } catch { /* ignore */ }
   }
 
@@ -1569,6 +1601,7 @@ export default function GamePage() {
                     isBot={player.username.startsWith('Bot_')}
                     onKickBot={isAdmin && player.username.startsWith('Bot_') ? () => void handleKickBot(player.userId) : undefined}
                     numCards={gameState.gameType === 'omaha' ? 4 : 2}
+                    hudStats={!isLocalPlayer ? playerHud[player.userId] : undefined}
                   />
                 </div>
               </div>

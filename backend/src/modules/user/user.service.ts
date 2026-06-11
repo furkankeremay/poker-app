@@ -8,13 +8,22 @@ export class UserService {
   async getStats(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { username: true, chipBalance: true },
+      select: { username: true, chipBalance: true, playerStats: true },
     });
     if (!user) throw new NotFoundException('User not found');
 
-    const handsPlayed = await this.prisma.gamePlayer.count({ where: { userId } });
-
-    return { username: user.username, chipBalance: user.chipBalance, handsPlayed };
+    const ps = user.playerStats;
+    return {
+      username: user.username,
+      chipBalance: user.chipBalance,
+      handsPlayed: ps?.handsPlayed ?? 0,
+      vpip: ps && ps.handsPlayed > 0 ? Math.round((ps.vpipCount / ps.handsPlayed) * 100) : 0,
+      pfr: ps && ps.handsPlayed > 0 ? Math.round((ps.pfrCount / ps.handsPlayed) * 100) : 0,
+      winRate: ps && ps.handsPlayed > 0 ? Math.round((ps.winCount / ps.handsPlayed) * 100) : 0,
+      totalWon: ps?.totalWon ?? 0,
+      totalLost: ps?.totalLost ?? 0,
+      biggestPot: ps?.biggestPot ?? 0,
+    };
   }
 
   async buyChips(userId: string) {

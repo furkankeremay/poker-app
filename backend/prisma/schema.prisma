@@ -24,6 +24,21 @@ model User {
   gamePlayers        GamePlayer[]
   tournamentPlayers  TournamentPlayer[]
   spinGoPlayers      SpinGoPlayer[]
+  playerStats        PlayerStats?
+}
+
+model PlayerStats {
+  id          String @id @default(uuid())
+  userId      String @unique
+  handsPlayed Int    @default(0)
+  vpipCount   Int    @default(0)
+  pfrCount    Int    @default(0)
+  winCount    Int    @default(0)
+  totalWon    Int    @default(0)
+  totalLost   Int    @default(0)
+  biggestPot  Int    @default(0)
+
+  user User @relation(fields: [userId], references: [id])
 }
 
 model Room {

@@ -37,6 +37,12 @@ interface UserStats {
   username: string;
   chipBalance: number;
   handsPlayed: number;
+  vpip: number;
+  pfr: number;
+  winRate: number;
+  totalWon: number;
+  totalLost: number;
+  biggestPot: number;
 }
 
 interface SpinGoSlot {
@@ -674,6 +680,28 @@ export default function LobbyPage() {
                 {stats ? stats.handsPlayed.toLocaleString() : '—'}
               </p>
             </div>
+            {stats && stats.handsPlayed > 0 && (
+              <>
+                <div>
+                  <p className="text-slate-500 text-xs mb-0.5">VPIP / PFR</p>
+                  <p className="text-slate-200 font-semibold text-sm font-mono">
+                    {stats.vpip}% / {stats.pfr}%
+                  </p>
+                </div>
+                <div>
+                  <p className="text-slate-500 text-xs mb-0.5">Kazanma Oranı</p>
+                  <p className="text-slate-200 font-semibold text-sm">{stats.winRate}%</p>
+                </div>
+                <div>
+                  <p className="text-slate-500 text-xs mb-0.5">Toplam Kazanç</p>
+                  <p className="text-green-400 font-semibold text-sm">🪙 {stats.totalWon.toLocaleString()}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500 text-xs mb-0.5">En Büyük Pot</p>
+                  <p className="text-yellow-400 font-semibold text-sm">🪙 {stats.biggestPot.toLocaleString()}</p>
+                </div>
+              </>
+            )}
           </div>
 
           <button

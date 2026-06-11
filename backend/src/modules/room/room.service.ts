@@ -390,6 +390,30 @@ export class RoomService {
     return code;
   }
 
+  async getPlayerStats(roomCode: string) {
+    const seats = await this.prisma.roomPlayer.findMany({
+      where: { room: { code: roomCode } },
+      include: {
+        user: {
+          select: { id: true, username: true, playerStats: true },
+        },
+      },
+    });
+    return seats.map(s => {
+      const ps = s.user.playerStats;
+      return {
+        userId: s.user.id,
+        username: s.user.username,
+        handsPlayed: ps?.handsPlayed ?? 0,
+        vpip: ps && ps.handsPlayed > 0 ? Math.round((ps.vpipCount / ps.handsPlayed) * 100) : 0,
+        pfr: ps && ps.handsPlayed > 0 ? Math.round((ps.pfrCount / ps.handsPlayed) * 100) : 0,
+        winRate: ps && ps.handsPlayed > 0 ? Math.round((ps.winCount / ps.handsPlayed) * 100) : 0,
+        totalWon: ps?.totalWon ?? 0,
+        biggestPot: ps?.biggestPot ?? 0,
+      };
+    });
+  }
+
   async getHandHistory(roomCode: string) {
     const rows = await this.prisma.handHistory.findMany({
       where: { roomCode },

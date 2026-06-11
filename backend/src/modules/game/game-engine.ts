@@ -53,6 +53,8 @@ export interface GameState {
   tournamentStart?: number;
   winners?: WinnerInfo[];
   lastAction?: { userId: string; action: PlayerAction; amount?: number };
+  vpipPlayerIds?: string[];
+  pfrPlayerIds?: string[];
 }
 
 function clone<T>(v: T): T {
@@ -141,6 +143,8 @@ export function startHand(state: GameState): GameState {
   s.minRaise = s.bigBlind;
   s.winners = undefined;
   s.lastAction = undefined;
+  s.vpipPlayerIds = [];
+  s.pfrPlayerIds = [];
 
   const active = s.players
     .map((p, i) => ({ p, i }))
@@ -304,6 +308,26 @@ export function processAction(
   }
 
   s.lastAction = { userId, action, amount };
+
+  // Track VPIP / PFR for stats (preflop voluntary actions only)
+  if (s.phase === 'PREFLOP') {
+    if (action === 'call' || action === 'raise' || action === 'allin') {
+      if (!s.vpipPlayerIds) s.vpipPlayerIds = [];
+      if (!s.vpipPlayerIds.includes(userId)) s.vpipPlayerIds.push(userId);
+    }
+    if (action === 'raise') {
+      if (!s.pfrPlayerIds) s.pfrPlayerIds = [];
+      if (!s.pfrPlayerIds.includes(userId)) s.pfrPlayerIds.push(userId);
+    }
+    if (action === 'allin') {
+      // allin counts as PFR only when it raises above the current bet
+      const wasRaise = s.players[playerIdx].currentBet > state.currentBet;
+      if (wasRaise) {
+        if (!s.pfrPlayerIds) s.pfrPlayerIds = [];
+        if (!s.pfrPlayerIds.includes(userId)) s.pfrPlayerIds.push(userId);
+      }
+    }
+  }
 
   // Last player standing?
   const nonFolded = s.players.filter(p => p.isActive && !p.isFolded);
