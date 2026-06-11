@@ -71,17 +71,35 @@ export default function GamesPage() {
               <div className="absolute top-4 right-4 text-yellow-500/40 group-hover:text-yellow-400/70 transition-colors text-2xl">→</div>
             </button>
 
-            {/* Coming soon */}
-            {['Blackjack', 'Rulet', 'Baccarat'].map(name => (
-              <div key={name} className="relative bg-[#0a1020] border border-[#1a2535] rounded-2xl p-6 opacity-40 select-none">
-                <div className="text-5xl mb-3">🎰</div>
-                <h3 className="text-slate-500 font-bold text-xl mb-1">{name}</h3>
-                <p className="text-slate-600 text-sm">Yakında eklenecek</p>
-                <div className="mt-4">
-                  <span className="text-xs font-semibold bg-slate-700/50 text-slate-500 px-2 py-0.5 rounded-full">Çok Yakında</span>
-                </div>
+            {/* Blackjack */}
+            <button
+              onClick={() => router.push('/games/blackjack')}
+              className="group relative bg-linear-to-br from-[#0a1f10] to-[#0d2e14] border border-[#1a4a25] rounded-2xl p-6 text-left hover:border-green-500/60 hover:shadow-xl hover:shadow-green-500/10 transition-all duration-200 cursor-pointer"
+            >
+              <div className="text-5xl mb-3">🂡</div>
+              <h3 className="text-white font-bold text-xl mb-1">Blackjack</h3>
+              <p className="text-slate-400 text-sm">21'e en yakın eli kur, krupiteri yen.</p>
+              <div className="mt-4 flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+                <span className="text-green-400 text-xs font-medium">Oynanabilir</span>
               </div>
-            ))}
+              <div className="absolute top-4 right-4 text-green-500/40 group-hover:text-green-400/70 transition-colors text-2xl">→</div>
+            </button>
+
+            {/* Roulette */}
+            <button
+              onClick={() => router.push('/games/roulette')}
+              className="group relative bg-linear-to-br from-[#14082a] to-[#1a0a36] border border-[#3a1a5f] rounded-2xl p-6 text-left hover:border-purple-500/60 hover:shadow-xl hover:shadow-purple-500/10 transition-all duration-200 cursor-pointer"
+            >
+              <div className="text-5xl mb-3">🎡</div>
+              <h3 className="text-white font-bold text-xl mb-1">Rulet</h3>
+              <p className="text-slate-400 text-sm">Avrupa ruleti. Sayıya, renge, tek-çifte bahis et.</p>
+              <div className="mt-4 flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+                <span className="text-green-400 text-xs font-medium">Oynanabilir</span>
+              </div>
+              <div className="absolute top-4 right-4 text-purple-500/40 group-hover:text-purple-400/70 transition-colors text-2xl">→</div>
+            </button>
           </div>
         </div>
       </div>

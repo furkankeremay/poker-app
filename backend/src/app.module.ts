@@ -8,6 +8,8 @@ import { RoomModule } from './modules/room/room.module';
 import { UserModule } from './modules/user/user.module';
 import { TournamentModule } from './modules/tournament/tournament.module';
 import { HiloModule } from './modules/hilo/hilo.module';
+import { BlackjackModule } from './modules/blackjack/blackjack.module';
+import { RouletteModule } from './modules/roulette/roulette.module';
 
 @Module({
   imports: [
@@ -18,6 +20,8 @@ import { HiloModule } from './modules/hilo/hilo.module';
     UserModule,
     TournamentModule,
     HiloModule,
+    BlackjackModule,
+    RouletteModule,
   ],
   controllers: [AppController],
   providers: [AppService],
