@@ -933,6 +933,11 @@ export default function GamePage() {
     setKickingBotId(userId);
     try {
       await api.delete(`/rooms/${effectiveRoomId}/kick-bot/${userId}`);
+      // Refresh waiting room so the bot disappears from the seat immediately
+      if (waitingRoom) {
+        const { data } = await api.get<Room>(`/rooms/${code}`);
+        if (data.status !== 'PLAYING') setWaitingRoom(data);
+      }
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
       setError(msg ?? 'Bot kaldırılamadı');
