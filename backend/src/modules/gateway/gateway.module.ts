@@ -4,11 +4,13 @@ import { GameGateway } from './game.gateway';
 import { AchievementService } from './achievement.service';
 import { GameModule } from '../game/game.module';
 import { TournamentModule } from '../tournament/tournament.module';
+import { NotificationModule } from '../notification/notification.module';
 
 @Module({
   imports: [
     GameModule,
     forwardRef(() => TournamentModule),
+    NotificationModule,
     JwtModule.registerAsync({
       useFactory: () => ({
         secret: process.env.JWT_SECRET!,

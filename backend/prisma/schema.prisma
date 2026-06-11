@@ -8,6 +8,19 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model AppNotification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
 model User {
   id           String   @id @default(uuid())
   username     String   @unique
@@ -30,6 +43,7 @@ model User {
   spinGoPlayers      SpinGoPlayer[]
   playerStats        PlayerStats?
   achievements       Achievement[]
+  notifications      AppNotification[]
 }
 
 model PlayerStats {

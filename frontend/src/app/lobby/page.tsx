@@ -191,8 +191,13 @@ export default function LobbyPage() {
   const [claimingDailyBonus, setClaimingDailyBonus] = useState(false);
   const [dailyBonusResult, setDailyBonusResult] = useState<{ bonus: number; streak: number } | null>(null);
 
+  const [notifications, setNotifications] = useState<{ id: string; type: string; message: string; read: boolean; createdAt: string }[]>([]);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const unreadCount = notifications.filter(n => !n.read).length;
+
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const spinGoSocketRef = useRef<Socket | null>(null);
+  const notifRef = useRef<HTMLDivElement | null>(null);
   const searchParams = useSearchParams();
 
   useEffect(() => { setMounted(true); }, []);
@@ -221,6 +226,10 @@ export default function LobbyPage() {
       socket.emit('lobby:join', { userId: user.id });
     });
 
+    socket.on('notification:new', (notif: { id: string; type: string; message: string; read: boolean; createdAt: string }) => {
+      setNotifications(prev => [notif, ...prev]);
+    });
+
     socket.on('spin-go:starting', (data: { spinGoId: string; multiplier: number; prizePool: number; buyIn: number }) => {
       if (spinGoPollRef.current) { clearInterval(spinGoPollRef.current); spinGoPollRef.current = null; }
       setSpinGoReveal({ spinGoId: data.spinGoId, multiplier: data.multiplier, prizePool: data.prizePool, buyIn: data.buyIn, phase: 'spinning', roomCode: null });
@@ -241,6 +250,17 @@ export default function LobbyPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, user?.id]);
 
+  useEffect(() => {
+    if (!notifOpen) return;
+    function handleClick(e: MouseEvent) {
+      if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, [notifOpen]);
+
   const fetchRooms = useCallback(async () => {
     setRoomsLoading(true);
     try {
@@ -249,6 +269,13 @@ export default function LobbyPage() {
     } catch { /* silently ignore */ } finally {
       setRoomsLoading(false);
     }
+  }, []);
+
+  const fetchNotifications = useCallback(async () => {
+    try {
+      const { data } = await api.get<{ id: string; type: string; message: string; read: boolean; createdAt: string }[]>('/notifications');
+      setNotifications(data);
+    } catch { /* silently ignore */ }
   }, []);
 
   const fetchStats = useCallback(async () => {
@@ -297,6 +324,7 @@ export default function LobbyPage() {
     fetchTournaments();
     fetchSpinGoLobby();
     fetchAchievements();
+    void fetchNotifications();
     // Check daily bonus availability on mount
     api.get<{ available: boolean; streak: number }>('/user/daily-bonus')
       .then(({ data }) => {
@@ -311,7 +339,7 @@ export default function LobbyPage() {
       if (!joinedSpinGo) void fetchSpinGoLobby();
     }, 5000);
     return () => { if (refreshTimerRef.current) clearInterval(refreshTimerRef.current); };
-  }, [mounted, token, fetchRooms, fetchStats, fetchTournaments, fetchSpinGoLobby, fetchAchievements, joinedSpinGo]);
+  }, [mounted, token, fetchRooms, fetchStats, fetchTournaments, fetchSpinGoLobby, fetchAchievements, fetchNotifications, joinedSpinGo]);
 
   if (!mounted || !user) return null;
 
@@ -582,6 +610,73 @@ export default function LobbyPage() {
               <span className="sm:hidden text-base leading-none">⚙</span>
             </button>
           )}
+          {/* Notification bell */}
+          <div className="relative" ref={notifRef}>
+            <button
+              onClick={() => setNotifOpen(o => !o)}
+              title="Bildirimler"
+              className="relative text-slate-400 hover:text-slate-200 transition-colors text-lg leading-none"
+            >
+              🔔
+              {unreadCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] font-bold rounded-full min-w-[16px] h-4 flex items-center justify-center px-0.5 leading-none">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </button>
+            {notifOpen && (
+              <div className="absolute right-0 top-8 w-80 max-h-[420px] bg-[#0e1e10] border border-[#1a3320] rounded-xl shadow-2xl z-50 flex flex-col overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#1a3320]">
+                  <span className="text-slate-200 font-semibold text-sm">Bildirimler</span>
+                  {unreadCount > 0 && (
+                    <button
+                      onClick={async () => {
+                        try {
+                          await api.post('/notifications/read-all');
+                          setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+                        } catch { /* ignore */ }
+                      }}
+                      className="text-emerald-400 hover:text-emerald-300 text-xs transition-colors"
+                    >
+                      Tümünü okundu işaretle
+                    </button>
+                  )}
+                </div>
+                <div className="overflow-y-auto flex-1">
+                  {notifications.length === 0 ? (
+                    <p className="text-slate-500 text-sm text-center py-6">Bildirim yok</p>
+                  ) : (
+                    notifications.slice(0, 50).map(n => {
+                      const iconMap: Record<string, string> = {
+                        achievement: '🎖',
+                        chip_win: '🎉',
+                        daily_bonus: '🪙',
+                        tournament: '🏆',
+                        table_invite: '🃏',
+                      };
+                      const icon = iconMap[n.type] ?? '🔔';
+                      const ts = new Date(n.createdAt);
+                      const timeStr = ts.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+                      const dateStr = ts.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' });
+                      return (
+                        <div
+                          key={n.id}
+                          className={`flex items-start gap-3 px-4 py-3 border-b border-[#1a3320] last:border-b-0 transition-colors ${n.read ? 'opacity-60' : 'bg-[#0a180c]'}`}
+                        >
+                          <span className="text-base mt-0.5 shrink-0">{icon}</span>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-slate-200 text-xs leading-snug">{n.message}</p>
+                            <p className="text-slate-500 text-[10px] mt-0.5">{dateStr} {timeStr}</p>
+                          </div>
+                          {!n.read && <span className="w-2 h-2 rounded-full bg-emerald-400 mt-1.5 shrink-0" />}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
           <button
             onClick={() => { logout(); router.push('/login'); }}
             className="text-slate-500 hover:text-slate-300 text-sm transition-colors"

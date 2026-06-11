@@ -11,8 +11,9 @@ import type { Server, Socket } from 'socket.io';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisStateService } from '../game/redis-state.service';
 import { BotService } from '../game/bot.service';
-import { AchievementService } from './achievement.service';
+import { AchievementService, ACHIEVEMENT_META } from './achievement.service';
 import { BLIND_LEVELS, BLIND_LEVEL_DURATION_MS, TournamentService } from '../tournament/tournament.service';
+import { NotificationService } from '../notification/notification.service';
 import {
   initGame,
   startHand,
@@ -105,7 +106,13 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     private readonly achievementService: AchievementService,
     @Inject(forwardRef(() => TournamentService))
     private readonly tournamentService: TournamentService,
+    private readonly notificationService: NotificationService,
   ) {}
+
+  async notifyUser(userId: string, type: string, message: string): Promise<void> {
+    const notif = await this.notificationService.create(userId, type, message);
+    this.server.to(`user:${userId}`).emit('notification:new', notif);
+  }
 
   handleConnection(client: Socket) {
     const token = client.handshake.auth?.token as string | undefined;
@@ -1268,6 +1275,13 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
             });
             if (newAchievements.length > 0) {
               this.server.to(`user:${p.userId}`).emit('achievement:unlocked', { types: newAchievements });
+              for (const type of newAchievements) {
+                const meta = ACHIEVEMENT_META[type];
+                await this.notifyUser(p.userId, 'achievement', `Başarı açıldı: ${meta?.icon ?? '🎖'} ${meta?.label ?? type}`);
+              }
+            }
+            if (isWinner && wonAmount >= 500) {
+              await this.notifyUser(p.userId, 'chip_win', `${state.roomCode} masasında ${wonAmount.toLocaleString()} çip kazandın! 🎉`);
             }
           })
       );

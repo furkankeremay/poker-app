@@ -1,9 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationService } from '../notification/notification.service';
 
 @Injectable()
 export class UserService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationService: NotificationService,
+  ) {}
 
   async checkDailyBonus(userId: string) {
     const user = await this.prisma.user.findUnique({
@@ -52,6 +56,7 @@ export class UserService {
       select: { chipBalance: true },
     });
 
+    await this.notificationService.create(userId, 'daily_bonus', `Günlük bonus alındı: +${bonus.toLocaleString()} 🪙 (${newStreak} günlük seri)`);
     return { bonus, streak: newStreak, chipBalance: updated.chipBalance };
   }
 

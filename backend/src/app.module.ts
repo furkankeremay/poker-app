@@ -12,6 +12,7 @@ import { BlackjackModule } from './modules/blackjack/blackjack.module';
 import { RouletteModule } from './modules/roulette/roulette.module';
 import { SpinGoModule } from './modules/spin-go/spin-go.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { NotificationModule } from './modules/notification/notification.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { AdminModule } from './modules/admin/admin.module';
     RouletteModule,
     SpinGoModule,
     AdminModule,
+    NotificationModule,
   ],
   controllers: [AppController],
   providers: [AppService],
