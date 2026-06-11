@@ -293,7 +293,7 @@ input:-webkit-autofill:focus {
 /* Revealed card slides left onto the current-card position (card-width 7rem + gap 1rem) */
 @keyframes hiloSlideLeft {
   0%   { transform: translateX(0); }
-  100% { transform: translateX(-8rem); }
+  100% { transform: translateX(-12.25rem); }
 }
 .hilo-slide-left { animation: hiloSlideLeft 0.4s ease-in-out forwards; }
 

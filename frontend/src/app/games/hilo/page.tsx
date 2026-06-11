@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
@@ -85,39 +85,40 @@ const QUICK_BETS = [10, 50, 100, 500];
 /** Dark navy card back with gold "91 Poker" branding */
 function CardBack() {
   return (
-    <div className="w-28 h-40 rounded-2xl flex items-center justify-center relative overflow-hidden select-none"
+    <div className="rounded-2xl flex items-center justify-center relative overflow-hidden select-none"
       style={{
+        width: 180, height: 260,
         background: 'linear-gradient(145deg, #0d0a2e 0%, #050518 100%)',
         border: '2px solid rgba(212,175,55,0.25)',
         boxShadow: '0 8px 32px rgba(0,0,0,0.8)',
       }}>
       <div className="absolute inset-2 rounded-xl border border-yellow-800/25" />
       <div className="absolute inset-3.5 rounded-lg border border-yellow-700/15" />
-      {/* Diagonal gold stripe pattern */}
       <div className="absolute inset-0 opacity-[0.04]"
         style={{ backgroundImage: 'repeating-linear-gradient(45deg,#D4AF37 0,#D4AF37 1px,transparent 1px,transparent 14px)' }} />
       <div className="text-center relative z-10">
-        <div className="text-yellow-500/70 font-black text-2xl leading-none">91</div>
-        <div className="text-yellow-600/50 font-bold text-xs tracking-[0.25em] mt-0.5">POKER</div>
+        <div className="text-yellow-500/70 font-black text-3xl leading-none">91</div>
+        <div className="text-yellow-600/50 font-bold text-sm tracking-[0.25em] mt-1">POKER</div>
       </div>
     </div>
   );
 }
 
-/** Face-up playing card — size 'md' = w-28 h-40, 'sm' = w-24 h-36, 'lg' = larger */
+/** Face-up playing card — size 'md' = 180×260px, 'sm' = w-24 h-36, 'lg' = larger */
 function PlayingCard({
   card, size = 'md', glow = false, animIn = false,
 }: {
   card: HiloCard | null; size?: 'sm' | 'md' | 'lg'; glow?: boolean; animIn?: boolean;
 }) {
-  const dims =
-    size === 'sm' ? 'w-24 h-36' :
-    size === 'lg' ? 'w-36 sm:w-44 h-52 sm:h-64' :
-    'w-28 h-40';
+  const smClass = 'w-24 h-36';
+  const lgClass = 'w-36 sm:w-44 h-52 sm:h-64';
+  const mdStyle = { width: 180, height: 260 } as React.CSSProperties;
 
   if (!card) return (
-    <div className={`${dims} rounded-2xl border-2 border-dashed border-purple-800/40 flex items-center justify-center`}
-      style={{ background: 'rgba(20,10,40,0.7)' }}>
+    <div
+      className={[size === 'sm' ? smClass : size === 'lg' ? lgClass : '',
+        'rounded-2xl border-2 border-dashed border-purple-800/40 flex items-center justify-center'].join(' ')}
+      style={{ ...(size === 'md' ? mdStyle : {}), background: 'rgba(20,10,40,0.7)' }}>
       <span className="text-5xl opacity-20">🂠</span>
     </div>
   );
@@ -125,33 +126,39 @@ function PlayingCard({
   const color = SUIT_COLOR[card.suit];
   const suit  = SUIT_CHAR[card.suit];
   const rank  = rankLabel(card.rank);
-  const large = size !== 'sm';
+  const isMd  = size === 'md';
+  const isSm  = size === 'sm';
 
   return (
     <div
-      className={[dims, 'relative rounded-2xl flex flex-col justify-between select-none',
-        size === 'sm' ? 'p-2' : 'p-2.5',
+      className={[
+        size === 'sm' ? smClass : size === 'lg' ? lgClass : '',
+        'relative rounded-2xl flex flex-col justify-between select-none',
+        isSm ? 'p-2' : isMd ? 'p-3.5' : 'p-2.5',
         animIn ? 'hilo-card-in' : '',
       ].join(' ')}
       style={{
+        ...(isMd ? mdStyle : {}),
         background: 'linear-gradient(145deg, #1e1040 0%, #0d0820 100%)',
         border: `2px solid ${color}33`,
         boxShadow: glow ? SUIT_GLOW[card.suit] : `0 8px 32px rgba(0,0,0,0.7), 0 0 0 1px ${color}22`,
       }}
     >
-      <div style={{ color }} className={large ? 'text-xl font-black leading-none' : 'text-base font-black leading-none'}>
+      <div style={{ color }}
+        className={isMd ? 'text-2xl font-black leading-none' : isSm ? 'text-base font-black leading-none' : 'text-xl font-black leading-none'}>
         <div>{rank}</div>
-        <div className={large ? 'text-base' : 'text-sm'}>{suit}</div>
+        <div className={isMd ? 'text-xl' : isSm ? 'text-sm' : 'text-base'}>{suit}</div>
       </div>
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-        <span style={{ color, opacity: 0.08, fontSize: large ? '5.5rem' : '4rem', lineHeight: 1 }}>{suit}</span>
+        <span style={{ color, opacity: 0.08, fontSize: isMd ? '8rem' : isSm ? '4rem' : '5.5rem', lineHeight: 1 }}>{suit}</span>
       </div>
       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-        <span style={{ color, fontSize: large ? '2.8rem' : '2rem', lineHeight: 1, textShadow: `0 0 18px ${color}88` }}>{suit}</span>
+        <span style={{ color, fontSize: isMd ? '4rem' : isSm ? '2rem' : '2.8rem', lineHeight: 1, textShadow: `0 0 18px ${color}88` }}>{suit}</span>
       </div>
-      <div style={{ color }} className={['self-end rotate-180', large ? 'text-xl font-black leading-none' : 'text-base font-black leading-none'].join(' ')}>
+      <div style={{ color }}
+        className={['self-end rotate-180', isMd ? 'text-2xl font-black leading-none' : isSm ? 'text-base font-black leading-none' : 'text-xl font-black leading-none'].join(' ')}>
         <div>{rank}</div>
-        <div className={large ? 'text-base' : 'text-sm'}>{suit}</div>
+        <div className={isMd ? 'text-xl' : isSm ? 'text-sm' : 'text-base'}>{suit}</div>
       </div>
     </div>
   );
@@ -160,7 +167,7 @@ function PlayingCard({
 /** Right-slot card that flips from back→front */
 function FlippableCard({ revealCard, isFlipped }: { revealCard: HiloCard | null; isFlipped: boolean }) {
   return (
-    <div className="hilo-flip-container" style={{ width: '7rem', height: '10rem' }}>
+    <div className="hilo-flip-container" style={{ width: 180, height: 260 }}>
       <div className={`hilo-flip-inner${isFlipped ? ' hilo-flipped' : ''}`}>
         <div className="hilo-flip-face hilo-flip-back">
           <CardBack />
@@ -395,11 +402,11 @@ export default function HiloPage() {
       </nav>
 
       {/* Main */}
-      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-6 gap-4">
+      <div className="relative z-10 flex-1 flex flex-col items-center px-4">
 
         {/* ══════════ IDLE ══════════ */}
         {phase === 'idle' && (
-          <>
+          <div className="flex-1 flex flex-col items-center justify-center gap-4 py-6 w-full">
             <div className="text-center mb-2">
               <h1 className="text-5xl sm:text-6xl font-black tracking-tight leading-none mb-2"
                 style={{ background: 'linear-gradient(90deg,#D4AF37 0%,#f87171 50%,#D4AF37 100%)',
@@ -409,7 +416,6 @@ export default function HiloPage() {
               <p className="text-purple-300 text-lg font-medium tracking-wide">Şansını Test Et!</p>
             </div>
 
-            {/* Fanned preview cards */}
             <div className="relative h-44 w-80 my-2">
               {FAN_CARDS.map((fc, i) => (
                 <div key={i} className="absolute"
@@ -459,13 +465,14 @@ export default function HiloPage() {
               </button>
             </div>
             {error && <p className="text-red-400 text-sm text-center">{error}</p>}
-          </>
+          </div>
         )}
 
         {/* ══════════ PLAYING ══════════ */}
         {phase === 'playing' && (
-          <>
-            {/* Stats bar */}
+          <div className="flex flex-col items-center gap-4 pt-4 pb-6 w-full">
+
+            {/* Stats bar — near top */}
             <div className="flex items-center gap-4 sm:gap-6 rounded-2xl px-5 py-3 border border-purple-800/50"
               style={{ background: 'rgba(15,5,35,0.7)', backdropFilter: 'blur(8px)' }}>
               <div className="text-center">
@@ -494,7 +501,7 @@ export default function HiloPage() {
             {/* Two-card area */}
             <div className="flex flex-col items-center gap-2">
 
-              {/* Result label row — fixed height so layout doesn't jump */}
+              {/* Result label — fixed height so layout doesn't jump */}
               <div className="h-8 flex items-center justify-center">
                 {(cardAnim === 'showing_result' || cardAnim === 'sliding') && resultWon !== null && (
                   <span key={resultKey}
@@ -505,97 +512,80 @@ export default function HiloPage() {
               </div>
 
               {/* Column labels */}
-              <div className="flex gap-4" style={{ width: '15rem' }}>
-                <div className="w-28 text-center text-xs text-purple-500 uppercase tracking-widest">Şimdiki</div>
-                <div className="w-28 text-center text-xs text-purple-500 uppercase tracking-widest">Sonraki</div>
+              <div className="flex gap-4" style={{ width: 376 }}>
+                <div style={{ width: 180 }} className="text-center text-xs text-purple-500 uppercase tracking-widest">Şimdiki</div>
+                <div style={{ width: 180 }} className="text-center text-xs text-purple-500 uppercase tracking-widest">Sonraki</div>
               </div>
 
-              {/*
-               * Card stage — 15 rem wide (two 7 rem cards + 1 rem gap).
-               * Left card:  absolute left=0
-               * Right card: absolute left=8rem (7rem card + 1rem gap)
-               * Slide:      right card animates translateX(-8rem) → covers left card
-               * New card:   appears at left=8rem, slides in from translateX(100%) outside right
-               */}
-              <div className="relative" style={{ width: '15rem', height: '10rem' }}>
-
-                {/* Left slot — current face-up card */}
+              {/* Card stage — 376 px wide (2×180 px cards + 16 px gap) */}
+              <div className="relative" style={{ width: 376, height: 260 }}>
                 <div className="absolute top-0 left-0" style={{ zIndex: 1 }}>
                   <PlayingCard card={card} size="md" glow />
                 </div>
-
-                {/* Right slot — flippable card (slides left on win) */}
                 <div
                   className={`absolute top-0 ${cardAnim === 'sliding' ? 'hilo-slide-left' : ''}`}
-                  style={{ left: '8rem', zIndex: cardAnim === 'sliding' ? 10 : 2 }}
+                  style={{ left: 196, zIndex: cardAnim === 'sliding' ? 10 : 2 }}
                 >
-                  <FlippableCard
-                    key={flipKey}
-                    revealCard={revealedCard}
-                    isFlipped={cardAnim !== 'waiting'}
-                  />
+                  <FlippableCard key={flipKey} revealCard={revealedCard} isFlipped={cardAnim !== 'waiting'} />
                 </div>
-
-                {/* New face-down card entering from the right during slide */}
                 {showNewCard && (
-                  <div className="absolute top-0 hilo-new-card-in" style={{ left: '8rem', zIndex: 3 }}>
+                  <div className="absolute top-0 hilo-new-card-in" style={{ left: 196, zIndex: 3 }}>
                     <CardBack />
                   </div>
                 )}
-
               </div>
             </div>
 
-            {/* Guess buttons */}
-            <div className="flex gap-3 sm:gap-4">
+            {/* Guess buttons — ~20% larger than before */}
+            <div className="flex gap-4 sm:gap-5">
 
               {/* YÜKSEK ▲ */}
-              <div className="flex flex-col items-center gap-1.5">
+              <div className="flex flex-col items-center gap-2">
                 <button
                   onClick={() => void handleGuess('higher')}
                   disabled={buttonsDisabled || card?.rank === 14}
-                  className="px-5 sm:px-7 py-3.5 rounded-2xl font-black text-base sm:text-lg text-white transition-all active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-lg"
+                  className="px-6 sm:px-9 py-4 rounded-2xl font-black text-lg sm:text-xl text-white transition-all active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-lg"
                   style={{
                     background: (buttonsDisabled || card?.rank === 14) ? 'rgba(22,163,74,0.3)' : 'linear-gradient(135deg,#15803d 0%,#22c55e 100%)',
-                    boxShadow:  (!buttonsDisabled && card?.rank !== 14) ? '0 4px 20px rgba(34,197,94,0.4)' : 'none',
+                    boxShadow:  (!buttonsDisabled && card?.rank !== 14) ? '0 4px 24px rgba(34,197,94,0.4)' : 'none',
                   }}>
                   YÜKSEK ▲
                 </button>
                 {mults.higher > 0
-                  ? <span className="text-xs font-bold text-green-400 bg-green-900/30 px-2 py-0.5 rounded-full">{mults.higher.toFixed(2)}×</span>
-                  : <span className="text-xs text-slate-600 bg-slate-800/40 px-2 py-0.5 rounded-full">Üst yok</span>}
+                  ? <span className="text-sm font-bold text-green-400 bg-green-900/30 px-2.5 py-0.5 rounded-full">{mults.higher.toFixed(2)}×</span>
+                  : <span className="text-sm text-slate-600 bg-slate-800/40 px-2.5 py-0.5 rounded-full">Üst yok</span>}
               </div>
 
               {/* AYNI = */}
-              <div className="flex flex-col items-center gap-1.5">
+              <div className="flex flex-col items-center gap-2">
                 <button
                   onClick={() => void handleGuess('same')}
                   disabled={buttonsDisabled}
-                  className="px-4 sm:px-6 py-3.5 rounded-2xl font-black text-base sm:text-lg text-black transition-all active:scale-95 disabled:opacity-40 shadow-lg"
+                  className="px-5 sm:px-7 py-4 rounded-2xl font-black text-lg sm:text-xl text-black transition-all active:scale-95 disabled:opacity-40 shadow-lg"
                   style={{
                     background: 'linear-gradient(135deg,#b7791f 0%,#D4AF37 50%,#b7791f 100%)',
-                    boxShadow:  buttonsDisabled ? 'none' : '0 4px 20px rgba(212,175,55,0.45)',
+                    boxShadow: buttonsDisabled ? 'none' : '0 4px 24px rgba(212,175,55,0.45)',
                   }}>
                   AYNI =
                 </button>
-                <span className="text-xs font-bold text-yellow-400 bg-yellow-900/30 px-2 py-0.5 rounded-full">{mults.same.toFixed(2)}×</span>
+                <span className="text-sm font-bold text-yellow-400 bg-yellow-900/30 px-2.5 py-0.5 rounded-full">{mults.same.toFixed(2)}×</span>
               </div>
 
               {/* DÜŞÜK ▼ */}
-              <div className="flex flex-col items-center gap-1.5">
+              <div className="flex flex-col items-center gap-2">
                 <button
                   onClick={() => void handleGuess('lower')}
                   disabled={buttonsDisabled || card?.rank === 2}
-                  className="px-5 sm:px-7 py-3.5 rounded-2xl font-black text-base sm:text-lg text-white transition-all active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-lg"
+                  className="px-6 sm:px-9 py-4 rounded-2xl font-black text-lg sm:text-xl text-white transition-all active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed shadow-lg"
                   style={{
                     background: (buttonsDisabled || card?.rank === 2) ? 'rgba(220,38,38,0.3)' : 'linear-gradient(135deg,#991b1b 0%,#ef4444 100%)',
-                    boxShadow:  (!buttonsDisabled && card?.rank !== 2) ? '0 4px 20px rgba(239,68,68,0.4)' : 'none',
+                    boxShadow:  (!buttonsDisabled && card?.rank !== 2) ? '0 4px 24px rgba(239,68,68,0.4)' : 'none',
                   }}>
                   DÜŞÜK ▼
                 </button>
                 {mults.lower > 0
-                  ? <span className="text-xs font-bold text-red-400 bg-red-900/30 px-2 py-0.5 rounded-full">{mults.lower.toFixed(2)}×</span>
-                  : <span className="text-xs text-slate-600 bg-slate-800/40 px-2 py-0.5 rounded-full">Alt yok</span>}
+                  ? <span className="text-sm font-bold text-red-400 bg-red-900/30 px-2.5 py-0.5 rounded-full">{mults.lower.toFixed(2)}×</span>
+                  : <span className="text-sm text-slate-600 bg-slate-800/40 px-2.5 py-0.5 rounded-full">Alt yok</span>}
               </div>
 
             </div>
@@ -603,19 +593,19 @@ export default function HiloPage() {
             {/* TOPLA button */}
             {canCollect && (
               <button onClick={() => void handleCollect()} disabled={busy}
-                className="px-10 py-3.5 rounded-xl font-black text-black text-lg hilo-gold-pulse disabled:opacity-40 transition-all active:scale-95"
+                className="px-10 py-4 rounded-xl font-black text-black text-lg hilo-gold-pulse disabled:opacity-40 transition-all active:scale-95"
                 style={{ background: 'linear-gradient(135deg,#b7791f 0%,#D4AF37 50%,#b7791f 100%)' }}>
                 TOPLA · {winnings.toLocaleString()} chip
               </button>
             )}
 
             {error && <p className="text-red-400 text-sm text-center">{error}</p>}
-          </>
+          </div>
         )}
 
         {/* ══════════ LOST ══════════ */}
         {phase === 'lost' && (
-          <div className="flex flex-col items-center gap-5 text-center">
+          <div className="flex-1 flex flex-col items-center justify-center gap-5 text-center py-6 w-full">
             <div className="text-5xl">💥</div>
             <div>
               <p className="text-red-400 font-black text-2xl tracking-wide">KAYBETTİN!</p>
@@ -646,7 +636,7 @@ export default function HiloPage() {
 
         {/* ══════════ COLLECTED ══════════ */}
         {phase === 'collected' && (
-          <div className="flex flex-col items-center gap-5 text-center">
+          <div className="flex-1 flex flex-col items-center justify-center gap-5 text-center py-6 w-full">
             <div className="text-5xl">🏆</div>
             <div>
               <p className="font-black text-4xl mb-1"
