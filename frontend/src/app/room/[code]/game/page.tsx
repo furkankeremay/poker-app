@@ -1282,7 +1282,7 @@ export default function GamePage() {
                   <div key={seatNum} className="absolute" style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%, -50%)' }}>
                     {player ? (
                       <div className={`relative flex flex-col items-center gap-0.5 origin-center ${isMe ? 'scale-[0.9] sm:scale-110' : 'scale-75 sm:scale-90'}`}>
-                        {isAdmin && isWBot && (
+                        {isWBot && (
                           <button
                             onClick={() => void handleKickBot(player.user.id)}
                             disabled={kickingBotId === player.user.id}
@@ -1794,7 +1794,7 @@ export default function GamePage() {
                     isSittingOut={sittingOutIds.has(player.userId)}
                     heroCards={isLocalPlayer}
                     isBot={player.username.startsWith('Bot_')}
-                    onKickBot={isAdmin && player.username.startsWith('Bot_') ? () => void handleKickBot(player.userId) : undefined}
+                    onKickBot={player.username.startsWith('Bot_') ? () => void handleKickBot(player.userId) : undefined}
                     numCards={gameState.gameType === 'omaha' ? 4 : 2}
                     hudStats={!isLocalPlayer ? playerHud[player.userId] : undefined}
                     isStraddle={gameState.straddlePlayerId === player.userId}

@@ -146,6 +146,16 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     }
 
     if (!state) {
+      // If the room is marked PLAYING in the DB but has no Redis state, the game
+      // was lost (crash/Redis eviction). Reset to WAITING so the client stops
+      // polling and shows the waiting room instead of "Oyun başlıyor..." forever.
+      try {
+        const dbRoom = await this.prisma.room.findUnique({ where: { code }, select: { status: true } });
+        if (dbRoom?.status === 'PLAYING') {
+          console.warn(`[handleJoinRoom] ${code} is PLAYING but has no Redis state — resetting to WAITING`);
+          await this.prisma.room.update({ where: { code }, data: { status: 'WAITING' } });
+        }
+      } catch { /* non-fatal — just fall through to game:not-found */ }
       client.emit('game:not-found');
       return;
     }
@@ -393,9 +403,12 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     const t = setTimeout(() => {
       console.log(`[scheduleNextHand] ${code} timer fired — calling doNextHand`);
       this.nextHandTimers.delete(code);
-      void this.doNextHand(code).catch(err =>
-        console.error(`[scheduleNextHand] doNextHand threw for ${code}:`, err),
-      );
+      void this.doNextHand(code).catch(err => {
+        console.error(`[scheduleNextHand] doNextHand threw for ${code}:`, err);
+        // Retry once after 3 s so a transient DB/Redis error doesn't permanently
+        // freeze the game at SHOWDOWN phase.
+        this.scheduleNextHand(code, 3000);
+      });
     }, delayMs);
     this.nextHandTimers.set(code, t);
   }
