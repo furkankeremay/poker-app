@@ -34,6 +34,7 @@ export interface PublicPlayer {
   isAllIn: boolean;
   isActive: boolean;
   hasActed: boolean;
+  personalityEmoji?: string;
 }
 
 export interface PublicGameState {
@@ -1313,6 +1314,9 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
         isAllIn: p.isAllIn,
         isActive: p.isActive,
         hasActed: p.hasActed,
+        personalityEmoji: this.botService.isBot(p.username)
+          ? this.botService.getPersonalityEmoji(p.userId)
+          : undefined,
       })),
     };
   }

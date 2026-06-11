@@ -20,6 +20,7 @@ export interface PublicPlayer {
   isAllIn: boolean;
   isActive: boolean;
   hasActed: boolean;
+  personalityEmoji?: string;
 }
 
 export interface WinnerInfo {

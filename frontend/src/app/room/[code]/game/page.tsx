@@ -249,6 +249,7 @@ function PlayerSeat({
   numCards?: number;
   hudStats?: PlayerHudStats;
   isStraddle?: boolean;
+  // personalityEmoji is read directly from player.personalityEmoji
 }) {
   const avatar = player.avatar ?? '🦁';
   const ring = isWinner
@@ -328,6 +329,9 @@ function PlayerSeat({
             >
               D
             </span>
+          )}
+          {player.personalityEmoji && (
+            <span className="text-[10px] leading-none" title="Bot kişiliği">{player.personalityEmoji}</span>
           )}
           <span className="max-w-18 truncate">{player.username}</span>
         </div>
