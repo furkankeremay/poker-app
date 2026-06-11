@@ -510,7 +510,13 @@ export default function LobbyPage() {
           >
             {currentAvatar}
           </button>
-          <span className="text-slate-400 text-sm hidden sm:block">{user.username}</span>
+          <button
+            onClick={() => router.push('/profile')}
+            className="text-slate-400 hover:text-slate-200 text-sm hidden sm:block transition-colors"
+            title="Profilim"
+          >
+            {user.username}
+          </button>
           <button
             onClick={() => router.push('/leaderboard')}
             className="text-slate-400 hover:text-yellow-400 text-sm transition-colors"
