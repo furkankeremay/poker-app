@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { io } from 'socket.io-client';
+import type { Socket } from 'socket.io-client';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
 
@@ -187,12 +189,54 @@ export default function LobbyPage() {
   const [dailyBonusResult, setDailyBonusResult] = useState<{ bonus: number; streak: number } | null>(null);
 
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const spinGoSocketRef = useRef<Socket | null>(null);
+  const searchParams = useSearchParams();
 
   useEffect(() => { setMounted(true); }, []);
+
+  // Auto-select tab from query param (e.g. /lobby?tab=spinGo from "Tekrar Oyna")
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'spinGo') setActiveTab('spinGo');
+  }, [searchParams]);
 
   useEffect(() => {
     if (mounted && !token) router.replace('/login');
   }, [mounted, token, router]);
+
+  // Socket connection for real-time Spin & Go events
+  useEffect(() => {
+    if (!token || !user) return;
+    const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:3001';
+    const socket = io(backendUrl, {
+      auth: { token },
+      transports: ['websocket', 'polling'],
+    });
+    spinGoSocketRef.current = socket;
+
+    socket.on('connect', () => {
+      socket.emit('lobby:join', { userId: user.id });
+    });
+
+    socket.on('spin-go:starting', (data: { spinGoId: string; multiplier: number; prizePool: number; buyIn: number }) => {
+      if (spinGoPollRef.current) { clearInterval(spinGoPollRef.current); spinGoPollRef.current = null; }
+      setSpinGoReveal({ spinGoId: data.spinGoId, multiplier: data.multiplier, prizePool: data.prizePool, buyIn: data.buyIn, phase: 'spinning', roomCode: null });
+      setTimeout(() => setSpinGoReveal(prev => prev ? { ...prev, phase: 'result' } : null), 3000);
+    });
+
+    socket.on('spin-go:room-ready', (data: { spinGoId: string; roomCode: string }) => {
+      if (spinGoPollRef.current) { clearInterval(spinGoPollRef.current); spinGoPollRef.current = null; }
+      setSpinGoReveal(prev => prev ? { ...prev, roomCode: data.roomCode, phase: 'result' } : null);
+      setTimeout(() => {
+        setJoinedSpinGo(null);
+        setSpinGoReveal(null);
+        router.push(`/room/${data.roomCode}/game`);
+      }, 2500);
+    });
+
+    return () => { socket.disconnect(); spinGoSocketRef.current = null; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, user?.id]);
 
   const fetchRooms = useCallback(async () => {
     setRoomsLoading(true);
@@ -1274,32 +1318,7 @@ export default function LobbyPage() {
       )}
 
       {/* ── Spin & Go Multiplier Reveal Overlay ── */}
-      {spinGoReveal && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="bg-[#1a0a0a] border border-rose-800/60 rounded-2xl p-8 flex flex-col items-center gap-5 shadow-2xl w-full max-w-xs mx-4 text-center">
-            <p className="text-rose-300 text-sm font-semibold uppercase tracking-widest">Spin & Go</p>
-            <p className="text-slate-400 text-sm">Buy-in: {spinGoReveal.buyIn} çip × 3 oyuncu</p>
-
-            {spinGoReveal.phase === 'spinning' ? (
-              <>
-                <div className="text-7xl animate-spin" style={{ animationDuration: '0.5s' }}>🎰</div>
-                <p className="text-yellow-400 font-bold text-lg animate-pulse">Çarpan belirleniyor…</p>
-              </>
-            ) : (
-              <>
-                <div className="flex flex-col items-center gap-2 bj-result-in">
-                  <div className="text-7xl font-black text-yellow-400">{spinGoReveal.multiplier}x</div>
-                  <div className="text-4xl font-black text-white">{spinGoReveal.prizePool.toLocaleString()} çip</div>
-                  <p className="text-green-400 text-sm font-semibold">ödül havuzu</p>
-                </div>
-                <p className="text-slate-400 text-sm animate-pulse">
-                  {spinGoReveal.roomCode ? 'Masaya yönlendiriliyorsunuz…' : 'Oyun başlıyor…'}
-                </p>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+      {spinGoReveal && <SpinGoRevealOverlay reveal={spinGoReveal} />}
     </div>
   );
 }
@@ -1538,6 +1557,83 @@ function TournamentCard({ tournament: t, registering, unregistering, onRegister,
             Turnuva Bitti
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+// ── Spin & Go animated reveal overlay ──────────────────────────────────────────
+
+const SPIN_MULTIPLIERS = [2, 5, 10, 100, 2, 5, 2, 10, 5, 2];
+
+function SpinGoRevealOverlay({ reveal }: { reveal: SpinGoReveal }) {
+  const [slotIndex, setSlotIndex] = useState(0);
+  const [settled, setSettled] = useState(false);
+
+  useEffect(() => {
+    if (reveal.phase !== 'spinning') {
+      setSettled(true);
+      return;
+    }
+    setSettled(false);
+    setSlotIndex(0);
+    let idx = 0;
+    // Accelerate then decelerate through multipliers
+    const delays = [60, 70, 80, 90, 100, 120, 150, 200, 260, 340];
+    let t: ReturnType<typeof setTimeout>;
+    function tick(i: number) {
+      if (i >= delays.length) { setSettled(true); return; }
+      idx = (idx + 1) % SPIN_MULTIPLIERS.length;
+      setSlotIndex(idx);
+      t = setTimeout(() => tick(i + 1), delays[i]);
+    }
+    t = setTimeout(() => tick(0), delays[0]);
+    return () => clearTimeout(t);
+  }, [reveal.phase]);
+
+  const displayMult = settled ? reveal.multiplier : SPIN_MULTIPLIERS[slotIndex];
+  const multColor =
+    reveal.multiplier === 100 ? 'text-rose-400' :
+    reveal.multiplier === 10  ? 'text-yellow-400' :
+    reveal.multiplier === 5   ? 'text-orange-400' :
+                                'text-green-400';
+
+  return (
+    <div className="fixed inset-0 bg-black/90 backdrop-blur-sm flex items-center justify-center z-50">
+      <div className="bg-[#1a0a0a] border border-rose-800/60 rounded-2xl p-8 flex flex-col items-center gap-5 shadow-2xl w-full max-w-xs mx-4 text-center">
+        <p className="text-rose-300 text-xs font-semibold uppercase tracking-[0.2em]">🎰 Spin &amp; Go</p>
+        <p className="text-slate-400 text-sm">Buy-in: {reveal.buyIn} çip × 3 oyuncu</p>
+
+        {/* Slot machine window */}
+        <div className="relative w-36 h-24 bg-black border-2 border-rose-700/60 rounded-xl overflow-hidden flex items-center justify-center shadow-inner">
+          {/* Scanline effect */}
+          <div className="absolute inset-0 pointer-events-none"
+            style={{ background: 'repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,0,0,0.08) 3px, rgba(0,0,0,0.08) 4px)' }} />
+          {/* Top/bottom shadow */}
+          <div className="absolute inset-x-0 top-0 h-8 bg-gradient-to-b from-black/60 to-transparent z-10 pointer-events-none" />
+          <div className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-black/60 to-transparent z-10 pointer-events-none" />
+
+          <div
+            className={`font-black text-6xl transition-none select-none leading-none ${settled ? multColor : 'text-white opacity-80'}`}
+            style={{ fontVariantNumeric: 'tabular-nums', textShadow: settled ? `0 0 24px currentColor` : 'none' }}
+          >
+            {displayMult}x
+          </div>
+        </div>
+
+        {settled ? (
+          <div className="space-y-1 animate-fade-in">
+            <p className={`font-black text-4xl ${multColor}`}>{reveal.multiplier}x</p>
+            <p className="text-white font-bold text-2xl">{reveal.prizePool.toLocaleString()} 🪙</p>
+            <p className="text-slate-400 text-xs">ödül havuzu</p>
+          </div>
+        ) : (
+          <p className="text-yellow-500 text-sm font-semibold animate-pulse">Çarpan belirleniyor…</p>
+        )}
+
+        <p className="text-slate-500 text-xs animate-pulse">
+          {reveal.roomCode ? 'Masaya yönlendiriliyorsunuz…' : settled ? 'Oyun hazırlanıyor…' : ''}
+        </p>
       </div>
     </div>
   );

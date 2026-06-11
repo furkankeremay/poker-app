@@ -50,6 +50,9 @@ export interface PublicGameState {
   gameType: string;
   tournamentId?: string;
   tournamentStart?: number;
+  isSpinGo?: boolean;
+  spinGoMultiplier?: number;
+  spinGoPrizePool?: number;
   winners?: WinnerInfo[];
   lastAction?: { userId: string; action: string; amount?: number };
   straddlePlayerId?: string;

@@ -51,6 +51,9 @@ export interface GameState {
   gameType: string;
   tournamentId?: string;
   tournamentStart?: number;
+  isSpinGo?: boolean;
+  spinGoMultiplier?: number;
+  spinGoPrizePool?: number;
   winners?: WinnerInfo[];
   lastAction?: { userId: string; action: PlayerAction; amount?: number };
   vpipPlayerIds?: string[];
@@ -79,6 +82,9 @@ export function initGame(
   gameType = 'holdem',
   tournamentId?: string,
   tournamentStart?: number,
+  isSpinGo?: boolean,
+  spinGoMultiplier?: number,
+  spinGoPrizePool?: number,
 ): GameState {
   return {
     gameId,
@@ -86,6 +92,9 @@ export function initGame(
     gameType,
     tournamentId,
     tournamentStart,
+    isSpinGo,
+    spinGoMultiplier,
+    spinGoPrizePool,
     phase: 'WAITING',
     players: [...players]
       .sort((a, b) => a.seatNumber - b.seatNumber)

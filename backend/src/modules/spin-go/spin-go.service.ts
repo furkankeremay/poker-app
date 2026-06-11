@@ -274,6 +274,9 @@ export class SpinGoService {
       'holdem',
       tournament.id,
       now.getTime(),
+      true,
+      multiplier,
+      game.prizePool,
     );
 
     // Notify players to navigate to the room

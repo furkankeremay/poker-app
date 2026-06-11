@@ -1658,35 +1658,81 @@ export default function GamePage() {
           </div>
         )}
 
-        {/* ── Tournament over overlay ─────────────────────────────────── */}
-        {tournamentOver && (
-          <div className="absolute inset-0 z-40 bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center pointer-events-auto px-4">
-            <div className="bg-[#0d1a10] border border-amber-700/60 rounded-2xl p-6 text-center max-w-sm w-full shadow-2xl">
-              <div className="text-5xl mb-2">🏆</div>
-              <h2 className="text-white font-bold text-xl mb-1">Turnuva Bitti!</h2>
-              <p className="text-amber-300 text-sm mb-4">
-                Kazanan: <span className="font-bold">{tournamentOver.winner.username}</span>
-              </p>
-              <div className="space-y-2 mb-5">
-                {tournamentOver.payouts.slice(0, 5).map(p => (
-                  <div key={p.place} className="flex items-center justify-between px-3 py-1.5 bg-amber-900/20 border border-amber-800/30 rounded-lg text-sm">
-                    <span className="text-slate-400">
-                      {p.place === 1 ? '🥇' : p.place === 2 ? '🥈' : p.place === 3 ? '🥉' : `${p.place}.`}{' '}
-                      {(p as { username?: string }).username ?? p.userId}
-                    </span>
-                    <span className="text-amber-400 font-bold font-mono">+{p.amount.toLocaleString()} 🪙</span>
-                  </div>
-                ))}
+        {/* ── Tournament / Spin & Go over overlay ─────────────────────── */}
+        {tournamentOver && (() => {
+          const isSpinGo = gameState?.isSpinGo;
+          const myPayout = tournamentOver.payouts.find(p => p.userId === user?.id);
+          const iWon = myPayout && myPayout.place === 1;
+          return (
+            <div className="absolute inset-0 z-40 bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center pointer-events-auto px-4">
+              <div className={`rounded-2xl p-6 text-center max-w-sm w-full shadow-2xl border ${isSpinGo ? 'bg-[#1a0a1a] border-rose-700/60' : 'bg-[#0d1a10] border-amber-700/60'}`}>
+                <div className="text-5xl mb-2">{isSpinGo ? (iWon ? '🎰' : '😢') : '🏆'}</div>
+                {isSpinGo ? (
+                  <>
+                    <h2 className="text-white font-bold text-xl mb-1">{iWon ? 'Kazandınız!' : 'Kaybettiniz'}</h2>
+                    {gameState?.spinGoMultiplier && (
+                      <p className="text-rose-300 text-sm mb-1">{gameState.spinGoMultiplier}x çarpan</p>
+                    )}
+                    {myPayout && myPayout.amount > 0 && (
+                      <p className="text-yellow-400 font-black text-3xl mb-3">+{myPayout.amount.toLocaleString()} 🪙</p>
+                    )}
+                    <div className="space-y-2 mb-5">
+                      {tournamentOver.payouts.map(p => (
+                        <div key={p.place} className="flex items-center justify-between px-3 py-1.5 bg-rose-900/20 border border-rose-800/30 rounded-lg text-sm">
+                          <span className="text-slate-300">
+                            {p.place === 1 ? '🥇' : p.place === 2 ? '🥈' : '🥉'}{' '}
+                            {(p as { username?: string }).username ?? p.userId}
+                          </span>
+                          <span className={`font-bold font-mono ${p.amount > 0 ? 'text-yellow-400' : 'text-slate-500'}`}>
+                            {p.amount > 0 ? `+${p.amount.toLocaleString()} 🪙` : '—'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => router.push('/lobby?tab=spinGo')}
+                        className="flex-1 bg-rose-700 hover:bg-rose-600 text-white font-semibold py-2.5 rounded-xl transition-colors"
+                      >
+                        🎰 Tekrar Oyna
+                      </button>
+                      <button
+                        onClick={() => router.push('/lobby')}
+                        className="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-semibold py-2.5 rounded-xl transition-colors"
+                      >
+                        Lobi
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="text-white font-bold text-xl mb-1">Turnuva Bitti!</h2>
+                    <p className="text-amber-300 text-sm mb-4">
+                      Kazanan: <span className="font-bold">{tournamentOver.winner.username}</span>
+                    </p>
+                    <div className="space-y-2 mb-5">
+                      {tournamentOver.payouts.slice(0, 5).map(p => (
+                        <div key={p.place} className="flex items-center justify-between px-3 py-1.5 bg-amber-900/20 border border-amber-800/30 rounded-lg text-sm">
+                          <span className="text-slate-400">
+                            {p.place === 1 ? '🥇' : p.place === 2 ? '🥈' : p.place === 3 ? '🥉' : `${p.place}.`}{' '}
+                            {(p as { username?: string }).username ?? p.userId}
+                          </span>
+                          <span className="text-amber-400 font-bold font-mono">+{p.amount.toLocaleString()} 🪙</span>
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      onClick={() => router.push('/lobby')}
+                      className="w-full bg-amber-700 hover:bg-amber-600 text-white font-semibold py-2.5 rounded-xl transition-colors"
+                    >
+                      Lobiye Dön
+                    </button>
+                  </>
+                )}
               </div>
-              <button
-                onClick={() => router.push('/lobby')}
-                className="w-full bg-amber-700 hover:bg-amber-600 text-white font-semibold py-2.5 rounded-xl transition-colors"
-              >
-                Lobiye Dön
-              </button>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Run It Twice offer popup */}
         {ritOffer && ritOffer.playerIds.includes(user?.id ?? '') && (

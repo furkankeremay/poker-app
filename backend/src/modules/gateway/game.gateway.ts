@@ -54,6 +54,9 @@ export interface PublicGameState {
   gameType: string;
   tournamentId?: string;
   tournamentStart?: number;
+  isSpinGo?: boolean;
+  spinGoMultiplier?: number;
+  spinGoPrizePool?: number;
   winners?: WinnerInfo[];
   lastAction?: GameState['lastAction'];
   straddlePlayerId?: string;
@@ -115,6 +118,12 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     } catch {
       client.disconnect();
     }
+  }
+
+  @SubscribeMessage('lobby:join')
+  async handleLobbyJoin(client: Socket) {
+    const userId = client.data.userId as string | undefined;
+    if (userId) await client.join(`user:${userId}`);
   }
 
   handleDisconnect(client: Socket) {
@@ -682,8 +691,11 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     gameType = 'holdem',
     tournamentId?: string,
     tournamentStart?: number,
+    isSpinGo?: boolean,
+    spinGoMultiplier?: number,
+    spinGoPrizePool?: number,
   ): Promise<void> {
-    const state = initGame(players, smallBlind, bigBlind, gameId, roomCode, gameType, tournamentId, tournamentStart);
+    const state = initGame(players, smallBlind, bigBlind, gameId, roomCode, gameType, tournamentId, tournamentStart, isSpinGo, spinGoMultiplier, spinGoPrizePool);
     const hand = startHand(state);
     await this.redisState.saveGameState(roomCode, hand);
     this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(hand));
@@ -1321,6 +1333,9 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       gameType: state.gameType ?? 'holdem',
       tournamentId: state.tournamentId,
       tournamentStart: state.tournamentStart,
+      isSpinGo: state.isSpinGo,
+      spinGoMultiplier: state.spinGoMultiplier,
+      spinGoPrizePool: state.spinGoPrizePool,
       winners: state.winners,
       lastAction: state.lastAction,
       straddlePlayerId: state.straddlePlayerId,
