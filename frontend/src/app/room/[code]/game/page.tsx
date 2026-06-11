@@ -228,7 +228,7 @@ function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg' }) {
 }
 
 function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -249,7 +249,8 @@ function PlayerSeat({
   numCards?: number;
   hudStats?: PlayerHudStats;
   isStraddle?: boolean;
-  // personalityEmoji is read directly from player.personalityEmoji
+  hasNote?: boolean;
+  onNoteClick?: (e: React.MouseEvent) => void;
 }) {
   const avatar = player.avatar ?? '🦁';
   const ring = isWinner
@@ -263,7 +264,7 @@ function PlayerSeat({
     : '';
 
   return (
-    <div className="relative flex flex-col items-center">
+    <div className="relative flex flex-col items-center" onContextMenu={!isMe && onNoteClick ? onNoteClick : undefined}>
       {/* Admin bot-kick button — overlaid top-center above the seat card */}
       {isBot && onKickBot && (
         <button
@@ -295,6 +296,9 @@ function PlayerSeat({
           <span className="text-lg leading-none select-none">{avatar}</span>
           {isSittingOut && !player.isFolded && (
             <span className="absolute -top-1 -right-1 text-[10px] leading-none bg-slate-900/80 rounded-full w-4 h-4 flex items-center justify-center">⏸</span>
+          )}
+          {hasNote && !isMe && (
+            <span className="absolute -bottom-1 -right-1 text-[9px] leading-none bg-blue-900/90 rounded-full w-4 h-4 flex items-center justify-center border border-blue-600/60" title="Not var">📝</span>
           )}
         </div>
 
@@ -543,6 +547,9 @@ export default function GamePage() {
   const [straddleOn,      setStraddleOn]      = useState(false);
   const [achievementToasts, setAchievementToasts] = useState<{ id: string; type: string }[]>([]);
   const [bountyToasts, setBountyToasts] = useState<{ id: string; eliminatedUsername: string; amount: number }[]>([]);
+  const [playerNotes, setPlayerNotes] = useState<Record<string, string>>({});
+  const [notePopup, setNotePopup] = useState<{ username: string; x: number; y: number } | null>(null);
+  const noteTextRef = useRef<HTMLTextAreaElement | null>(null);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -557,7 +564,15 @@ export default function GamePage() {
   }, [user, token, setAuth]);
 
   // ── redirect if no auth ────────────────────────────────────────────────────
-  useEffect(() => { setMounted(true); setMuted(sounds.isMuted); }, []);
+  useEffect(() => {
+    setMounted(true);
+    setMuted(sounds.isMuted);
+    // Load player notes from localStorage
+    try {
+      const raw = localStorage.getItem('poker:player-notes');
+      if (raw) setPlayerNotes(JSON.parse(raw) as Record<string, string>);
+    } catch { /* ignore */ }
+  }, []);
   useEffect(() => {
     if (mounted && !token) router.replace('/login');
   }, [mounted, token, router]);
@@ -1078,6 +1093,21 @@ export default function GamePage() {
       for (const s of data) map[s.userId] = s;
       setPlayerHud(map);
     } catch { /* ignore */ }
+  }
+
+  function openNotePopup(username: string, e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    setNotePopup({ username, x: e.clientX, y: e.clientY });
+    setTimeout(() => noteTextRef.current?.focus(), 50);
+  }
+
+  function saveNote(username: string, text: string) {
+    const updated = { ...playerNotes, [username]: text };
+    if (!text.trim()) delete updated[username];
+    setPlayerNotes(updated);
+    try { localStorage.setItem('poker:player-notes', JSON.stringify(updated)); } catch { /* ignore */ }
+    setNotePopup(null);
   }
 
   function handleRabbitHunt() {
@@ -1748,6 +1778,8 @@ export default function GamePage() {
                     numCards={gameState.gameType === 'omaha' ? 4 : 2}
                     hudStats={!isLocalPlayer ? playerHud[player.userId] : undefined}
                     isStraddle={gameState.straddlePlayerId === player.userId}
+                    hasNote={!isLocalPlayer && !!playerNotes[player.username]}
+                    onNoteClick={!isLocalPlayer ? (e) => openNotePopup(player.username, e) : undefined}
                   />
                 </div>
               </div>
@@ -2074,6 +2106,43 @@ export default function GamePage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* ── Player note popup ───────────────────────────────────────────────── */}
+      {notePopup && (
+        <div
+          className="fixed z-[60] inset-0"
+          onClick={() => setNotePopup(null)}
+        >
+          <div
+            className="absolute bg-[#0d1a10] border border-[#1a3320] rounded-xl shadow-2xl p-3 w-64"
+            style={{ left: Math.min(notePopup.x, window.innerWidth - 280), top: Math.min(notePopup.y, window.innerHeight - 180) }}
+            onClick={e => e.stopPropagation()}
+          >
+            <p className="text-slate-400 text-xs font-semibold mb-2">📝 {notePopup.username} hakkında not</p>
+            <textarea
+              ref={noteTextRef}
+              defaultValue={playerNotes[notePopup.username] ?? ''}
+              rows={3}
+              className="w-full bg-[#060d08] border border-[#1a3320] rounded-lg px-2 py-1.5 text-slate-200 text-sm resize-none focus:outline-none focus:border-green-600"
+              placeholder="Bu oyuncu hakkında not al…"
+            />
+            <div className="flex gap-2 mt-2">
+              <button
+                onClick={() => saveNote(notePopup.username, noteTextRef.current?.value ?? '')}
+                className="flex-1 bg-green-700 hover:bg-green-600 text-white text-xs font-semibold py-1.5 rounded-lg transition-colors"
+              >
+                Kaydet
+              </button>
+              <button
+                onClick={() => setNotePopup(null)}
+                className="px-3 border border-[#1a3320] text-slate-400 text-xs py-1.5 rounded-lg hover:border-slate-600 transition-colors"
+              >
+                İptal
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
