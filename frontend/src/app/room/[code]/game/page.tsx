@@ -10,6 +10,19 @@ import type { Card, PublicGameState, PublicPlayer, ShowdownData, WinnerInfo } fr
 import type { Room } from '@/types/room';
 import { sounds } from '@/lib/sounds';
 
+// ─── types ────────────────────────────────────────────────────────────────────
+
+interface HandHistoryEntry {
+  id: string;
+  handNumber: number;
+  pot: number;
+  winnerIds: string[];
+  winnerNames: string[];
+  communityCards: string[];
+  createdAt: string;
+  players: { userId: string; username: string; holeCards: string[]; chipDelta: number }[];
+}
+
 // ─── constants ────────────────────────────────────────────────────────────────
 
 // Symmetric seat positions: rx=36%, ry=38% around the oval center (50%,50%).
@@ -475,6 +488,8 @@ export default function GamePage() {
   const [kickingBotId,    setKickingBotId]    = useState<string | null>(null);
   const [raiseInputStr,   setRaiseInputStr]   = useState('');
   const [pendingAction,   setPendingAction]   = useState<'fold' | 'call' | null>(null);
+  const [handHistoryOpen, setHandHistoryOpen] = useState(false);
+  const [handHistory,     setHandHistory]     = useState<HandHistoryEntry[]>([]);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -947,6 +962,13 @@ export default function GamePage() {
     }
   }
 
+  async function fetchHandHistory() {
+    try {
+      const { data } = await api.get<HandHistoryEntry[]>(`/rooms/${code}/hand-history`);
+      setHandHistory(data);
+    } catch { /* ignore */ }
+  }
+
   async function handleToggleSitOut() {
     setSitOutLoading(true);
     try {
@@ -1323,6 +1345,13 @@ export default function GamePage() {
             </div>
           )}
           <span className="text-slate-400 hidden sm:inline">{user?.username ?? myPlayer?.username}</span>
+          <button
+            onClick={() => { setHandHistoryOpen(o => !o); if (!handHistoryOpen) void fetchHandHistory(); }}
+            title="El Geçmişi"
+            className="text-slate-400 hover:text-slate-200 text-lg leading-none transition-colors"
+          >
+            📋
+          </button>
           <button
             onClick={() => setMuted(sounds.toggleMute())}
             aria-label={muted ? 'Unmute' : 'Mute'}
@@ -1753,6 +1782,60 @@ export default function GamePage() {
           {isSittingOut ? 'Oyna' : 'Dur'}
         </button>
       )}
+
+      {/* ── Hand History panel — slides in from right ───────────────────────── */}
+      <div
+        className={[
+          'fixed z-30 right-2 top-14 w-80 flex flex-col',
+          'bg-[#0d1a10]/97 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl',
+          'transition-all duration-300',
+          handHistoryOpen ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-[calc(100%+20px)] pointer-events-none',
+        ].join(' ')}
+        style={{ maxHeight: 'calc(100vh - 70px)' }}
+      >
+        <div className="flex-none flex items-center justify-between px-3 py-2 border-b border-[#1a3320]">
+          <span className="text-slate-300 text-xs font-semibold tracking-wide uppercase">📋 El Geçmişi</span>
+          <button className="text-slate-500 hover:text-slate-300 text-sm leading-none" onClick={() => setHandHistoryOpen(false)}>✕</button>
+        </div>
+        <div className="flex-1 overflow-y-auto min-h-0">
+          {handHistory.length === 0 ? (
+            <div className="flex items-center justify-center h-32 text-slate-600 text-sm">Henüz el oynanmadı</div>
+          ) : (
+            handHistory.map(h => {
+              const me = h.players.find(p => p.userId === (user?.id ?? ''));
+              const delta = me?.chipDelta ?? 0;
+              const cardStr = (cards: string[]) => cards.map(c => {
+                const suit = c.slice(-1);
+                const rank = c.slice(0, -1);
+                const suitMap: Record<string, string> = { h: '♥', d: '♦', s: '♠', c: '♣' };
+                return `${rank}${suitMap[suit] ?? suit}`;
+              }).join(' ');
+              return (
+                <div key={h.id} className="border-b border-[#1a3320] px-3 py-2.5 hover:bg-[#101e13] transition-colors">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-slate-400 text-xs font-semibold">El #{h.handNumber}</span>
+                    {me && (
+                      <span className={`text-xs font-bold ${delta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                        {delta >= 0 ? '+' : ''}{delta}
+                      </span>
+                    )}
+                  </div>
+                  {me && me.holeCards.length > 0 && (
+                    <p className="text-yellow-300 text-[11px] font-mono mb-0.5">{cardStr(me.holeCards)}</p>
+                  )}
+                  {h.communityCards.length > 0 && (
+                    <p className="text-slate-400 text-[10px] font-mono mb-0.5">{cardStr(h.communityCards)}</p>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 text-[10px]">Pot: {h.pot.toLocaleString()}</span>
+                    <span className="text-slate-400 text-[10px]">🏆 {h.winnerNames.join(', ')}</span>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
 
       {/* ── Chat panel — slides in from left when chatOpen ───────────────────── */}
       <div

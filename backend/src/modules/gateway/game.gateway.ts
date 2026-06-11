@@ -977,6 +977,9 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   private async persistShowdownResult(state: GameState): Promise<void> {
     if (!state.winners) return;
     try {
+      const winnerIds = state.winners.map(w => w.userId);
+      const winnerAmounts = new Map(state.winners.map(w => [w.userId, w.amount]));
+
       await Promise.all([
         // Persist final chip counts on GamePlayer records
         ...state.players
@@ -994,6 +997,29 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
             data: { chips: p.chips },
           })
         ),
+        // Record hand history
+        this.prisma.handHistory.create({
+          data: {
+            roomCode: state.roomCode,
+            handNumber: state.handNumber,
+            pot: state.pot + state.winners.reduce((s, w) => s + w.amount, 0),
+            winnerIds: JSON.stringify(winnerIds),
+            winnerNames: JSON.stringify(state.winners.map(w => w.username)),
+            communityCards: JSON.stringify(state.communityCards),
+            players: {
+              create: state.players.map(p => {
+                const won = winnerAmounts.get(p.userId) ?? 0;
+                const chipDelta = won > 0 ? won - p.totalBet : -p.totalBet;
+                return {
+                  userId: p.userId,
+                  username: p.username,
+                  holeCards: JSON.stringify(p.holeCards),
+                  chipDelta,
+                };
+              }),
+            },
+          },
+        }),
       ]);
     } catch (err) {
       console.error('persistShowdownResult error:', err);

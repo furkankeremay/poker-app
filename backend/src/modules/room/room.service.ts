@@ -390,6 +390,30 @@ export class RoomService {
     return code;
   }
 
+  async getHandHistory(roomCode: string) {
+    const rows = await this.prisma.handHistory.findMany({
+      where: { roomCode },
+      orderBy: { handNumber: 'desc' },
+      take: 10,
+      include: { players: true },
+    });
+    return rows.map(h => ({
+      id: h.id,
+      handNumber: h.handNumber,
+      pot: h.pot,
+      winnerIds: JSON.parse(h.winnerIds) as string[],
+      winnerNames: JSON.parse(h.winnerNames) as string[],
+      communityCards: JSON.parse(h.communityCards) as string[],
+      createdAt: h.createdAt.toISOString(),
+      players: h.players.map(p => ({
+        userId: p.userId,
+        username: p.username,
+        holeCards: JSON.parse(p.holeCards) as string[],
+        chipDelta: p.chipDelta,
+      })),
+    }));
+  }
+
   private nextAvailableSeat(taken: number[]): number {
     const takenSet = new Set(taken);
     for (let i = 1; i <= 9; i++) {

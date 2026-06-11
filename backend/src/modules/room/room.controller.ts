@@ -175,6 +175,11 @@ export class RoomController {
     return result;
   }
 
+  @Get(':code/hand-history')
+  getHandHistory(@Param('code') code: string) {
+    return this.roomService.getHandHistory(code.toUpperCase());
+  }
+
   @Get(':code')
   getRoom(@Param('code') code: string) {
     return this.roomService.findByCode(code.toUpperCase());

@@ -139,6 +139,32 @@ model SpinGoPlayer {
   @@unique([spinGoId, userId])
 }
 
+model HandHistory {
+  id             String              @id @default(uuid())
+  roomCode       String
+  handNumber     Int
+  pot            Int
+  winnerIds      String
+  winnerNames    String
+  communityCards String
+  createdAt      DateTime            @default(now())
+
+  players HandHistoryPlayer[]
+
+  @@index([roomCode])
+}
+
+model HandHistoryPlayer {
+  id        String @id @default(uuid())
+  handId    String
+  userId    String
+  username  String
+  holeCards String
+  chipDelta Int
+
+  hand HandHistory @relation(fields: [handId], references: [id], onDelete: Cascade)
+}
+
 model GamePlayer {
   id         String  @id @default(uuid())
   gameId     String
