@@ -291,6 +291,30 @@ class SoundManager {
     });
   }
 
+  // ── Timer warning — urgent ticks when ~10 s remain to act ───────────────
+  timerWarning(): void {
+    if (this._muted) return;
+    const ctx = this.ac();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Three ascending urgent ticks
+    [0, 0.18, 0.36].forEach((delay, i) => {
+      const t = now + delay;
+      const freq = 660 + i * 110;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'square';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.12, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      o.connect(g).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 0.10);
+    });
+  }
+
   // ── Countdown tick — neutral click (3…2…1) ────────────────────────────────
   countdown(): void {
     if (this._muted) return;

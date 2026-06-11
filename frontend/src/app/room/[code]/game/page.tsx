@@ -987,12 +987,21 @@ export default function GamePage() {
     );
   }, [gameState?.communityCards.length, gameState?.handNumber]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── your-turn sound ───────────────────────────────────────────────────────
+  // ── your-turn sound + timer warning at 20 s ──────────────────────────────
+  const turnWarnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!gameState || !user) return;
     const myIdx = gameState.players.findIndex(p => p.userId === user.id);
     const nowMyTurn = myIdx >= 0 && gameState.currentPlayerIndex === myIdx && gameState.phase !== 'SHOWDOWN';
-    if (nowMyTurn && !prevIsMyTurnRef.current) sounds.yourTurn();
+    if (nowMyTurn && !prevIsMyTurnRef.current) {
+      sounds.yourTurn();
+      // Server auto-folds after 30 s — warn at 20 s (10 s remaining)
+      if (turnWarnTimerRef.current) clearTimeout(turnWarnTimerRef.current);
+      turnWarnTimerRef.current = setTimeout(() => sounds.timerWarning(), 20_000);
+    }
+    if (!nowMyTurn) {
+      if (turnWarnTimerRef.current) { clearTimeout(turnWarnTimerRef.current); turnWarnTimerRef.current = null; }
+    }
     prevIsMyTurnRef.current = nowMyTurn;
   }, [gameState?.currentPlayerIndex, gameState?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
