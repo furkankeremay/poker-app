@@ -30,6 +30,13 @@ export class AuthService {
     private readonly jwt: JwtService,
   ) {}
 
+  private generateReferralCode(): string {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    return code;
+  }
+
   async register(dto: RegisterDto) {
     const existing = await this.prisma.user.findFirst({
       where: { OR: [{ email: dto.email }, { username: dto.username }] },
@@ -38,13 +45,48 @@ export class AuthService {
       throw new ConflictException('Email or username already in use');
     }
 
+    // Resolve referrer if a refCode was supplied
+    let referrer: { id: string } | null = null;
+    if (dto.refCode) {
+      referrer = await this.prisma.user.findUnique({
+        where: { referralCode: dto.refCode.toUpperCase() },
+        select: { id: true },
+      });
+    }
+
     const passwordHash = await bcrypt.hash(dto.password, 12);
     const avatar = AVATARS[Math.floor(Math.random() * AVATARS.length)];
 
+    // Generate a unique referral code for the new user
+    let referralCode: string;
+    for (;;) {
+      referralCode = this.generateReferralCode();
+      const clash = await this.prisma.user.findUnique({ where: { referralCode } });
+      if (!clash) break;
+    }
+
+    const bonusChips = referrer ? 500 : 0;
+
     const user = await this.prisma.user.create({
-      data: { username: dto.username, email: dto.email, passwordHash, avatar },
+      data: {
+        username: dto.username,
+        email: dto.email,
+        passwordHash,
+        avatar,
+        referralCode,
+        referredBy: referrer?.id ?? null,
+        chipBalance: 10000 + bonusChips,
+      },
       select: USER_SELECT,
     });
+
+    // Credit referrer bonus
+    if (referrer) {
+      await this.prisma.user.update({
+        where: { id: referrer.id },
+        data: { chipBalance: { increment: 500 } },
+      });
+    }
 
     const accessToken = this.jwt.sign({
       sub: user.id,

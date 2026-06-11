@@ -127,7 +127,30 @@ export class UserService {
     }));
   }
 
+  private generateReferralCode(): string {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    return code;
+  }
+
+  async ensureReferralCode(userId: string): Promise<string> {
+    let user = await this.prisma.user.findUnique({ where: { id: userId }, select: { referralCode: true } });
+    if (!user) throw new NotFoundException('User not found');
+    if (user.referralCode) return user.referralCode;
+    for (;;) {
+      const code = this.generateReferralCode();
+      const clash = await this.prisma.user.findUnique({ where: { referralCode: code } });
+      if (!clash) {
+        await this.prisma.user.update({ where: { id: userId }, data: { referralCode: code } });
+        return code;
+      }
+    }
+  }
+
   async getProfile(userId: string) {
+    const referralCode = await this.ensureReferralCode(userId);
+
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -173,6 +196,7 @@ export class UserService {
       chipBalance: user.chipBalance,
       loginStreak: user.loginStreak,
       dailyBonusAvailable,
+      referralCode,
       createdAt: user.createdAt.toISOString(),
       stats: {
         handsPlayed: ps?.handsPlayed ?? 0,
@@ -225,6 +249,16 @@ export class UserService {
         holeCards: participated ? (JSON.parse(p.holeCards) as { suit: string; rank: string }[]) : [],
         chipDelta: p.chipDelta,
       })),
+    };
+  }
+
+  async getReferralStats(userId: string) {
+    const referralCode = await this.ensureReferralCode(userId);
+    const referredCount = await this.prisma.user.count({ where: { referredBy: userId } });
+    return {
+      referralCode,
+      referredCount,
+      totalEarned: referredCount * 500,
     };
   }
 

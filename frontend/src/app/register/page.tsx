@@ -1,12 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import api from '@/lib/api';
 
-export default function RegisterPage() {
+function RegisterForm() {
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -14,13 +14,15 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
 
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const refCode = searchParams.get('ref') ?? undefined;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      await api.post('/auth/register', { username, email, password });
+      await api.post('/auth/register', { username, email, password, ...(refCode ? { refCode } : {}) });
       router.push('/login');
     } catch (err: unknown) {
       const msg = (err as { response?: { data?: { message?: string | string[] } } })
@@ -48,6 +50,11 @@ export default function RegisterPage() {
           </div>
           <h1 className="text-3xl font-bold text-white tracking-tight">91 Poker</h1>
           <p className="text-slate-500 mt-1 text-sm">Hesabınızı oluşturun</p>
+          {refCode && (
+            <div className="mt-3 inline-flex items-center gap-2 bg-green-900/30 border border-green-700/40 text-green-400 text-xs font-semibold px-3 py-1.5 rounded-full">
+              🎁 Davet kodu: <span className="font-mono tracking-wider">{refCode}</span> · +500 🪙 bonus
+            </div>
+          )}
         </div>
 
         {/* Form card */}
@@ -130,9 +137,17 @@ export default function RegisterPage() {
         </div>
 
         <p className="text-center text-slate-600 text-xs mt-6">
-          Yeni oyuncular başlangıçta 10.000 çip alır
+          {refCode ? 'Davet bonusuyla 10.500 çip alırsın!' : 'Yeni oyuncular başlangıçta 10.000 çip alır'}
         </p>
       </div>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense>
+      <RegisterForm />
+    </Suspense>
   );
 }

@@ -11,6 +11,7 @@ interface ProfileData {
   chipBalance: number;
   loginStreak: number;
   dailyBonusAvailable: boolean;
+  referralCode: string;
   createdAt: string;
   stats: {
     handsPlayed: number;
@@ -105,6 +106,7 @@ export default function ProfilePage() {
   const [savingAvatar, setSavingAvatar] = useState(false);
   const [activeTab, setActiveTab] = useState<'stats' | 'achievements' | 'history'>('stats');
   const [replayHandId, setReplayHandId] = useState<string | null>(null);
+  const [referralCopied, setReferralCopied] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setMounted(true); }, []);
@@ -164,6 +166,14 @@ export default function ProfilePage() {
         <div className="w-8 h-8 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
       </div>
     );
+  }
+
+  const referralLink = typeof window !== 'undefined' ? `${window.location.origin}/register?ref=${profile.referralCode}` : '';
+  function copyReferral() {
+    void navigator.clipboard.writeText(referralLink).then(() => {
+      setReferralCopied(true);
+      setTimeout(() => setReferralCopied(false), 2000);
+    });
   }
 
   const memberSince = new Date(profile.createdAt).toLocaleDateString('tr-TR', { year: 'numeric', month: 'long' });
@@ -269,6 +279,28 @@ export default function ProfilePage() {
             </button>
           </div>
         )}
+
+        {/* Referral card */}
+        <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-4">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <p className="text-white font-semibold text-sm">Arkadaşını Davet Et</p>
+              <p className="text-slate-500 text-xs mt-0.5">Her kayıt için +500 🪙 (sana ve arkadaşına)</p>
+            </div>
+            <span className="text-2xl">🎁</span>
+          </div>
+          <div className="flex gap-2">
+            <div className="flex-1 bg-[#060d08] border border-[#1a3320] rounded-lg px-3 py-2 font-mono text-xs text-green-400 tracking-wider truncate">
+              {profile.referralCode}
+            </div>
+            <button
+              onClick={copyReferral}
+              className={['px-3 py-2 rounded-lg text-xs font-semibold transition-colors shrink-0', referralCopied ? 'bg-green-700 text-white' : 'bg-[#1a3320] hover:bg-green-800/60 text-slate-300'].join(' ')}
+            >
+              {referralCopied ? '✓ Kopyalandı' : 'Linki Kopyala'}
+            </button>
+          </div>
+        </div>
 
         {/* Tab bar */}
         <div className="flex gap-1 bg-[#0d1a10] border border-[#1a3320] rounded-xl p-1">

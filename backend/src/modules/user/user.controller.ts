@@ -40,6 +40,11 @@ export class UserController {
     return this.userService.claimDailyBonus(user.userId);
   }
 
+  @Get('referral')
+  getReferralStats(@CurrentUser() user: AuthenticatedUser) {
+    return this.userService.getReferralStats(user.userId);
+  }
+
   @Get('hand/:id')
   getHandDetail(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.userService.getHandDetail(id, user.userId);
