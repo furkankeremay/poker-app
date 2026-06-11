@@ -16,6 +16,7 @@ import {
   initGame,
   startHand,
   processAction,
+  resolveRunItTwice,
 } from '../game/game-engine';
 import type { GameState, GamePlayer, PlayerAction, WinnerInfo } from '../game/game-engine';
 import type { Card } from '../game/deck';
@@ -81,6 +82,12 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   private readonly disconnectRemovalTimers = new Map<string, ReturnType<typeof setTimeout>>();
   // roomCode → server-side next-hand timer (fallback if all clients disconnect during showdown)
   private readonly nextHandTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  // roomCode → run-it-twice offer state
+  private readonly runItTwiceOffers = new Map<string, {
+    accepted: Set<string>;
+    playerIds: string[];
+    timer: ReturnType<typeof setTimeout>;
+  }>();
 
   constructor(
     private readonly jwtService: JwtService,
@@ -189,10 +196,33 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
     try {
       const prevPhase = state.phase;
+      // Enable run-it-twice for non-tournament cash games
+      if (!state.tournamentId) state.runItTwiceEnabled = true;
       const next = processAction(state, userId, data.action, data.amount);
       await this.redisState.saveGameState(code, next);
       this.server.to(`room:${code}`).emit('game:state', this.toPublicState(next));
-      if (next.phase === 'SHOWDOWN') {
+      if (next.phase === 'RUN_IT_TWICE') {
+        this.clearHumanTimeout(code);
+        const allInPlayers = next.players.filter(p => p.isActive && !p.isFolded);
+        const playerIds = allInPlayers.map(p => p.userId);
+        const humanIds = playerIds.filter(id => !this.botService.isBot(next.players.find(p => p.userId === id)?.username ?? ''));
+        if (humanIds.length < 2) {
+          // At least one bot: auto-decline (bots don't run it twice)
+          await this.completeRunItTwice(code, false);
+        } else {
+          const timer = setTimeout(() => {
+            this.runItTwiceOffers.delete(code);
+            void this.completeRunItTwice(code, false);
+          }, 10_000);
+          this.runItTwiceOffers.set(code, { accepted: new Set(), playerIds: humanIds, timer });
+          this.server.to(`room:${code}`).emit('run-it-twice:offer', {
+            playerIds: humanIds,
+            board1: next.runItTwiceBoard1,
+            board2: next.runItTwiceBoard2,
+            timeoutMs: 10_000,
+          });
+        }
+      } else if (next.phase === 'SHOWDOWN') {
         this.clearHumanTimeout(code);
         await this.persistShowdownResult(next);
         this.server.to(`room:${code}`).emit('game:showdown', this.buildShowdownPayload(next));
@@ -245,6 +275,44 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     }
 
     this.server.to(`room:${code}`).emit('game:state', this.toPublicState(state));
+  }
+
+  @SubscribeMessage('run-it-twice:respond')
+  async handleRunItTwiceRespond(client: Socket, data: { roomCode: string; accept: boolean }) {
+    const code = (data?.roomCode ?? '').toUpperCase();
+    const userId = client.data.userId as string;
+    const offer = this.runItTwiceOffers.get(code);
+    if (!offer || !offer.playerIds.includes(userId)) return;
+
+    if (!data.accept) {
+      clearTimeout(offer.timer);
+      this.runItTwiceOffers.delete(code);
+      await this.completeRunItTwice(code, false);
+      return;
+    }
+
+    offer.accepted.add(userId);
+    if (offer.accepted.size >= offer.playerIds.length) {
+      clearTimeout(offer.timer);
+      this.runItTwiceOffers.delete(code);
+      await this.completeRunItTwice(code, true);
+    }
+  }
+
+  private async completeRunItTwice(code: string, both: boolean): Promise<void> {
+    const state = await this.redisState.getGameState(code);
+    if (!state || state.phase !== 'RUN_IT_TWICE') return;
+    const next = resolveRunItTwice(state, both);
+    await this.redisState.saveGameState(code, next);
+    await this.persistShowdownResult(next);
+    this.server.to(`room:${code}`).emit('game:state', this.toPublicState(next));
+    this.server.to(`room:${code}`).emit('game:showdown', {
+      ...this.buildShowdownPayload(next),
+      runItTwice: both,
+      board1: next.runItTwiceBoard1,
+      board2: both ? next.runItTwiceBoard2 : undefined,
+    });
+    this.scheduleNextHand(code);
   }
 
   @SubscribeMessage('game:next-hand')
@@ -840,7 +908,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     // Emit thinking indicator shortly after scheduling so the UI can show dots
     setTimeout(async () => {
       const state = await this.redisState.getGameState(code);
-      if (!state || state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
+      if (!state || state.phase === 'SHOWDOWN' || state.phase === 'WAITING' || state.phase === 'RUN_IT_TWICE') return;
       const current = state.players[state.currentPlayerIndex];
       if (current && this.botService.isBot(current.username)) {
         this.server.to(`room:${code}`).emit('game:bot-thinking', { userId: current.userId });
@@ -852,7 +920,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
   private async executeBotAction(code: string): Promise<void> {
     const state = await this.redisState.getGameState(code);
-    if (!state || state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
+    if (!state || state.phase === 'SHOWDOWN' || state.phase === 'WAITING' || state.phase === 'RUN_IT_TWICE') return;
 
     const current = state.players[state.currentPlayerIndex];
     if (!current || !this.botService.isBot(current.username)) return;
@@ -860,10 +928,15 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     const { action, amount } = this.botService.decideAction(state, current.userId);
     try {
       const prevPhase = state.phase;
+      if (!state.tournamentId) state.runItTwiceEnabled = true;
       const next = processAction(state, current.userId, action, amount);
       await this.redisState.saveGameState(code, next);
       this.server.to(`room:${code}`).emit('game:state', this.toPublicState(next));
-      if (next.phase === 'SHOWDOWN') {
+      if (next.phase === 'RUN_IT_TWICE') {
+        this.clearHumanTimeout(code);
+        // Bot involved → auto-decline
+        await this.completeRunItTwice(code, false);
+      } else if (next.phase === 'SHOWDOWN') {
         this.clearHumanTimeout(code);
         await this.persistShowdownResult(next);
         this.server.to(`room:${code}`).emit('game:showdown', this.buildShowdownPayload(next));

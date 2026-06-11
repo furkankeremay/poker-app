@@ -30,7 +30,7 @@ export interface WinnerInfo {
   holeCards: Card[];
 }
 
-export type GamePhase = 'WAITING' | 'PREFLOP' | 'FLOP' | 'TURN' | 'RIVER' | 'SHOWDOWN';
+export type GamePhase = 'WAITING' | 'PREFLOP' | 'FLOP' | 'TURN' | 'RIVER' | 'SHOWDOWN' | 'RUN_IT_TWICE';
 
 export interface PublicGameState {
   gameId: string;
@@ -56,4 +56,7 @@ export interface PublicGameState {
 export interface ShowdownData {
   winners: WinnerInfo[];
   players: Array<{ userId: string; username: string; holeCards: Card[] }>;
+  runItTwice?: boolean;
+  board1?: Card[];
+  board2?: Card[];
 }

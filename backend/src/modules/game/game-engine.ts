@@ -2,7 +2,7 @@ import { freshDeck } from './deck';
 import type { Card } from './deck';
 import { evaluateBestHand, evaluateBestHandOmaha } from './hand-evaluator';
 
-export type GamePhase = 'WAITING' | 'PREFLOP' | 'FLOP' | 'TURN' | 'RIVER' | 'SHOWDOWN';
+export type GamePhase = 'WAITING' | 'PREFLOP' | 'FLOP' | 'TURN' | 'RIVER' | 'SHOWDOWN' | 'RUN_IT_TWICE';
 export type PlayerAction = 'fold' | 'check' | 'call' | 'raise' | 'allin';
 
 export interface GamePlayer {
@@ -55,6 +55,9 @@ export interface GameState {
   lastAction?: { userId: string; action: PlayerAction; amount?: number };
   vpipPlayerIds?: string[];
   pfrPlayerIds?: string[];
+  runItTwiceEnabled?: boolean;
+  runItTwiceBoard1?: Card[];
+  runItTwiceBoard2?: Card[];
 }
 
 function clone<T>(v: T): T {
@@ -417,8 +420,91 @@ function advancePhase(state: GameState): GameState {
 
 function runOutBoard(state: GameState): GameState {
   const s = clone(state);
+
+  // Run-it-twice: offer both boards when enabled and exactly 2 all-in players remain
+  const nonFolded = s.players.filter(p => p.isActive && !p.isFolded);
+  if (s.runItTwiceEnabled && nonFolded.length === 2 && s.communityCards.length < 5) {
+    const shared = [...s.communityCards];
+    const board1 = [...shared];
+    const deck1 = [...s.deck];
+    while (board1.length < 5) board1.push(deck1.pop()!);
+    const board2 = [...shared];
+    const deck2 = [...deck1];
+    for (let i = deck2.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck2[i], deck2[j]] = [deck2[j], deck2[i]];
+    }
+    while (board2.length < 5) board2.push(deck2.pop()!);
+    s.runItTwiceBoard1 = board1;
+    s.runItTwiceBoard2 = board2;
+    s.phase = 'RUN_IT_TWICE';
+    return s;
+  }
+
   while (s.communityCards.length < 5) s.communityCards.push(s.deck.pop()!);
   return resolveShowdown(s);
+}
+
+export function resolveRunItTwice(state: GameState, both: boolean): GameState {
+  const s = clone(state);
+  const board1 = s.runItTwiceBoard1!;
+  const board2 = s.runItTwiceBoard2!;
+  const nonFolded = s.players.filter(p => p.isActive && !p.isFolded);
+
+  const potHalf1 = Math.floor(s.pot / 2);
+  const potHalf2 = s.pot - potHalf1;
+
+  function resolveBoard(board: Card[], potAmt: number): WinnerInfo[] {
+    const handOf = new Map(
+      nonFolded.map(p => [
+        p.userId,
+        s.gameType === 'omaha'
+          ? evaluateBestHandOmaha(p.holeCards, board)
+          : evaluateBestHand([...p.holeCards, ...board]),
+      ]),
+    );
+    const scored = nonFolded.map(p => ({ p, score: handOf.get(p.userId)?.score ?? 0, desc: handOf.get(p.userId)?.description ?? '' }));
+    const best = Math.max(...scored.map(x => x.score));
+    const winners = scored.filter(x => x.score === best);
+    const share = Math.floor(potAmt / winners.length);
+    const remainder = potAmt - share * winners.length;
+    return winners.map((w, i) => ({
+      userId: w.p.userId,
+      username: w.p.username,
+      amount: share + (i === 0 ? remainder : 0),
+      handDescription: w.desc,
+      holeCards: w.p.holeCards,
+    }));
+  }
+
+  const winners1 = resolveBoard(board1, potHalf1);
+  const winners2 = both ? resolveBoard(board2, potHalf2) : resolveBoard(board1, s.pot);
+
+  // Combine: accumulate chips per player
+  const combined = new Map<string, number>();
+  for (const w of winners1) combined.set(w.userId, (combined.get(w.userId) ?? 0) + w.amount);
+  if (both) {
+    for (const w of winners2) combined.set(w.userId, (combined.get(w.userId) ?? 0) + w.amount);
+  }
+
+  // Award chips
+  for (const [uid, amt] of combined) {
+    const p = s.players.find(pl => pl.userId === uid);
+    if (p) p.chips += amt;
+  }
+
+  // Build winners array (deduplicated, total amounts)
+  s.winners = [...combined.entries()].map(([uid, amt]) => {
+    const p = nonFolded.find(pl => pl.userId === uid)!;
+    return { userId: uid, username: p.username, amount: amt, handDescription: resolveBoard(both ? board1 : board1, 0).find(w => w.userId === uid)?.handDescription ?? '', holeCards: p.holeCards };
+  });
+
+  s.pot = 0;
+  s.phase = 'SHOWDOWN';
+  s.communityCards = board1; // show first board as primary
+  s.runItTwiceBoard1 = board1;
+  s.runItTwiceBoard2 = both ? board2 : undefined;
+  return s;
 }
 
 function computeSidePots(players: GamePlayer[]): SidePot[] {

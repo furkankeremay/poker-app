@@ -29,6 +29,14 @@ interface PlayerHudStats {
   vpip: number;
 }
 
+interface RunItTwiceOffer {
+  playerIds: string[];
+  board1: Card[];
+  board2: Card[];
+  timeoutMs: number;
+  responded: boolean;
+}
+
 // ─── constants ────────────────────────────────────────────────────────────────
 
 // Symmetric seat positions: rx=36%, ry=38% around the oval center (50%,50%).
@@ -104,6 +112,9 @@ interface ShowdownDisplay {
   revealedCards: Record<string, Card[]>;
   countdown: number;         // 3 → 2 → 1 → 0 then next hand fires
   chipsFlashing: boolean;    // true after chips arrive at winner seat
+  runItTwice?: boolean;
+  board1?: Card[];
+  board2?: Card[];
 }
 
 interface DisplayCard {
@@ -509,6 +520,9 @@ export default function GamePage() {
   const [handHistoryOpen, setHandHistoryOpen] = useState(false);
   const [handHistory,     setHandHistory]     = useState<HandHistoryEntry[]>([]);
   const [playerHud,       setPlayerHud]       = useState<Record<string, PlayerHudStats>>({});
+  const [ritOffer,        setRitOffer]        = useState<RunItTwiceOffer | null>(null);
+  const [ritCountdown,    setRitCountdown]    = useState(10);
+  const ritTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -719,7 +733,9 @@ export default function GamePage() {
       const revealedCards: Record<string, Card[]> = {};
       data.players.forEach(p => { revealedCards[p.userId] = p.holeCards; });
 
-      setShowdown({ winners: data.winners, revealedCards, countdown: 3, chipsFlashing: false });
+      setShowdown({ winners: data.winners, revealedCards, countdown: 3, chipsFlashing: false, runItTwice: data.runItTwice, board1: data.board1, board2: data.board2 });
+      setRitOffer(null);
+      if (ritTimerRef.current) clearInterval(ritTimerRef.current);
 
       // Fire chips from center pot → winner seat(s) after a short pause
       showdownTimers.current.push(
@@ -753,6 +769,22 @@ export default function GamePage() {
           socketRef.current?.emit('game:next-hand', { roomCode: code });
         }, 3300),
       );
+    });
+
+    socket.on('run-it-twice:offer', (data: RunItTwiceOffer) => {
+      setRitOffer({ ...data, responded: false });
+      setRitCountdown(Math.ceil((data.timeoutMs ?? 10000) / 1000));
+      if (ritTimerRef.current) clearInterval(ritTimerRef.current);
+      ritTimerRef.current = setInterval(() => {
+        setRitCountdown(c => {
+          if (c <= 1) {
+            if (ritTimerRef.current) clearInterval(ritTimerRef.current);
+            setRitOffer(null);
+            return 0;
+          }
+          return c - 1;
+        });
+      }, 1000);
     });
 
     socket.on('game:not-found', () => {
@@ -999,6 +1031,14 @@ export default function GamePage() {
       for (const s of data) map[s.userId] = s;
       setPlayerHud(map);
     } catch { /* ignore */ }
+  }
+
+  function handleRitRespond(accept: boolean) {
+    if (!ritOffer || ritOffer.responded) return;
+    setRitOffer(o => o ? { ...o, responded: true } : null);
+    if (ritTimerRef.current) clearInterval(ritTimerRef.current);
+    socketRef.current?.emit('run-it-twice:respond', { roomCode: code, accept });
+    setTimeout(() => setRitOffer(null), 1500);
   }
 
   async function handleToggleSitOut() {
@@ -1452,6 +1492,36 @@ export default function GamePage() {
           </div>
         )}
 
+        {/* Run It Twice offer popup */}
+        {ritOffer && ritOffer.playerIds.includes(user?.id ?? '') && (
+          <div className="absolute inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center pointer-events-auto">
+            <div className="bg-[#0d1a10] border border-emerald-700/60 rounded-2xl p-6 text-center max-w-xs shadow-2xl">
+              <div className="text-3xl mb-2">🎲</div>
+              <h3 className="text-white font-bold text-base mb-1">İki Kez Oynansın mı?</h3>
+              <p className="text-slate-400 text-xs mb-4">Her iki taraf kabul ederse pot ikiye bölünür ve iki farklı board oynanır.</p>
+              {ritOffer.responded ? (
+                <p className="text-emerald-400 text-sm font-semibold">Yanıt bekleniyor…</p>
+              ) : (
+                <div className="flex gap-3 justify-center">
+                  <button
+                    onClick={() => handleRitRespond(true)}
+                    className="flex-1 bg-emerald-700 hover:bg-emerald-600 text-white font-semibold py-2 rounded-lg text-sm transition-colors"
+                  >
+                    Evet ✓
+                  </button>
+                  <button
+                    onClick={() => handleRitRespond(false)}
+                    className="flex-1 bg-red-900 hover:bg-red-800 text-white font-semibold py-2 rounded-lg text-sm transition-colors"
+                  >
+                    Hayır ✕
+                  </button>
+                </div>
+              )}
+              <p className="text-slate-500 text-xs mt-3">{ritCountdown}s</p>
+            </div>
+          </div>
+        )}
+
         {/* Table — centered with responsive aspect ratio */}
         <div
           className="absolute inset-0 flex items-center justify-center p-2"
@@ -1500,12 +1570,23 @@ export default function GamePage() {
               )}
             </div>
             <div className="hidden sm:flex gap-2 items-center">
+              {isShowdownActive && showdown.runItTwice && (
+                <span className="text-emerald-400 text-[9px] font-bold mr-1">Board 1</span>
+              )}
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
                   ? <FlipCard key={i} dc={displayCards[i]} size="lg" />
                   : <div key={i} className="rounded-lg border-2 border-dashed border-[#2a5a30] opacity-40" style={{ width: 72, height: 108 }} />
               )}
             </div>
+
+            {/* Run-it-twice: board 2 display */}
+            {isShowdownActive && showdown.runItTwice && showdown.board2 && (
+              <div className="hidden sm:flex gap-2 items-center mt-1">
+                <span className="text-emerald-400 text-[9px] font-bold mr-1">Board 2</span>
+                {showdown.board2.map((c, i) => <CardFace key={i} card={c} size="md" />)}
+              </div>
+            )}
 
             {/* Pot — re-mounts on each potPulseKey change to replay the pulse animation */}
             <div
