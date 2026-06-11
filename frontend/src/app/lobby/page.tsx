@@ -525,6 +525,16 @@ export default function LobbyPage() {
             <span className="hidden sm:inline">🏆 Sıralama</span>
             <span className="sm:hidden text-lg leading-none">🏆</span>
           </button>
+          {user.isAdmin && (
+            <button
+              onClick={() => router.push('/admin')}
+              className="text-red-500 hover:text-red-400 text-sm transition-colors"
+              title="Admin Paneli"
+            >
+              <span className="hidden sm:inline">⚙ Admin</span>
+              <span className="sm:hidden text-base leading-none">⚙</span>
+            </button>
+          )}
           <button
             onClick={() => { logout(); router.push('/login'); }}
             className="text-slate-500 hover:text-slate-300 text-sm transition-colors"

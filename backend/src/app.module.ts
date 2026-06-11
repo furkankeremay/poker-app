@@ -11,6 +11,7 @@ import { HiloModule } from './modules/hilo/hilo.module';
 import { BlackjackModule } from './modules/blackjack/blackjack.module';
 import { RouletteModule } from './modules/roulette/roulette.module';
 import { SpinGoModule } from './modules/spin-go/spin-go.module';
+import { AdminModule } from './modules/admin/admin.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { SpinGoModule } from './modules/spin-go/spin-go.module';
     BlackjackModule,
     RouletteModule,
     SpinGoModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [AppService],
