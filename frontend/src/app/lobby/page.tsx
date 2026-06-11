@@ -72,6 +72,7 @@ interface Tournament {
   id: string;
   name: string;
   gameType: string;
+  tournamentType: string;
   status: string;
   buyIn: number;
   startingChips: number;
@@ -92,6 +93,7 @@ interface Tournament {
 interface CreateTournamentForm {
   name: string;
   gameType: 'holdem' | 'omaha';
+  tournamentType: 'normal' | 'mystery_bounty';
   buyIn: number;
   startingChips: number;
   maxPlayers: number;
@@ -120,6 +122,7 @@ function defaultStartTime(): string {
 const DEFAULT_TOURNAMENT: CreateTournamentForm = {
   name: '',
   gameType: 'holdem',
+  tournamentType: 'normal',
   buyIn: 500,
   startingChips: 5000,
   maxPlayers: 9,
@@ -966,15 +969,24 @@ export default function LobbyPage() {
                   </select>
                 </div>
                 <div className="space-y-1.5">
+                  <label className="block text-sm font-medium text-slate-300">Turnuva Türü</label>
+                  <select value={tournamentForm.tournamentType}
+                    onChange={(e) => setTournamentForm(f => ({ ...f, tournamentType: e.target.value as 'normal' | 'mystery_bounty' }))}
+                    className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-2.5 text-slate-100 focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors">
+                    <option value="normal">Normal</option>
+                    <option value="mystery_bounty">🎁 Mystery Bounty</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
                   <label className="block text-sm font-medium text-slate-300">Buy-in (çip)</label>
                   <input type="number" value={tournamentForm.buyIn}
                     onChange={(e) => setTournamentForm(f => ({ ...f, buyIn: +e.target.value }))}
                     min={0} max={100000} required
                     className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-2.5 text-slate-100 focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors" />
                 </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label className="block text-sm font-medium text-slate-300">Başlangıç Çipi</label>
                   <input type="number" value={tournamentForm.startingChips}
@@ -982,6 +994,9 @@ export default function LobbyPage() {
                     min={100} max={100000} required
                     className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-2.5 text-slate-100 focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors" />
                 </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label className="block text-sm font-medium text-slate-300">Maks. Oyuncu</label>
                   <select value={tournamentForm.maxPlayers}
@@ -990,9 +1005,6 @@ export default function LobbyPage() {
                     {[2, 3, 4, 5, 6, 7, 8, 9].map(n => <option key={n} value={n}>{n} oyuncu</option>)}
                   </select>
                 </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <label className="block text-sm font-medium text-slate-300">Min. Başlangıç</label>
                   <select value={tournamentForm.minPlayers}
@@ -1279,6 +1291,11 @@ function TournamentCard({ tournament: t, registering, unregistering, onRegister,
             {t.isRegistered && (
               <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-900/50 border border-amber-700/50 text-amber-300">
                 Kayıtlı
+              </span>
+            )}
+            {t.tournamentType === 'mystery_bounty' && (
+              <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-purple-900/50 border border-purple-700/50 text-purple-300">
+                🎁 Mystery Bounty
               </span>
             )}
           </div>

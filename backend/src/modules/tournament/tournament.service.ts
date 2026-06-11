@@ -61,6 +61,14 @@ export function getPrizePercentages(playerCount: number): number[] {
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+function assignBountyValue(buyIn: number): number {
+  const r = Math.random();
+  if (r < 0.05) return buyIn * 10;  // 5%  → 10×
+  if (r < 0.20) return buyIn * 5;   // 15% → 5×
+  if (r < 0.50) return buyIn * 2;   // 30% → 2×
+  return buyIn;                       // 50% → 1×
+}
+
 @Injectable()
 export class TournamentService implements OnModuleInit {
   constructor(
@@ -86,6 +94,7 @@ export class TournamentService implements OnModuleInit {
       data: {
         name: dto.name,
         gameType: dto.gameType ?? 'holdem',
+        tournamentType: dto.tournamentType ?? 'normal',
         status: 'registering',
         buyIn: dto.buyIn,
         startingChips: dto.startingChips,
@@ -110,6 +119,7 @@ export class TournamentService implements OnModuleInit {
       id: t.id,
       name: t.name,
       gameType: t.gameType,
+      tournamentType: t.tournamentType,
       status: t.status,
       buyIn: t.buyIn,
       startingChips: t.startingChips,
@@ -147,13 +157,15 @@ export class TournamentService implements OnModuleInit {
     if (!user) throw new NotFoundException('Kullanıcı bulunamadı');
     if (user.chipBalance < t.buyIn) throw new BadRequestException('Yetersiz çip bakiyesi');
 
+    const bountyValue = t.tournamentType === 'mystery_bounty' ? assignBountyValue(t.buyIn) : 0;
+
     await this.prisma.$transaction([
       this.prisma.user.update({
         where: { id: userId },
         data: { chipBalance: { decrement: t.buyIn } },
       }),
       this.prisma.tournamentPlayer.create({
-        data: { tournamentId, userId, currentChips: isLateReg ? t.startingChips : t.startingChips },
+        data: { tournamentId, userId, currentChips: t.startingChips, bountyValue },
       }),
       this.prisma.tournament.update({
         where: { id: tournamentId },
@@ -363,16 +375,36 @@ export class TournamentService implements OnModuleInit {
     tournamentId: string,
     eliminatedUserIds: string[],
     remainingCount: number,
-  ): Promise<{ userId: string; position: number }[]> {
-    const results: { userId: string; position: number }[] = [];
+    eliminatorUserId?: string,
+  ): Promise<{ userId: string; position: number; bountyWon?: number }[]> {
+    const t = await this.prisma.tournament.findUnique({ where: { id: tournamentId }, select: { tournamentType: true } });
+    const isMysteryBounty = t?.tournamentType === 'mystery_bounty';
+
+    const results: { userId: string; position: number; bountyWon?: number }[] = [];
     for (let i = 0; i < eliminatedUserIds.length; i++) {
       const userId = eliminatedUserIds[i];
       const finishPosition = remainingCount + eliminatedUserIds.length - i;
+
+      const tp = await this.prisma.tournamentPlayer.findUnique({
+        where: { tournamentId_userId: { tournamentId, userId } },
+        select: { bountyValue: true },
+      });
+
       await this.prisma.tournamentPlayer.updateMany({
         where: { tournamentId, userId },
         data: { status: 'eliminated', finishPosition, currentChips: 0 },
       });
-      results.push({ userId, position: finishPosition });
+
+      let bountyWon: number | undefined;
+      if (isMysteryBounty && eliminatorUserId && tp && tp.bountyValue > 0) {
+        bountyWon = tp.bountyValue;
+        await this.prisma.user.update({
+          where: { id: eliminatorUserId },
+          data: { chipBalance: { increment: bountyWon } },
+        });
+      }
+
+      results.push({ userId, position: finishPosition, bountyWon });
     }
     return results;
   }

@@ -23,6 +23,11 @@ export class CreateTournamentDto {
   @IsIn(['holdem', 'omaha'])
   gameType?: string;
 
+  @IsOptional()
+  @IsString()
+  @IsIn(['normal', 'mystery_bounty'])
+  tournamentType?: string;
+
   @IsInt()
   @Min(0)
   @Type(() => Number)

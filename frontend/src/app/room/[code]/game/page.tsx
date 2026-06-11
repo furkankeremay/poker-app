@@ -538,6 +538,7 @@ export default function GamePage() {
   const [rabbitUsed,      setRabbitUsed]      = useState(false);
   const [straddleOn,      setStraddleOn]      = useState(false);
   const [achievementToasts, setAchievementToasts] = useState<{ id: string; type: string }[]>([]);
+  const [bountyToasts, setBountyToasts] = useState<{ id: string; eliminatedUsername: string; amount: number }[]>([]);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -800,6 +801,12 @@ export default function GamePage() {
           setAchievementToasts(prev => prev.filter(x => x.id !== t.id));
         }, 4000);
       });
+    });
+
+    socket.on('bounty:won', (data: { eliminatedUsername: string; amount: number }) => {
+      const id = `bounty-${Date.now()}`;
+      setBountyToasts(prev => [...prev, { id, ...data }]);
+      setTimeout(() => setBountyToasts(prev => prev.filter(x => x.id !== id)), 5000);
     });
 
     socket.on('rabbit:result', (data: { communityCards?: Card[]; revealedCards?: Card[]; error?: string }) => {
@@ -2063,6 +2070,26 @@ export default function GamePage() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* ── Bounty toasts ───────────────────────────────────────────────────── */}
+      {bountyToasts.length > 0 && (
+        <div className="fixed top-32 right-3 z-50 flex flex-col gap-2 pointer-events-none">
+          {bountyToasts.map(t => (
+            <div
+              key={t.id}
+              className="flex items-center gap-3 bg-purple-950/95 border border-purple-600/60 rounded-xl px-4 py-3 shadow-2xl backdrop-blur-sm"
+              style={{ animation: 'bj-result-in 0.4s ease-out' }}
+            >
+              <span className="text-2xl">🎁</span>
+              <div>
+                <p className="text-purple-300 text-xs font-bold leading-none mb-0.5">Gizli Ödül Açıldı!</p>
+                <p className="text-white text-sm font-semibold">{t.eliminatedUsername} elenince</p>
+                <p className="text-purple-200 text-sm font-bold">+{t.amount} çip kazandın!</p>
+              </div>
+            </div>
+          ))}
         </div>
       )}
 

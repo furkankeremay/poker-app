@@ -535,11 +535,13 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
       if (justEliminated.length > 0) {
         const remaining = updated.players.filter(p => p.isActive && p.chips > 0).length;
+        // Last hand's winner is the eliminator for mystery bounty credit
+        const eliminatorId = state.winners?.[0]?.userId;
         const elimResults = await this.tournamentService.handleEliminations(
-          state.tournamentId, justEliminated, remaining,
+          state.tournamentId, justEliminated, remaining, eliminatorId,
         );
         const totalPlayers = state.players.length;
-        for (const { userId: uid, position } of elimResults) {
+        for (const { userId: uid, position, bountyWon } of elimResults) {
           const elim = state.players.find(p => p.userId === uid);
           if (elim) {
             this.server.to(`room:${code}`).emit('chat:message', {
@@ -552,6 +554,19 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
               position,
               totalPlayers,
             });
+            if (bountyWon && eliminatorId) {
+              const eliminator = state.players.find(p => p.userId === eliminatorId);
+              this.server.to(`user:${eliminatorId}`).emit('bounty:won', {
+                eliminatedUsername: elim.username,
+                amount: bountyWon,
+              });
+              this.server.to(`room:${code}`).emit('chat:message', {
+                username: 'System',
+                message: `${eliminator?.username ?? 'Oyuncu'} gizli ödül kazandı: 🎁 +${bountyWon} çip!`,
+                timestamp: new Date().toTimeString().slice(0, 5),
+                isSystem: true,
+              });
+            }
           }
         }
       }
