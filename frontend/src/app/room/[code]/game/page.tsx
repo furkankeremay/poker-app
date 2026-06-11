@@ -1488,6 +1488,12 @@ export default function GamePage() {
   const showPreActionPanel = !isMyTurn && !!myPlayer && !myPlayer.isFolded && !myPlayer.isAllIn && !isShowdownActive
     && gameState.currentBet > myPlayer.currentBet;
 
+  // Pot odds calculation (shown when there's a bet to call)
+  const totalPot = gameState.pot + gameState.players.reduce((s, p) => s + p.currentBet, 0);
+  const potOddsRatio = callAmount > 0 ? totalPot / callAmount : 0;
+  const requiredEquityPct = callAmount > 0 ? Math.round((callAmount / (totalPot + callAmount)) * 100) : 0;
+  const showPotOdds = showActionPanel && callAmount > 0;
+
   return (
     <div className="h-screen overflow-hidden game-bg flex flex-col select-none">
 
@@ -1925,6 +1931,22 @@ export default function GamePage() {
           </div>
         );
       })()}
+
+      {/* ── Pot odds display ─────────────────────────────────────────────────── */}
+      {showPotOdds && (
+        <div className="fixed z-30 bottom-[calc(var(--action-panel-h,180px)+8px)] left-1/2 -translate-x-1/2 pointer-events-none">
+          <div className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl border backdrop-blur-sm shadow-lg text-center
+            ${requiredEquityPct <= 25 ? 'bg-green-950/90 border-green-700/50' : requiredEquityPct <= 33 ? 'bg-yellow-950/90 border-yellow-700/50' : 'bg-red-950/90 border-red-800/50'}`}>
+            <p className={`text-xs font-bold tracking-wide ${requiredEquityPct <= 25 ? 'text-green-300' : requiredEquityPct <= 33 ? 'text-yellow-300' : 'text-red-300'}`}>
+              Pot Odds: {potOddsRatio.toFixed(1)}:1 ({requiredEquityPct}% gerekli)
+            </p>
+            <p className="text-[10px] text-slate-400">
+              Çağırmak için: <span className="text-slate-200 font-semibold">{callAmount.toLocaleString()} çip</span>
+              {' · '}Toplam pot: <span className="text-slate-200 font-semibold">{(totalPot + callAmount).toLocaleString()} çip</span>
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* ── Pre-action panel — not my turn, there's a bet ────────────────────── */}
       {showPreActionPanel && (
