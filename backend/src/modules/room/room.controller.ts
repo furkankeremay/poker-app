@@ -29,6 +29,35 @@ export class RoomController {
     return this.roomService.listRooms();
   }
 
+  @Post('quick-seat')
+  async quickSeat(@CurrentUser() user: AuthenticatedUser) {
+    const { room, game, midGame } = await this.roomService.quickSeat(user.userId);
+
+    if (game) {
+      const players = game.gamePlayers.map((gp: {
+        userId: string; seatNumber: number; chips: number;
+        user: { id: string; username: string; avatar: string };
+      }) => ({
+        userId: gp.userId,
+        username: gp.user.username,
+        avatar: gp.user.avatar,
+        seatNumber: gp.seatNumber,
+        chips: gp.chips,
+      }));
+      const code = room.code.toUpperCase();
+      await this.gameGateway.initializeHand(
+        code,
+        game.id,
+        players,
+        room.smallBlind,
+        room.bigBlind,
+        (room as { gameType?: string }).gameType ?? 'holdem',
+      );
+    }
+
+    return { ...room, midGame: midGame ?? false };
+  }
+
   @Post('create')
   @UseGuards(AdminGuard)
   create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateRoomDto) {

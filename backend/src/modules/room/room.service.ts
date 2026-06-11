@@ -257,6 +257,34 @@ export class RoomService {
     }));
   }
 
+  async quickSeat(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { chipBalance: true } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const existingSeat = await this.prisma.roomPlayer.findFirst({ where: { userId } });
+    if (existingSeat) {
+      const room = await this.prisma.room.findUnique({ where: { id: existingSeat.roomId }, select: { code: true } });
+      if (room) throw new BadRequestException(`Zaten ${room.code} masasındasınız`);
+    }
+
+    const rooms = await this.prisma.room.findMany({
+      where: { status: { in: ['WAITING', 'PLAYING'] } },
+      include: { roomPlayers: { select: { userId: true } } },
+      orderBy: [{ bigBlind: 'desc' }, { smallBlind: 'desc' }],
+    });
+
+    for (const room of rooms) {
+      if (room.roomPlayers.length >= room.maxPlayers) continue;
+      if (room.roomPlayers.some(p => p.userId === userId)) continue;
+      const minBuyIn = room.bigBlind * 20;
+      if (user.chipBalance < minBuyIn) continue;
+      const buyIn = Math.min(room.bigBlind * 40, Math.min(room.bigBlind * 100, user.chipBalance));
+      return await this.sit(userId, room.code, buyIn);
+    }
+
+    throw new BadRequestException('Uygun masa bulunamadı. Çip bakiyenizi artırın veya masa oluşturun.');
+  }
+
   async kickBot(requestingUserId: string, roomId: string, botUserId: string): Promise<{ success: boolean; roomCode: string }> {
     const room = await this.prisma.room.findUnique({
       where: { id: roomId },

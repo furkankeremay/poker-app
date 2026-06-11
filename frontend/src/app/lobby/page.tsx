@@ -155,6 +155,8 @@ export default function LobbyPage() {
   const spinGoPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [stats, setStats] = useState<UserStats | null>(null);
   const [buyingChips, setBuyingChips] = useState(false);
+  const [quickSeating, setQuickSeating] = useState(false);
+  const [quickSeatError, setQuickSeatError] = useState('');
 
   const [pendingAvatar, setPendingAvatar] = useState('');
   const [savingAvatar, setSavingAvatar] = useState(false);
@@ -315,6 +317,21 @@ export default function LobbyPage() {
     }
   }
 
+  async function handleQuickSeat() {
+    setQuickSeating(true);
+    setQuickSeatError('');
+    try {
+      const { data } = await api.post<{ code: string; midGame: boolean }>('/rooms/quick-seat');
+      router.push(`/room/${data.code}/game`);
+    } catch (err) {
+      const msg = extractErrMsg(err);
+      setQuickSeatError(msg);
+      setTimeout(() => setQuickSeatError(''), 4000);
+    } finally {
+      setQuickSeating(false);
+    }
+  }
+
   async function handleBuyChips() {
     setBuyingChips(true);
     try {
@@ -450,6 +467,18 @@ export default function LobbyPage() {
           </button>
         </div>
       </header>
+
+      {/* Quick seat bar — all users */}
+      <div className="bg-[#0a150c] border-b border-[#1a3320] px-4 sm:px-6 py-2.5 flex items-center gap-3">
+        <button
+          onClick={handleQuickSeat}
+          disabled={quickSeating}
+          className="flex items-center gap-2 bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800 text-white font-semibold px-4 py-2 rounded-lg transition-colors text-sm disabled:opacity-60"
+        >
+          ⚡ {quickSeating ? 'Oturuluyor…' : 'Hızlı Otur'}
+        </button>
+        {quickSeatError && <span className="text-red-400 text-xs">{quickSeatError}</span>}
+      </div>
 
       {/* Action bar — admin only */}
       {isAdmin && (
