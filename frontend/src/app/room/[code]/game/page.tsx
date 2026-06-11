@@ -1286,7 +1286,11 @@ export default function GamePage() {
           </div>
           <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0">
             {chatMessages.map(msg => msg.isSystem ? (
-              <p key={msg.id} className="text-slate-500 italic text-[10px] text-center py-0.5">{msg.message}</p>
+              <div key={msg.id} className="flex items-center gap-1 bg-slate-900/40 border border-slate-800/40 rounded-md px-2 py-1 my-0.5">
+                <span className="text-slate-500 text-[9px]">⚙</span>
+                <p className="text-slate-400 italic text-[10px] flex-1">{msg.message}</p>
+                <span className="text-slate-600 text-[8px]">{msg.timestamp}</span>
+              </div>
             ) : (
               <div key={msg.id} className="text-[11px] leading-snug wrap-break-word">
                 <span className={`font-bold ${chatColorFor(msg.username, user?.username)}`}>{msg.username}</span>
@@ -1296,8 +1300,15 @@ export default function GamePage() {
             ))}
             <div ref={chatEndRef} />
           </div>
+          {!!showdown && (
+            <div className="flex-none flex gap-1.5 px-2 py-1.5 border-t border-[#1a3320]">
+              {['GG', 'NH', 'gg wp', '😎'].map(q => (
+                <button key={q} onClick={() => sendChat(q)} className="flex-1 bg-slate-800/60 hover:bg-slate-700/60 text-slate-300 text-[10px] font-semibold rounded-md py-1 transition-colors border border-slate-700/40">{q}</button>
+              ))}
+            </div>
+          )}
           <div className="flex-none flex justify-around px-2 py-1.5 border-t border-[#1a3320]">
-            {['👍', '😂', '😮', '😢', '😡', '🔥'].map(emoji => (
+            {['👍', '❤️', '😂', '😮', '😢', '😡'].map(emoji => (
               <button key={emoji} onClick={() => sendChat(emoji)} className="text-base hover:scale-125 active:scale-95 transition-transform">{emoji}</button>
             ))}
           </div>
@@ -2033,9 +2044,11 @@ export default function GamePage() {
         <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0">
           {chatMessages.map(msg =>
             msg.isSystem ? (
-              <p key={msg.id} className="text-slate-500 italic text-[10px] text-center py-0.5">
-                {msg.message}
-              </p>
+              <div key={msg.id} className="flex items-center gap-1 bg-slate-900/40 border border-slate-800/40 rounded-md px-2 py-1 my-0.5">
+                <span className="text-slate-500 text-[9px]">⚙</span>
+                <p className="text-slate-400 italic text-[10px] flex-1">{msg.message}</p>
+                <span className="text-slate-600 text-[8px]">{msg.timestamp}</span>
+              </div>
             ) : (
               <div key={msg.id} className="text-[11px] leading-snug wrap-break-word">
                 <span className={`font-bold ${chatColorFor(msg.username, user?.username)}`}>
@@ -2049,9 +2062,18 @@ export default function GamePage() {
           <div ref={chatEndRef} />
         </div>
 
+        {/* GG/NH quick buttons — only during showdown */}
+        {isShowdownActive && (
+          <div className="flex-none flex gap-1.5 px-2 py-1.5 border-t border-[#1a3320]">
+            {['GG', 'NH', 'gg wp', '😎'].map(q => (
+              <button key={q} onClick={() => sendChat(q)} className="flex-1 bg-slate-800/60 hover:bg-slate-700/60 text-slate-300 text-[10px] font-semibold rounded-md py-1 transition-colors border border-slate-700/40">{q}</button>
+            ))}
+          </div>
+        )}
+
         {/* Quick emoji reactions */}
         <div className="flex-none flex justify-around px-2 py-1.5 border-t border-[#1a3320]">
-          {['👍', '😂', '😮', '😢', '😡', '🔥'].map(emoji => (
+          {['👍', '❤️', '😂', '😮', '😢', '😡'].map(emoji => (
             <button
               key={emoji}
               onClick={() => sendChat(emoji)}
