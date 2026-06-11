@@ -5,6 +5,56 @@ import { PrismaService } from '../../prisma/prisma.service';
 export class UserService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async checkDailyBonus(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { lastDailyBonus: true, loginStreak: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const now = new Date();
+    const todayMidnight = new Date(now); todayMidnight.setHours(0, 0, 0, 0);
+
+    const alreadyClaimed = user.lastDailyBonus && user.lastDailyBonus >= todayMidnight;
+    return {
+      available: !alreadyClaimed,
+      streak: user.loginStreak,
+    };
+  }
+
+  async claimDailyBonus(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { lastDailyBonus: true, loginStreak: true, chipBalance: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const now = new Date();
+    const todayMidnight = new Date(now); todayMidnight.setHours(0, 0, 0, 0);
+    const yesterdayMidnight = new Date(todayMidnight); yesterdayMidnight.setDate(yesterdayMidnight.getDate() - 1);
+
+    if (user.lastDailyBonus && user.lastDailyBonus >= todayMidnight) {
+      throw new BadRequestException('Bugün zaten bonus aldınız');
+    }
+
+    // Streak: consecutive if last claim was yesterday
+    const wasYesterday = user.lastDailyBonus && user.lastDailyBonus >= yesterdayMidnight;
+    const newStreak = wasYesterday ? user.loginStreak + 1 : 1;
+
+    // Bonus amount: base 500, 7-day streak = 2000, 30-day streak = 10000
+    let bonus = 500;
+    if (newStreak >= 30) bonus = 10000;
+    else if (newStreak >= 7) bonus = 2000;
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { chipBalance: { increment: bonus }, lastDailyBonus: now, loginStreak: newStreak },
+      select: { chipBalance: true },
+    });
+
+    return { bonus, streak: newStreak, chipBalance: updated.chipBalance };
+  }
+
   async getLeaderboard() {
     const users = await this.prisma.user.findMany({
       where: { username: { not: { startsWith: 'Bot_' } } },

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
@@ -22,6 +22,17 @@ export class UserController {
   @Get('leaderboard')
   getLeaderboard() {
     return this.userService.getLeaderboard();
+  }
+
+  @Get('daily-bonus')
+  checkDailyBonus(@CurrentUser() user: AuthenticatedUser) {
+    return this.userService.checkDailyBonus(user.userId);
+  }
+
+  @Post('daily-bonus')
+  @HttpCode(HttpStatus.OK)
+  claimDailyBonus(@CurrentUser() user: AuthenticatedUser) {
+    return this.userService.claimDailyBonus(user.userId);
   }
 
   @Post('buy-chips')

@@ -180,6 +180,12 @@ export default function LobbyPage() {
 
   const [claimingBonus, setClaimingBonus] = useState(false);
 
+  const [dailyBonusAvailable, setDailyBonusAvailable] = useState(false);
+  const [dailyBonusStreak, setDailyBonusStreak] = useState(0);
+  const [showDailyBonusPopup, setShowDailyBonusPopup] = useState(false);
+  const [claimingDailyBonus, setClaimingDailyBonus] = useState(false);
+  const [dailyBonusResult, setDailyBonusResult] = useState<{ bonus: number; streak: number } | null>(null);
+
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => { setMounted(true); }, []);
@@ -244,6 +250,14 @@ export default function LobbyPage() {
     fetchTournaments();
     fetchSpinGoLobby();
     fetchAchievements();
+    // Check daily bonus availability on mount
+    api.get<{ available: boolean; streak: number }>('/user/daily-bonus')
+      .then(({ data }) => {
+        setDailyBonusAvailable(data.available);
+        setDailyBonusStreak(data.streak);
+        if (data.available) setShowDailyBonusPopup(true);
+      })
+      .catch(() => {});
     refreshTimerRef.current = setInterval(() => {
       void fetchRooms();
       void fetchTournaments();
@@ -413,6 +427,19 @@ export default function LobbyPage() {
       void fetchStats();
     } catch (err) {
       alert(extractErrMsg(err));
+    }
+  }
+
+  async function handleClaimDailyBonus() {
+    setClaimingDailyBonus(true);
+    try {
+      const { data } = await api.post<{ bonus: number; streak: number; chipBalance: number }>('/user/daily-bonus');
+      setDailyBonusResult({ bonus: data.bonus, streak: data.streak });
+      setDailyBonusStreak(data.streak);
+      setDailyBonusAvailable(false);
+      setStats(prev => prev ? { ...prev, chipBalance: data.chipBalance } : null);
+    } catch { /* ignore */ } finally {
+      setClaimingDailyBonus(false);
     }
   }
 
@@ -811,6 +838,16 @@ export default function LobbyPage() {
             )}
           </div>
 
+          {dailyBonusAvailable && (
+            <button
+              onClick={() => void handleClaimDailyBonus()}
+              disabled={claimingDailyBonus}
+              className="w-full py-2.5 rounded-lg font-semibold text-sm bg-green-700 hover:bg-green-600 active:bg-green-800 text-white transition-colors disabled:opacity-50"
+            >
+              {claimingDailyBonus ? 'Yükleniyor…' : `🎁 Günlük Bonus Al${dailyBonusStreak >= 6 ? ' 🔥' : ''}`}
+            </button>
+          )}
+
           <button
             onClick={handleBuyChips}
             disabled={!canBuyChips || buyingChips}
@@ -832,6 +869,67 @@ export default function LobbyPage() {
           </div>
         </aside>
       </main>
+
+      {/* ── Daily Bonus Popup ── */}
+      {showDailyBonusPopup && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-[#0d1a10] border border-green-800/60 rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
+            {dailyBonusResult ? (
+              <>
+                <div className="text-5xl mb-3">🎁</div>
+                <h2 className="text-white font-bold text-xl mb-1">Günlük Bonus!</h2>
+                <p className="text-green-300 font-bold text-3xl mb-2">+{dailyBonusResult.bonus.toLocaleString()} çip</p>
+                <p className="text-slate-400 text-sm mb-1">Hesabınıza eklendi</p>
+                {dailyBonusResult.streak > 1 && (
+                  <p className="text-yellow-400 text-sm font-semibold mb-3">
+                    🔥 {dailyBonusResult.streak} günlük seri!
+                    {dailyBonusResult.streak >= 30 ? ' (Maks!)' : dailyBonusResult.streak >= 7 ? ' (7 gün bonusu!)' : ''}
+                  </p>
+                )}
+                <button
+                  onClick={() => setShowDailyBonusPopup(false)}
+                  className="w-full bg-green-700 hover:bg-green-600 text-white font-semibold py-3 rounded-xl transition-colors mt-2"
+                >
+                  Harika!
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="text-5xl mb-3">🎁</div>
+                <h2 className="text-white font-bold text-xl mb-1">Günlük Bonus!</h2>
+                <p className="text-slate-400 text-sm mb-1">Ücretsiz günlük chip bonusunuzu alın</p>
+                {dailyBonusStreak > 0 && (
+                  <p className="text-yellow-400 text-sm font-semibold mb-1">
+                    {dailyBonusStreak + 1 >= 30 ? '🔥 30 günlük seri → 10.000 çip!' :
+                     dailyBonusStreak + 1 >= 7  ? '🔥 7 günlük seri → 2.000 çip!' :
+                     `🔥 ${dailyBonusStreak} günlük seri`}
+                  </p>
+                )}
+                <div className="bg-[#060d08] rounded-xl p-3 mb-4 mt-3">
+                  <p className="text-slate-500 text-xs">Normal: <span className="text-white font-semibold">500 çip</span></p>
+                  <p className="text-slate-500 text-xs">7 gün seri: <span className="text-yellow-400 font-semibold">2.000 çip</span></p>
+                  <p className="text-slate-500 text-xs">30 gün seri: <span className="text-green-400 font-semibold">10.000 çip</span></p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => void handleClaimDailyBonus()}
+                    disabled={claimingDailyBonus}
+                    className="flex-1 bg-green-700 hover:bg-green-600 text-white font-semibold py-3 rounded-xl transition-colors disabled:opacity-50"
+                  >
+                    {claimingDailyBonus ? 'Yükleniyor…' : 'Bonus Al!'}
+                  </button>
+                  <button
+                    onClick={() => setShowDailyBonusPopup(false)}
+                    className="px-4 border border-[#1a3320] text-slate-400 py-3 rounded-xl hover:border-slate-600 transition-colors"
+                  >
+                    Sonra
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ── Modals ── */}
       {modal && (
