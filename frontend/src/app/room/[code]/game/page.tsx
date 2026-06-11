@@ -523,6 +523,8 @@ export default function GamePage() {
   const [ritOffer,        setRitOffer]        = useState<RunItTwiceOffer | null>(null);
   const [ritCountdown,    setRitCountdown]    = useState(10);
   const ritTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [rabbitCards,     setRabbitCards]     = useState<Card[] | null>(null);
+  const [rabbitUsed,      setRabbitUsed]      = useState(false);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -658,6 +660,8 @@ export default function GamePage() {
         lastHandNumberRef.current = state.handNumber;
         setShowdown(null);
         setMyCards([]);
+        setRabbitCards(null);
+        setRabbitUsed(false);
         // Clear any lingering community-card animation block from the previous hand
         animationTimers.current.forEach(clearTimeout);
         animationTimers.current = [];
@@ -769,6 +773,11 @@ export default function GamePage() {
           socketRef.current?.emit('game:next-hand', { roomCode: code });
         }, 3300),
       );
+    });
+
+    socket.on('rabbit:result', (data: { communityCards?: Card[]; revealedCards?: Card[]; error?: string }) => {
+      if (data.error || !data.revealedCards) return;
+      setRabbitCards(data.revealedCards);
     });
 
     socket.on('run-it-twice:offer', (data: RunItTwiceOffer) => {
@@ -1031,6 +1040,12 @@ export default function GamePage() {
       for (const s of data) map[s.userId] = s;
       setPlayerHud(map);
     } catch { /* ignore */ }
+  }
+
+  function handleRabbitHunt() {
+    if (rabbitUsed) return;
+    setRabbitUsed(true);
+    socketRef.current?.emit('rabbit:hunt', { roomCode: code });
   }
 
   function handleRitRespond(accept: boolean) {
@@ -1856,6 +1871,27 @@ export default function GamePage() {
               {formatBB(callAmount, gameState.bigBlind)} BB
             </button>
           </div>
+        </div>
+      )}
+
+      {/* ── Rabbit hunting — show when folded and board not complete ───────── */}
+      {myPlayer && myPlayer.isFolded && !isShowdownActive && gameState.communityCards.length < 5 && !gameState.tournamentId && (
+        <div className="fixed z-30 bottom-3 right-3 sm:right-5 flex flex-col items-end gap-2">
+          {!rabbitCards && (
+            <button
+              onClick={handleRabbitHunt}
+              disabled={rabbitUsed}
+              className="px-4 py-2 bg-purple-900/80 hover:bg-purple-800/80 border border-purple-700/60 text-purple-200 text-sm font-semibold rounded-xl shadow-xl transition-colors disabled:opacity-50 backdrop-blur-sm"
+            >
+              {rabbitUsed ? 'Bekleniyor…' : 'Kartları Gör 👁 (5 çip)'}
+            </button>
+          )}
+          {rabbitCards && rabbitCards.length > 0 && (
+            <div className="flex gap-1.5 bg-purple-950/90 border border-purple-700/50 rounded-xl p-2 shadow-2xl backdrop-blur-sm">
+              <span className="text-purple-300 text-[10px] font-bold self-center mr-1">👁</span>
+              {rabbitCards.map((c, i) => <CardFace key={i} card={c} size="sm" />)}
+            </div>
+          )}
         </div>
       )}
 

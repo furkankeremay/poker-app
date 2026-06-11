@@ -236,6 +236,41 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     }
   }
 
+  @SubscribeMessage('rabbit:hunt')
+  async handleRabbitHunt(client: Socket, data: { roomCode: string }) {
+    const RABBIT_COST = 5;
+    const code = (data?.roomCode ?? '').toUpperCase();
+    const userId = client.data.userId as string;
+
+    const state = await this.redisState.getGameState(code);
+    if (!state) { client.emit('rabbit:result', { error: 'Game not found' }); return; }
+
+    const player = state.players.find(p => p.userId === userId);
+    if (!player) { client.emit('rabbit:result', { error: 'Not in game' }); return; }
+    if (!player.isFolded) { client.emit('rabbit:result', { error: 'You have not folded' }); return; }
+    if (state.phase === 'SHOWDOWN' || state.communityCards.length >= 5) {
+      client.emit('rabbit:result', { error: 'Board is already complete' }); return;
+    }
+    if (player.chips < RABBIT_COST) { client.emit('rabbit:result', { error: 'Not enough chips' }); return; }
+
+    // Deduct chips and reveal remaining cards from deck
+    player.chips -= RABBIT_COST;
+    const remaining = [...state.deck].reverse(); // deck is stored with pop() order; reverse for display
+    const communityNeeded = 5 - state.communityCards.length;
+    const revealedCards = remaining.slice(0, communityNeeded);
+
+    await this.redisState.saveGameState(code, state);
+    await this.prisma.roomPlayer.updateMany({
+      where: { room: { code }, userId },
+      data: { chips: { decrement: RABBIT_COST } },
+    });
+
+    client.emit('rabbit:result', {
+      communityCards: state.communityCards,
+      revealedCards,
+    });
+  }
+
   @SubscribeMessage('chat:message')
   handleChatMessage(client: Socket, data: { roomCode: string; message: string }) {
     const code = (data?.roomCode ?? '').toUpperCase();
