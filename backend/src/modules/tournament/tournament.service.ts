@@ -181,10 +181,16 @@ export class TournamentService implements OnModuleInit {
       await this.gateway.addLateRegPlayer(t.roomCode, userId, t.startingChips);
     }
 
-    // Auto-start when full
+    // Auto-start when full or when startTime has already passed and minPlayers reached
     const updated = await this.prisma.tournament.findUnique({ where: { id: tournamentId } });
-    if (updated && updated.registeredCount >= updated.maxPlayers && updated.status === 'registering') {
-      void this.startTournament(updated.id);
+    if (updated && updated.status === 'registering') {
+      const isFull = updated.registeredCount >= updated.maxPlayers;
+      const isPastStartTime = updated.startTime <= new Date() && updated.registeredCount >= updated.minPlayers;
+      if (isFull || isPastStartTime) {
+        this.startTournament(updated.id).catch(err =>
+          console.error(`[register] startTournament ${updated.id} threw:`, err),
+        );
+      }
     }
 
     return { success: true };
@@ -283,7 +289,9 @@ export class TournamentService implements OnModuleInit {
     });
     for (const t of due) {
       if (t.registeredCount >= t.minPlayers) {
-        void this.startTournament(t.id);
+        this.startTournament(t.id).catch(err =>
+          console.error(`[checkAndStart] startTournament ${t.id} threw:`, err),
+        );
       }
     }
   }

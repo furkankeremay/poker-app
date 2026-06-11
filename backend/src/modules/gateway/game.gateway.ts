@@ -542,6 +542,15 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       updated.smallBlind = BLIND_LEVELS[levelIdx].small;
       updated.bigBlind = BLIND_LEVELS[levelIdx].big;
 
+      // Notify room when the blind level increases between hands
+      if (updated.smallBlind !== state.smallBlind || updated.bigBlind !== state.bigBlind) {
+        this.server.to(`room:${code}`).emit('tournament:blind-up', {
+          level: levelIdx + 1,
+          smallBlind: updated.smallBlind,
+          bigBlind: updated.bigBlind,
+        });
+      }
+
       // Detect newly-eliminated players (were active last hand, now chips=0)
       const justEliminated = state.players.filter(
         p => p.isActive && !updated.players.find(u => u.userId === p.userId)?.isActive,

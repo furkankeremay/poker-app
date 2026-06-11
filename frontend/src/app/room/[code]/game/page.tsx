@@ -515,7 +515,9 @@ export default function GamePage() {
   const [chatOpen,        setChatOpen]        = useState(false);
   const [muted,           setMuted]           = useState(false);
   const [blindCountdown,  setBlindCountdown]  = useState('');
+  const [blindUpNotif,    setBlindUpNotif]    = useState<{ level: number; smallBlind: number; bigBlind: number } | null>(null);
   const [elimData,        setElimData]        = useState<{ position: number; totalPlayers: number } | null>(null);
+  const [tournamentOver,  setTournamentOver]  = useState<{ winner: { username: string }; payouts: { userId: string; amount: number; place: number; username?: string }[] } | null>(null);
   // Prevents server/client HTML mismatch: localStorage is unavailable on the server,
   // so the Zustand store starts with token=null. We show a neutral loading screen
   // until the component mounts and the real auth state is readable.
@@ -878,8 +880,27 @@ export default function GamePage() {
       setElimData(data);
     });
 
-    socket.on('tournament:over', () => {
-      setTimeout(() => router.push('/lobby'), 6000);
+    socket.on('tournament:over', (data: { winner: { userId: string; username: string }; payouts: { userId: string; amount: number; place: number }[] }) => {
+      // Enrich payouts with usernames from current game state
+      setGameState(gs => {
+        if (gs) {
+          const enriched = data.payouts.map(p => ({
+            ...p,
+            username: gs.players.find(pl => pl.userId === p.userId)?.username ?? p.userId,
+          }));
+          setTournamentOver({ winner: data.winner, payouts: enriched });
+        } else {
+          setTournamentOver({ winner: data.winner, payouts: data.payouts });
+        }
+        return gs;
+      });
+      void refreshBalance();
+      setTimeout(() => router.push('/lobby'), 10000);
+    });
+
+    socket.on('tournament:blind-up', (data: { level: number; smallBlind: number; bigBlind: number }) => {
+      setBlindUpNotif(data);
+      setTimeout(() => setBlindUpNotif(null), 5000);
     });
 
     socket.on('game:error', ({ message }: { message: string }) => {
@@ -1563,23 +1584,45 @@ export default function GamePage() {
         const elapsed = Date.now() - gameState.tournamentStart;
         const levelIdx = Math.min(Math.floor(elapsed / BLIND_LEVEL_DURATION_MS), TOURNAMENT_BLIND_LEVELS.length - 1);
         const level = TOURNAMENT_BLIND_LEVELS[levelIdx];
+        const nextLevel = levelIdx < TOURNAMENT_BLIND_LEVELS.length - 1 ? TOURNAMENT_BLIND_LEVELS[levelIdx + 1] : null;
         const activePlayers = gameState.players.filter(p => p.isActive).length;
         const totalPlayers  = gameState.players.length;
+        const pctThrough = ((elapsed % BLIND_LEVEL_DURATION_MS) / BLIND_LEVEL_DURATION_MS) * 100;
         return (
-          <div className="flex-none bg-amber-950/40 border-b border-amber-800/30 px-3 py-1.5 flex items-center justify-between text-xs">
-            <div className="flex items-center gap-3">
-              <span className="text-amber-400 font-semibold">🏆 Turnuva</span>
-              <span className="text-amber-300/80">
-                Seviye {levelIdx + 1}/{TOURNAMENT_BLIND_LEVELS.length} · {level.small}/{level.big}
-              </span>
-              <span className="text-slate-500">
-                {activePlayers}/{totalPlayers} oyuncu
-              </span>
+          <div className="flex-none bg-amber-950/40 border-b border-amber-800/30 px-3 py-1.5 flex flex-col gap-1">
+            <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center gap-3">
+                <span className="text-amber-400 font-semibold">🏆 Turnuva</span>
+                <span className="text-amber-300/80">
+                  Seviye {levelIdx + 1} · Blinds: {level.small}/{level.big}
+                </span>
+                <span className="text-slate-500">
+                  {activePlayers}/{totalPlayers} oyuncu
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {nextLevel && (
+                  <span className="text-slate-600 hidden sm:inline">
+                    Sonraki: {nextLevel.small}/{nextLevel.big}
+                  </span>
+                )}
+                {blindCountdown && nextLevel && (
+                  <span className="text-amber-500/80 font-mono">{blindCountdown}</span>
+                )}
+              </div>
             </div>
-            {blindCountdown && levelIdx < TOURNAMENT_BLIND_LEVELS.length - 1 && (
-              <span className="text-amber-500/70 font-mono">
-                Sonraki seviye: {blindCountdown}
-              </span>
+            {/* Progress bar within current blind level */}
+            <div className="w-full h-0.5 bg-amber-950/60 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-amber-600/60 rounded-full transition-all duration-1000"
+                style={{ width: `${pctThrough}%` }}
+              />
+            </div>
+            {/* Blind-up notification */}
+            {blindUpNotif && (
+              <div className="text-center text-amber-300 font-bold text-xs animate-pulse">
+                ⬆ Blind seviyesi yükseldi! Seviye {blindUpNotif.level}: {blindUpNotif.smallBlind}/{blindUpNotif.bigBlind}
+              </div>
             )}
           </div>
         );
@@ -1608,6 +1651,36 @@ export default function GamePage() {
               <button
                 onClick={() => router.push('/lobby')}
                 className="bg-amber-700 hover:bg-amber-600 text-white font-semibold px-6 py-2.5 rounded-lg transition-colors"
+              >
+                Lobiye Dön
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ── Tournament over overlay ─────────────────────────────────── */}
+        {tournamentOver && (
+          <div className="absolute inset-0 z-40 bg-black/85 backdrop-blur-sm flex flex-col items-center justify-center pointer-events-auto px-4">
+            <div className="bg-[#0d1a10] border border-amber-700/60 rounded-2xl p-6 text-center max-w-sm w-full shadow-2xl">
+              <div className="text-5xl mb-2">🏆</div>
+              <h2 className="text-white font-bold text-xl mb-1">Turnuva Bitti!</h2>
+              <p className="text-amber-300 text-sm mb-4">
+                Kazanan: <span className="font-bold">{tournamentOver.winner.username}</span>
+              </p>
+              <div className="space-y-2 mb-5">
+                {tournamentOver.payouts.slice(0, 5).map(p => (
+                  <div key={p.place} className="flex items-center justify-between px-3 py-1.5 bg-amber-900/20 border border-amber-800/30 rounded-lg text-sm">
+                    <span className="text-slate-400">
+                      {p.place === 1 ? '🥇' : p.place === 2 ? '🥈' : p.place === 3 ? '🥉' : `${p.place}.`}{' '}
+                      {(p as { username?: string }).username ?? p.userId}
+                    </span>
+                    <span className="text-amber-400 font-bold font-mono">+{p.amount.toLocaleString()} 🪙</span>
+                  </div>
+                ))}
+              </div>
+              <button
+                onClick={() => router.push('/lobby')}
+                className="w-full bg-amber-700 hover:bg-amber-600 text-white font-semibold py-2.5 rounded-xl transition-colors"
               >
                 Lobiye Dön
               </button>
