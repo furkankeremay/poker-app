@@ -35,6 +35,18 @@ interface ProfileData {
   }[];
 }
 
+interface HandDetail {
+  id: string;
+  roomCode: string;
+  handNumber: number;
+  pot: number;
+  winnerIds: string[];
+  winnerNames: string[];
+  communityCards: { suit: string; rank: string }[];
+  createdAt: string;
+  players: { userId: string; username: string; holeCards: { suit: string; rank: string }[]; chipDelta: number }[];
+}
+
 const SUIT_COLOR: Record<string, string> = { s: '#1f2937', h: '#dc2626', d: '#1d4ed8', c: '#15803d' };
 function MiniCard({ code }: { code: string }) {
   const rank = code.slice(0, -1).toUpperCase().replace('T', '10');
@@ -48,6 +60,29 @@ function MiniCard({ code }: { code: string }) {
     >
       {rank}{suit}
     </span>
+  );
+}
+
+function PlayingCard({ card, small = false }: { card: { suit: string; rank: string }; small?: boolean }) {
+  const suitChar = card.suit.toLowerCase()[0];
+  const color = SUIT_COLOR[suitChar] ?? '#1f2937';
+  const suitSymbol = ({ s: '♠', h: '♥', d: '♦', c: '♣' } as Record<string, string>)[suitChar] ?? suitChar;
+  const rank = card.rank === 'T' ? '10' : card.rank;
+  return (
+    <div
+      className={['rounded-lg bg-white flex flex-col items-center justify-center shadow border border-gray-200', small ? 'w-10 h-14' : 'w-14 h-20'].join(' ')}
+      style={{ color }}
+    >
+      <span className={`font-bold leading-none ${small ? 'text-sm' : 'text-xl'}`}>{rank}</span>
+      <span className={`leading-none mt-0.5 ${small ? 'text-base' : 'text-2xl'}`}>{suitSymbol}</span>
+    </div>
+  );
+}
+function CardBack({ small = false }: { small?: boolean }) {
+  return (
+    <div className={['rounded-lg bg-linear-to-br from-green-900 to-green-700 flex items-center justify-center shadow border border-green-600/50', small ? 'w-10 h-14' : 'w-14 h-20'].join(' ')}>
+      <span className={`opacity-40 ${small ? 'text-lg' : 'text-2xl'}`}>🂠</span>
+    </div>
   );
 }
 
@@ -69,6 +104,7 @@ export default function ProfilePage() {
   const [pendingAvatar, setPendingAvatar] = useState('');
   const [savingAvatar, setSavingAvatar] = useState(false);
   const [activeTab, setActiveTab] = useState<'stats' | 'achievements' | 'history'>('stats');
+  const [replayHandId, setReplayHandId] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setMounted(true); }, []);
@@ -333,6 +369,14 @@ export default function ProfilePage() {
                         <p className="text-slate-600 text-xs mt-0.5">Pot: {h.pot.toLocaleString()}</p>
                       </div>
                     </div>
+                    <div className="mt-3 flex justify-end border-t border-white/5 pt-2.5">
+                      <button
+                        onClick={() => setReplayHandId(h.id)}
+                        className="text-xs text-slate-500 hover:text-green-400 transition-colors flex items-center gap-1 font-medium"
+                      >
+                        ▶ Tekrar İzle
+                      </button>
+                    </div>
                   </div>
                 );
               })
@@ -341,9 +385,12 @@ export default function ProfilePage() {
         )}
       </main>
 
+      {/* Hand replay modal */}
+      {replayHandId && <HandReplayModal handId={replayHandId} onClose={() => setReplayHandId(null)} />}
+
       {/* Avatar picker modal */}
       {showAvatarPicker && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-40"
           onClick={e => { if (e.target === e.currentTarget) setShowAvatarPicker(false); }}>
           <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-5 w-full max-w-sm shadow-2xl">
             <div className="flex items-center justify-between mb-4">
@@ -376,6 +423,150 @@ export default function ProfilePage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function HandReplayModal({ handId, onClose }: { handId: string; onClose: () => void }) {
+  const [detail, setDetail] = useState<HandDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    setLoading(true);
+    setDetail(null);
+    setStep(0);
+    api.get<HandDetail>(`/user/hand/${handId}`)
+      .then(r => setDetail(r.data))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [handId]);
+
+  const steps = detail ? [
+    { label: 'Pre-Flop', count: 0 },
+    ...(detail.communityCards.length >= 3 ? [{ label: 'Flop', count: 3 }] : []),
+    ...(detail.communityCards.length >= 4 ? [{ label: 'Turn', count: 4 }] : []),
+    ...(detail.communityCards.length >= 5 ? [{ label: 'River', count: 5 }] : []),
+    { label: 'Showdown', count: detail.communityCards.length },
+  ] : [];
+
+  const currentStep = steps[step];
+  const visibleCount = currentStep?.count ?? 0;
+  const isShowdown = currentStep?.label === 'Showdown';
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-5 w-full max-w-md shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="text-white font-bold text-lg">El Tekrarı</h3>
+            {detail && (
+              <p className="text-slate-500 text-xs">{detail.roomCode} · El #{detail.handNumber} · Pot: <span className="text-yellow-400 font-semibold">{detail.pot.toLocaleString()} 🪙</span></p>
+            )}
+          </div>
+          <button onClick={onClose} className="text-slate-500 hover:text-slate-300 text-xl leading-none ml-4">✕</button>
+        </div>
+
+        {loading ? (
+          <div className="flex justify-center py-16">
+            <div className="w-8 h-8 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : !detail ? (
+          <p className="text-center text-slate-500 py-16">El yüklenemedi</p>
+        ) : (
+          <>
+            {/* Step tabs */}
+            <div className="flex gap-1 mb-5">
+              {steps.map((s, i) => (
+                <button
+                  key={s.label}
+                  onClick={() => setStep(i)}
+                  className={[
+                    'flex-1 py-1.5 rounded-lg text-xs font-semibold transition-colors',
+                    i === step
+                      ? 'bg-green-700 text-white'
+                      : i < step
+                      ? 'bg-green-900/40 text-green-400'
+                      : 'bg-white/5 text-slate-500 hover:text-slate-300',
+                  ].join(' ')}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Community cards */}
+            <div className="flex gap-2 justify-center mb-5 min-h-22 items-center">
+              {detail.communityCards.length === 0 ? (
+                <p className="text-slate-600 text-sm">Topluluk kartı yok</p>
+              ) : (
+                detail.communityCards.map((card, i) =>
+                  i < visibleCount
+                    ? <PlayingCard key={i} card={card} />
+                    : <CardBack key={i} />
+                )
+              )}
+            </div>
+
+            {/* Players */}
+            <div className="space-y-2 mb-5">
+              {detail.players.map(p => {
+                const isWinner = detail.winnerIds.includes(p.userId);
+                return (
+                  <div
+                    key={p.userId}
+                    className={[
+                      'rounded-xl p-3 flex items-center gap-3 border transition-colors',
+                      isWinner && isShowdown
+                        ? 'bg-yellow-900/20 border-yellow-700/40'
+                        : 'bg-white/5 border-white/10',
+                    ].join(' ')}
+                  >
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-semibold text-white truncate">{p.username}</span>
+                        {isWinner && isShowdown && (
+                          <span className="text-yellow-400 text-xs font-bold">🏆 Kazandı</span>
+                        )}
+                      </div>
+                      <span className={`text-xs font-semibold ${p.chipDelta > 0 ? 'text-green-400' : p.chipDelta < 0 ? 'text-red-400' : 'text-slate-500'}`}>
+                        {p.chipDelta > 0 ? '+' : ''}{p.chipDelta.toLocaleString()} 🪙
+                      </span>
+                    </div>
+                    <div className="flex gap-1 shrink-0">
+                      {p.holeCards.length > 0
+                        ? p.holeCards.map((c, i) => <PlayingCard key={i} card={c} small />)
+                        : [0, 1].map(i => <CardBack key={i} small />)
+                      }
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Navigation */}
+            <div className="flex gap-3">
+              <button
+                onClick={() => setStep(s => Math.max(0, s - 1))}
+                disabled={step === 0}
+                className="flex-1 py-2.5 rounded-xl border border-white/10 text-sm font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-30 transition-colors"
+              >
+                ← Önceki
+              </button>
+              <button
+                onClick={() => setStep(s => Math.min(steps.length - 1, s + 1))}
+                disabled={step === steps.length - 1}
+                className="flex-1 py-2.5 rounded-xl bg-green-700 hover:bg-green-600 disabled:opacity-30 text-white text-sm font-semibold transition-colors"
+              >
+                Sonraki →
+              </button>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

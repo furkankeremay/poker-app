@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
@@ -8,6 +8,11 @@ import { UserService } from './user.service';
 @UseGuards(JwtAuthGuard)
 export class UserController {
   constructor(private readonly userService: UserService) {}
+
+  @Get('profile')
+  getProfile(@CurrentUser() user: AuthenticatedUser) {
+    return this.userService.getProfile(user.userId);
+  }
 
   @Get('stats')
   getStats(@CurrentUser() user: AuthenticatedUser) {
@@ -33,6 +38,20 @@ export class UserController {
   @HttpCode(HttpStatus.OK)
   claimDailyBonus(@CurrentUser() user: AuthenticatedUser) {
     return this.userService.claimDailyBonus(user.userId);
+  }
+
+  @Get('hand/:id')
+  getHandDetail(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.userService.getHandDetail(id, user.userId);
+  }
+
+  @Patch('username')
+  updateUsername(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body('username') username: string,
+  ) {
+    if (!username || typeof username !== 'string') throw new BadRequestException('Username required');
+    return this.userService.updateUsername(user.userId, username.trim());
   }
 
   @Post('buy-chips')

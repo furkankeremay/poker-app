@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
@@ -125,6 +125,124 @@ export class UserService {
       awardedAt: r.awardedAt.toISOString(),
       ...(ACHIEVEMENT_META[r.type] ?? { label: r.type, icon: '🎖', description: '' }),
     }));
+  }
+
+  async getProfile(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        username: true,
+        avatar: true,
+        chipBalance: true,
+        loginStreak: true,
+        lastDailyBonus: true,
+        createdAt: true,
+        playerStats: true,
+        achievements: { orderBy: { awardedAt: 'asc' } },
+      },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    const ACHIEVEMENT_META: Record<string, { label: string; icon: string; description: string }> = {
+      FIRST_WIN:    { label: 'İlk Galibiyet',    icon: '🏆', description: 'İlk elini kazan!' },
+      BIG_POT:      { label: 'Büyük Pot',         icon: '💰', description: '500+ çiplik pot kazan.' },
+      BLUFF_WIN:    { label: 'Blöfçü',            icon: '🎭', description: 'Rakipler çekilerek el kazan.' },
+      ALL_IN_HERO:  { label: 'All-In Kahraman',   icon: '⚡', description: 'All-in showdownu kazan.' },
+      FISH:         { label: 'Balık',             icon: '🐟', description: '10 el oyna.' },
+      SHARK:        { label: 'Köpekbalığı',       icon: '🦈', description: '50 el oyna.' },
+    };
+
+    const ps = user.playerStats;
+    const now = new Date();
+    const todayMidnight = new Date(now); todayMidnight.setHours(0, 0, 0, 0);
+    const dailyBonusAvailable = !user.lastDailyBonus || user.lastDailyBonus < todayMidnight;
+
+    // Last 10 hand histories the user participated in
+    const handHistories = await this.prisma.handHistory.findMany({
+      where: { players: { some: { userId } } },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      include: { players: { where: { userId } } },
+    });
+
+    return {
+      id: user.id,
+      username: user.username,
+      avatar: user.avatar,
+      chipBalance: user.chipBalance,
+      loginStreak: user.loginStreak,
+      dailyBonusAvailable,
+      createdAt: user.createdAt.toISOString(),
+      stats: {
+        handsPlayed: ps?.handsPlayed ?? 0,
+        winCount: ps?.winCount ?? 0,
+        totalWon: ps?.totalWon ?? 0,
+        totalLost: ps?.totalLost ?? 0,
+        biggestPot: ps?.biggestPot ?? 0,
+        vpip: ps && ps.handsPlayed > 0 ? Math.round((ps.vpipCount / ps.handsPlayed) * 100) : 0,
+        pfr: ps && ps.handsPlayed > 0 ? Math.round((ps.pfrCount / ps.handsPlayed) * 100) : 0,
+        winRate: ps && ps.handsPlayed > 0 ? Math.round((ps.winCount / ps.handsPlayed) * 100) : 0,
+      },
+      achievements: user.achievements.map(a => ({
+        type: a.type,
+        awardedAt: a.awardedAt.toISOString(),
+        ...(ACHIEVEMENT_META[a.type] ?? { label: a.type, icon: '🎖', description: '' }),
+      })),
+      handHistory: handHistories.map(h => ({
+        id: h.id,
+        handNumber: h.handNumber,
+        roomCode: h.roomCode,
+        pot: h.pot,
+        winnerNames: JSON.parse(h.winnerNames) as string[],
+        communityCards: JSON.parse(h.communityCards) as string[],
+        createdAt: h.createdAt.toISOString(),
+        chipDelta: h.players[0]?.chipDelta ?? 0,
+      })),
+    };
+  }
+
+  async getHandDetail(handId: string, userId: string) {
+    const hand = await this.prisma.handHistory.findUnique({
+      where: { id: handId },
+      include: { players: true },
+    });
+    if (!hand) throw new NotFoundException('El geçmişi bulunamadı');
+    // Only allow players who participated to view full details
+    const participated = hand.players.some(p => p.userId === userId);
+    return {
+      id: hand.id,
+      roomCode: hand.roomCode,
+      handNumber: hand.handNumber,
+      pot: hand.pot,
+      winnerIds: JSON.parse(hand.winnerIds) as string[],
+      winnerNames: JSON.parse(hand.winnerNames) as string[],
+      communityCards: JSON.parse(hand.communityCards) as { suit: string; rank: string }[],
+      createdAt: hand.createdAt.toISOString(),
+      players: hand.players.map(p => ({
+        userId: p.userId,
+        username: p.username,
+        holeCards: participated ? (JSON.parse(p.holeCards) as { suit: string; rank: string }[]) : [],
+        chipDelta: p.chipDelta,
+      })),
+    };
+  }
+
+  async updateUsername(userId: string, username: string) {
+    if (username.length < 3 || username.length > 20) {
+      throw new BadRequestException('Kullanıcı adı 3-20 karakter arasında olmalı');
+    }
+    if (!/^[a-zA-Z0-9_]+$/.test(username)) {
+      throw new BadRequestException('Kullanıcı adı sadece harf, rakam ve alt çizgi içerebilir');
+    }
+    const existing = await this.prisma.user.findUnique({ where: { username } });
+    if (existing && existing.id !== userId) throw new ConflictException('Bu kullanıcı adı zaten alınmış');
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: { username },
+      select: { username: true },
+    });
+    return { username: updated.username };
   }
 
   async getStats(userId: string) {
