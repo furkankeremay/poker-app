@@ -11,6 +11,7 @@ import type { Server, Socket } from 'socket.io';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisStateService } from '../game/redis-state.service';
 import { BotService } from '../game/bot.service';
+import { AchievementService } from './achievement.service';
 import { BLIND_LEVELS, BLIND_LEVEL_DURATION_MS, TournamentService } from '../tournament/tournament.service';
 import {
   initGame,
@@ -95,6 +96,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     private readonly redisState: RedisStateService,
     private readonly botService: BotService,
     private readonly prisma: PrismaService,
+    private readonly achievementService: AchievementService,
     @Inject(forwardRef(() => TournamentService))
     private readonly tournamentService: TournamentService,
   ) {}
@@ -1190,6 +1192,31 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
           )
         );
       }
+
+      // Check and award achievements for human players
+      const isBluffWin = state.winners.length === 1 && state.winners[0].handDescription === 'Won uncontested';
+      const isAllInWin = state.players.some(p => p.isAllIn && winnerIds.includes(p.userId));
+      await Promise.all(
+        state.players
+          .filter(p => p.isActive && !p.username.startsWith('Bot_'))
+          .map(async p => {
+            const wonAmount = winnerAmounts.get(p.userId) ?? 0;
+            const isWinner = wonAmount > 0;
+            // Get updated handsPlayed count
+            const statsRow = await this.prisma.playerStats.findUnique({ where: { userId: p.userId }, select: { handsPlayed: true } });
+            const handsPlayed = statsRow?.handsPlayed ?? 0;
+            const newAchievements = await this.achievementService.checkAndAward(p.userId, {
+              isWinner,
+              potAmount: isWinner ? potTotal : 0,
+              isBluffWin: isWinner && isBluffWin,
+              isAllInWin: isWinner && isAllInWin,
+              handsPlayed,
+            });
+            if (newAchievements.length > 0) {
+              this.server.to(`user:${p.userId}`).emit('achievement:unlocked', { types: newAchievements });
+            }
+          })
+      );
     } catch (err) {
       console.error('persistShowdownResult error:', err);
     }

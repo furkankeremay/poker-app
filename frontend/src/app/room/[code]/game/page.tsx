@@ -92,6 +92,15 @@ const TOURNAMENT_BLIND_LEVELS = [
 ];
 const BLIND_LEVEL_DURATION_MS = 15 * 60 * 1000;
 
+const ACHIEVEMENT_META: Record<string, { label: string; icon: string }> = {
+  FIRST_WIN:    { label: 'İlk Galibiyet',  icon: '🏆' },
+  BIG_POT:      { label: 'Büyük Pot',      icon: '💰' },
+  BLUFF_WIN:    { label: 'Blöfçü',         icon: '🎭' },
+  ALL_IN_HERO:  { label: 'All-In Kahraman',icon: '⚡' },
+  FISH:         { label: 'Balık',          icon: '🐟' },
+  SHARK:        { label: 'Köpekbalığı',    icon: '🦈' },
+};
+
 const RANK_DISPLAY: Record<string, string> = { T: '10', J: 'J', Q: 'Q', K: 'K', A: 'A' };
 const PHASE_LABEL: Record<string, string> = {
   PREFLOP: 'Pre-Flop', FLOP: 'Flop', TURN: 'Turn', RIVER: 'River', SHOWDOWN: 'Showdown',
@@ -528,6 +537,7 @@ export default function GamePage() {
   const [rabbitCards,     setRabbitCards]     = useState<Card[] | null>(null);
   const [rabbitUsed,      setRabbitUsed]      = useState(false);
   const [straddleOn,      setStraddleOn]      = useState(false);
+  const [achievementToasts, setAchievementToasts] = useState<{ id: string; type: string }[]>([]);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -780,6 +790,16 @@ export default function GamePage() {
 
     socket.on('straddle:toggled', ({ enabled }: { enabled: boolean }) => {
       setStraddleOn(enabled);
+    });
+
+    socket.on('achievement:unlocked', ({ types }: { types: string[] }) => {
+      const newToasts = types.map(type => ({ id: `${type}-${Date.now()}`, type }));
+      setAchievementToasts(prev => [...prev, ...newToasts]);
+      newToasts.forEach(t => {
+        setTimeout(() => {
+          setAchievementToasts(prev => prev.filter(x => x.id !== t.id));
+        }, 4000);
+      });
     });
 
     socket.on('rabbit:result', (data: { communityCards?: Card[]; revealedCards?: Card[]; error?: string }) => {
@@ -2023,6 +2043,28 @@ export default function GamePage() {
           )}
         </div>
       </div>
+
+      {/* ── Achievement toasts ──────────────────────────────────────────────── */}
+      {achievementToasts.length > 0 && (
+        <div className="fixed top-16 right-3 z-50 flex flex-col gap-2 pointer-events-none">
+          {achievementToasts.map(t => {
+            const meta = ACHIEVEMENT_META[t.type] ?? { icon: '🎖', label: t.type };
+            return (
+              <div
+                key={t.id}
+                className="flex items-center gap-3 bg-yellow-950/95 border border-yellow-700/60 rounded-xl px-4 py-3 shadow-2xl backdrop-blur-sm"
+                style={{ animation: 'bj-result-in 0.4s ease-out' }}
+              >
+                <span className="text-2xl">{meta.icon}</span>
+                <div>
+                  <p className="text-yellow-300 text-xs font-bold leading-none mb-0.5">Başarım Kazanıldı!</p>
+                  <p className="text-white text-sm font-semibold">{meta.label}</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* ── Chat panel — slides in from left when chatOpen ───────────────────── */}
       <div

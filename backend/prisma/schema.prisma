@@ -25,6 +25,7 @@ model User {
   tournamentPlayers  TournamentPlayer[]
   spinGoPlayers      SpinGoPlayer[]
   playerStats        PlayerStats?
+  achievements       Achievement[]
 }
 
 model PlayerStats {
@@ -178,6 +179,17 @@ model HandHistoryPlayer {
   chipDelta Int
 
   hand HandHistory @relation(fields: [handId], references: [id], onDelete: Cascade)
+}
+
+model Achievement {
+  id          String   @id @default(uuid())
+  userId      String
+  type        String
+  awardedAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type])
 }
 
 model GamePlayer {

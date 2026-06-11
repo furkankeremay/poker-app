@@ -14,6 +14,11 @@ export class UserController {
     return this.userService.getStats(user.userId);
   }
 
+  @Get('achievements')
+  getAchievements(@CurrentUser() user: AuthenticatedUser) {
+    return this.userService.getAchievements(user.userId);
+  }
+
   @Post('buy-chips')
   @HttpCode(HttpStatus.OK)
   buyChips(@CurrentUser() user: AuthenticatedUser) {

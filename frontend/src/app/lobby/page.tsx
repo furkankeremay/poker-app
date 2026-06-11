@@ -45,6 +45,14 @@ interface UserStats {
   biggestPot: number;
 }
 
+interface UserAchievement {
+  type: string;
+  awardedAt: string;
+  label: string;
+  icon: string;
+  description: string;
+}
+
 interface SpinGoSlot {
   buyIn: number;
   playerCount: number;
@@ -144,7 +152,7 @@ export default function LobbyPage() {
 
   const [rooms, setRooms] = useState<RoomListing[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'holdem' | 'omaha' | 'tournaments' | 'spinGo'>('holdem');
+  const [activeTab, setActiveTab] = useState<'holdem' | 'omaha' | 'tournaments' | 'spinGo' | 'achievements'>('holdem');
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [tournamentsLoading, setTournamentsLoading] = useState(false);
   const [registeringId, setRegisteringId] = useState<string | null>(null);
@@ -157,6 +165,8 @@ export default function LobbyPage() {
   const [buyingChips, setBuyingChips] = useState(false);
   const [quickSeating, setQuickSeating] = useState(false);
   const [quickSeatError, setQuickSeatError] = useState('');
+  const [achievements, setAchievements] = useState<UserAchievement[]>([]);
+  const [achievementsLoading, setAchievementsLoading] = useState(false);
 
   const [pendingAvatar, setPendingAvatar] = useState('');
   const [savingAvatar, setSavingAvatar] = useState(false);
@@ -193,6 +203,16 @@ export default function LobbyPage() {
     } catch { /* silently ignore */ }
   }, [user, token, setAuth]);
 
+  const fetchAchievements = useCallback(async () => {
+    setAchievementsLoading(true);
+    try {
+      const { data } = await api.get<UserAchievement[]>('/user/achievements');
+      setAchievements(data);
+    } catch { /* silently ignore */ } finally {
+      setAchievementsLoading(false);
+    }
+  }, []);
+
   const fetchTournaments = useCallback(async () => {
     setTournamentsLoading(true);
     try {
@@ -219,13 +239,14 @@ export default function LobbyPage() {
     fetchStats();
     fetchTournaments();
     fetchSpinGoLobby();
+    fetchAchievements();
     refreshTimerRef.current = setInterval(() => {
       void fetchRooms();
       void fetchTournaments();
       if (!joinedSpinGo) void fetchSpinGoLobby();
     }, 5000);
     return () => { if (refreshTimerRef.current) clearInterval(refreshTimerRef.current); };
-  }, [mounted, token, fetchRooms, fetchStats, fetchTournaments, fetchSpinGoLobby, joinedSpinGo]);
+  }, [mounted, token, fetchRooms, fetchStats, fetchTournaments, fetchSpinGoLobby, fetchAchievements, joinedSpinGo]);
 
   if (!mounted || !user) return null;
 
@@ -550,6 +571,18 @@ export default function LobbyPage() {
               🎰 Spin & Go
               {joinedSpinGo && <span className="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" />}
             </button>
+            <button
+              onClick={() => setActiveTab('achievements')}
+              className={[
+                'px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors flex items-center gap-1.5',
+                activeTab === 'achievements'
+                  ? 'bg-yellow-700 text-white'
+                  : 'text-slate-400 hover:text-slate-200',
+              ].join(' ')}
+            >
+              🎖 Başarımlar
+              {achievements.length > 0 && <span className="text-xs bg-yellow-600/60 text-yellow-200 rounded-full px-1.5 py-0.5 leading-none">{achievements.length}</span>}
+            </button>
             <div className="ml-3 text-slate-600 text-xs pr-2">
               {(roomsLoading || tournamentsLoading) ? 'Yenileniyor…' : 'Otomatik 5s'}
             </div>
@@ -634,6 +667,40 @@ export default function LobbyPage() {
                 </div>
               );
             })()
+          ) : activeTab === 'achievements' ? (
+            <div className="space-y-3">
+              <div className="bg-[#0d1a10] border border-yellow-900/40 rounded-xl p-4">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-xl">🎖</span>
+                  <span className="text-white font-bold">Başarımlar</span>
+                  <span className="text-yellow-400 text-xs font-semibold px-2 py-0.5 bg-yellow-900/30 border border-yellow-800/40 rounded-full">{achievements.length} / 6</span>
+                </div>
+                <p className="text-slate-400 text-xs">Oyun sırasında başarımları açın, rozetler profilinize eklenir.</p>
+              </div>
+              {achievementsLoading ? (
+                <div className="flex justify-center py-16">
+                  <div className="w-8 h-8 border-2 border-yellow-600 border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : achievements.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 text-center">
+                  <div className="text-5xl mb-4 opacity-30 select-none">🏅</div>
+                  <p className="text-slate-500 text-sm">Henüz başarım yok — oynamaya başla!</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                  {achievements.map(a => (
+                    <div key={a.type} className="bg-[#0d1a10] border border-yellow-800/30 rounded-xl p-4 flex items-start gap-3">
+                      <div className="text-3xl leading-none mt-0.5">{a.icon}</div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-yellow-200 font-semibold text-sm">{a.label}</p>
+                        <p className="text-slate-400 text-xs mt-0.5">{a.description}</p>
+                        <p className="text-slate-600 text-xs mt-1.5">{new Date(a.awardedAt).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           ) : (
             (() => {
               const filtered = rooms.filter(r => (r.gameType ?? 'holdem') === activeTab);

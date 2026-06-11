@@ -1,6 +1,7 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { GameGateway } from './game.gateway';
+import { AchievementService } from './achievement.service';
 import { GameModule } from '../game/game.module';
 import { TournamentModule } from '../tournament/tournament.module';
 
@@ -15,7 +16,7 @@ import { TournamentModule } from '../tournament/tournament.module';
       }),
     }),
   ],
-  providers: [GameGateway],
-  exports: [GameGateway],
+  providers: [GameGateway, AchievementService],
+  exports: [GameGateway, AchievementService],
 })
 export class GatewayModule {}

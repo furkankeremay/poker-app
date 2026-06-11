@@ -5,6 +5,26 @@ import { PrismaService } from '../../prisma/prisma.service';
 export class UserService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async getAchievements(userId: string) {
+    const ACHIEVEMENT_META: Record<string, { label: string; icon: string; description: string }> = {
+      FIRST_WIN:    { label: 'İlk Galibiyet',    icon: '🏆', description: 'İlk elini kazan!' },
+      BIG_POT:      { label: 'Büyük Pot',         icon: '💰', description: '500+ çiplik pot kazan.' },
+      BLUFF_WIN:    { label: 'Blöfçü',            icon: '🎭', description: 'Rakipler çekilerek el kazan.' },
+      ALL_IN_HERO:  { label: 'All-In Kahraman',   icon: '⚡', description: 'All-in showdownu kazan.' },
+      FISH:         { label: 'Balık',             icon: '🐟', description: '10 el oyna.' },
+      SHARK:        { label: 'Köpekbalığı',       icon: '🦈', description: '50 el oyna.' },
+    };
+    const rows = await this.prisma.achievement.findMany({
+      where: { userId },
+      orderBy: { awardedAt: 'asc' },
+    });
+    return rows.map(r => ({
+      type: r.type,
+      awardedAt: r.awardedAt.toISOString(),
+      ...(ACHIEVEMENT_META[r.type] ?? { label: r.type, icon: '🎖', description: '' }),
+    }));
+  }
+
   async getStats(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
