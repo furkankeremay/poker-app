@@ -1463,6 +1463,7 @@ export default function LobbyPage() {
                     <option value="normal">Normal</option>
                     <option value="mystery_bounty">🎁 Mystery Bounty</option>
                     <option value="sit_and_go">🃏 Sit &amp; Go</option>
+                    <option value="knockout">💰 Knockout (KO)</option>
                   </select>
                 </div>
               </div>
@@ -1795,6 +1796,11 @@ function TournamentCard({ tournament: t, registering, unregistering, onRegister,
             {t.tournamentType === 'sit_and_go' && (
               <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-900/50 border border-blue-700/50 text-blue-300">
                 🃏 Sit &amp; Go
+              </span>
+            )}
+            {t.tournamentType === 'knockout' && (
+              <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-red-900/50 border border-red-700/50 text-red-300">
+                💰 Knockout
               </span>
             )}
           </div>

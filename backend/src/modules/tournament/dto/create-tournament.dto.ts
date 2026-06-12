@@ -25,7 +25,7 @@ export class CreateTournamentDto {
 
   @IsOptional()
   @IsString()
-  @IsIn(['normal', 'mystery_bounty', 'sit_and_go'])
+  @IsIn(['normal', 'mystery_bounty', 'sit_and_go', 'knockout'])
   tournamentType?: string;
 
   @IsInt()

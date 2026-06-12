@@ -250,7 +250,7 @@ function FlipCard({ dc, size, glowWinner, dealAnim }: { dc: DisplayCard; size: '
 }
 
 function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, bigBlind, isSB, isBB, timerPct,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, bigBlind, isSB, isBB, timerPct, bountyValue,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -277,6 +277,7 @@ function PlayerSeat({
   isSB?: boolean;
   isBB?: boolean;
   timerPct?: number;
+  bountyValue?: number;
 }) {
   const avatar = player.avatar ?? '🦁';
   const isFolded = player.isFolded;
@@ -493,6 +494,14 @@ function PlayerSeat({
           {formatBB(player.chips, bigBlind ?? 10)} BB
         </span>
       </div>
+
+      {/* KO bounty badge */}
+      {bountyValue !== undefined && bountyValue > 0 && (
+        <div className="flex items-center gap-0.5 bg-red-950/80 border border-red-700/60 rounded-full px-1.5 py-px">
+          <span className="text-[8px]">💰</span>
+          <span className="text-[8px] font-bold text-red-300">{bountyValue}</span>
+        </div>
+      )}
 
       {/* Current bet */}
       {player.currentBet > 0 && (
@@ -2327,6 +2336,7 @@ export default function GamePage() {
                     isSB={player.userId === sbPlayer?.userId && gameState.phase === 'PREFLOP'}
                     isBB={player.userId === bbPlayer?.userId && gameState.phase === 'PREFLOP'}
                     timerPct={isCurrentPlayer && gameState.phase !== 'SHOWDOWN' ? timerPct : undefined}
+                    bountyValue={gameState.tournamentBounties?.[player.userId]}
                   />
                 </div>
               </div>

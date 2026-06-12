@@ -62,6 +62,7 @@ export interface PublicGameState {
   winners?: WinnerInfo[];
   lastAction?: GameState['lastAction'];
   straddlePlayerId?: string;
+  tournamentBounties?: Record<string, number>;
 }
 
 const SPEED_TIMEOUTS: Record<string, number> = { normal: 30_000, fast: 15_000, turbo: 8_000 };
@@ -593,7 +594,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
           state.tournamentId, justEliminated, remaining, eliminatorId,
         );
         const totalPlayers = state.players.length;
-        for (const { userId: uid, position, bountyWon } of elimResults) {
+        for (const { userId: uid, position, bountyWon, bountyGrowth } of elimResults) {
           const elim = state.players.find(p => p.userId === uid);
           if (elim) {
             this.server.to(`room:${code}`).emit('chat:message', {
@@ -608,13 +609,22 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
             });
             if (bountyWon && eliminatorId) {
               const eliminator = state.players.find(p => p.userId === eliminatorId);
+              // Update in-memory bounty for KO tournaments
+              if (bountyGrowth && state.tournamentBounties) {
+                state.tournamentBounties[eliminatorId] =
+                  (state.tournamentBounties[eliminatorId] ?? 0) + bountyGrowth;
+              }
+              const isKO = !!bountyGrowth;
               this.server.to(`user:${eliminatorId}`).emit('bounty:won', {
                 eliminatedUsername: elim.username,
                 amount: bountyWon,
+                bountyGrowth,
               });
               this.server.to(`room:${code}`).emit('chat:message', {
                 username: 'System',
-                message: `${eliminator?.username ?? 'Oyuncu'} gizli ödül kazandı: 🎁 +${bountyWon} çip!`,
+                message: isKO
+                  ? `${eliminator?.username ?? 'Oyuncu'} ödül kazandı: 💰 +${bountyWon} çip (ödülü büyüdü: ${(state.tournamentBounties?.[eliminatorId] ?? 0)} çip)`
+                  : `${eliminator?.username ?? 'Oyuncu'} gizli ödül kazandı: 🎁 +${bountyWon} çip!`,
                 timestamp: new Date().toTimeString().slice(0, 5),
                 isSystem: true,
               });
@@ -715,8 +725,10 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     spinGoMultiplier?: number,
     spinGoPrizePool?: number,
     speed?: string,
+    tournamentBounties?: Record<string, number>,
   ): Promise<void> {
     const state = initGame(players, smallBlind, bigBlind, gameId, roomCode, gameType, tournamentId, tournamentStart, isSpinGo, spinGoMultiplier, spinGoPrizePool, speed);
+    if (tournamentBounties) state.tournamentBounties = tournamentBounties;
     const hand = startHand(state);
     await this.redisState.saveGameState(roomCode, hand);
     this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(hand));
@@ -1369,6 +1381,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       winners: state.winners,
       lastAction: state.lastAction,
       straddlePlayerId: state.straddlePlayerId,
+      tournamentBounties: state.tournamentBounties,
       players: state.players.map(p => ({
         userId: p.userId,
         username: p.username,

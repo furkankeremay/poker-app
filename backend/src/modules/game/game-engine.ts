@@ -64,6 +64,7 @@ export interface GameState {
   runItTwiceBoard2?: Card[];
   straddleNextHandUserId?: string;
   straddlePlayerId?: string;
+  tournamentBounties?: Record<string, number>;
 }
 
 function clone<T>(v: T): T {

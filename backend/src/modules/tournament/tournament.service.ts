@@ -161,7 +161,9 @@ export class TournamentService implements OnModuleInit {
     if (!user) throw new NotFoundException('Kullanıcı bulunamadı');
     if (user.chipBalance < t.buyIn) throw new BadRequestException('Yetersiz çip bakiyesi');
 
-    const bountyValue = t.tournamentType === 'mystery_bounty' ? assignBountyValue(t.buyIn) : 0;
+    let bountyValue = 0;
+    if (t.tournamentType === 'mystery_bounty') bountyValue = assignBountyValue(t.buyIn);
+    else if (t.tournamentType === 'knockout') bountyValue = Math.floor(t.buyIn / 2);
 
     await this.prisma.$transaction([
       this.prisma.user.update({
@@ -369,6 +371,14 @@ export class TournamentService implements OnModuleInit {
       chips: t.startingChips,
     }));
 
+    let tournamentBounties: Record<string, number> | undefined;
+    if (t.tournamentType === 'knockout') {
+      tournamentBounties = {};
+      for (const tp of t.players) {
+        tournamentBounties[tp.userId] = tp.bountyValue;
+      }
+    }
+
     await this.gateway.initializeHand(
       code,
       game.id,
@@ -378,6 +388,11 @@ export class TournamentService implements OnModuleInit {
       t.gameType,
       tournamentId,
       now.getTime(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      tournamentBounties,
     );
   }
 
@@ -388,11 +403,12 @@ export class TournamentService implements OnModuleInit {
     eliminatedUserIds: string[],
     remainingCount: number,
     eliminatorUserId?: string,
-  ): Promise<{ userId: string; position: number; bountyWon?: number }[]> {
+  ): Promise<{ userId: string; position: number; bountyWon?: number; bountyGrowth?: number }[]> {
     const t = await this.prisma.tournament.findUnique({ where: { id: tournamentId }, select: { tournamentType: true } });
     const isMysteryBounty = t?.tournamentType === 'mystery_bounty';
+    const isKnockout = t?.tournamentType === 'knockout';
 
-    const results: { userId: string; position: number; bountyWon?: number }[] = [];
+    const results: { userId: string; position: number; bountyWon?: number; bountyGrowth?: number }[] = [];
     for (let i = 0; i < eliminatedUserIds.length; i++) {
       const userId = eliminatedUserIds[i];
       const finishPosition = remainingCount + eliminatedUserIds.length - i;
@@ -408,15 +424,31 @@ export class TournamentService implements OnModuleInit {
       });
 
       let bountyWon: number | undefined;
+      let bountyGrowth: number | undefined;
+
       if (isMysteryBounty && eliminatorUserId && tp && tp.bountyValue > 0) {
         bountyWon = tp.bountyValue;
         await this.prisma.user.update({
           where: { id: eliminatorUserId },
           data: { chipBalance: { increment: bountyWon } },
         });
+      } else if (isKnockout && eliminatorUserId && tp && tp.bountyValue > 0) {
+        // 50% credited immediately, 50% added to eliminator's growing bounty
+        bountyWon = Math.floor(tp.bountyValue / 2);
+        bountyGrowth = tp.bountyValue - bountyWon;
+        await this.prisma.user.update({
+          where: { id: eliminatorUserId },
+          data: { chipBalance: { increment: bountyWon } },
+        });
+        if (bountyGrowth > 0) {
+          await this.prisma.tournamentPlayer.updateMany({
+            where: { tournamentId, userId: eliminatorUserId },
+            data: { bountyValue: { increment: bountyGrowth } },
+          });
+        }
       }
 
-      results.push({ userId, position: finishPosition, bountyWon });
+      results.push({ userId, position: finishPosition, bountyWon, bountyGrowth });
     }
     return results;
   }
