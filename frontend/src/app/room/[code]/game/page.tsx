@@ -142,33 +142,41 @@ interface ChatMessage {
 
 // ─── sub-components ───────────────────────────────────────────────────────────
 
-function CardFace({ card, size = 'md' }: { card: Card; size?: 'sm' | 'md' | 'lg' }) {
+function CardFace({ card, size = 'md', glowWinner }: { card: Card; size?: 'sm' | 'md' | 'lg'; glowWinner?: boolean }) {
   const rank = RANK_DISPLAY[card.rank] ?? card.rank;
   const suit = SUIT_CHAR[card.suit];
   const color = SUIT_COLOR[card.suit] ?? '#1f2937';
   const cfg = {
-    sm: { w: 36, h: 54,  corner: 9,  suit: 26, pad: 2 },
-    md: { w: 54, h: 80,  corner: 13, suit: 38, pad: 3 },
-    lg: { w: 72, h: 108, corner: 17, suit: 50, pad: 4 },
+    sm: { w: 36, h: 54,  corner: 9,  suit: 22, pad: 2, r: 5 },
+    md: { w: 56, h: 84,  corner: 13, suit: 34, pad: 3, r: 7 },
+    lg: { w: 70, h: 100, corner: 16, suit: 44, pad: 4, r: 8 },
   }[size];
   return (
     <div
-      style={{ width: cfg.w, height: cfg.h, color, flexShrink: 0 }}
-      className="relative bg-white rounded-lg border border-slate-200 shadow-md select-none overflow-hidden"
+      style={{
+        width: cfg.w, height: cfg.h, color, flexShrink: 0,
+        borderRadius: cfg.r,
+        background: 'linear-gradient(155deg, #ffffff 0%, #f5f5f5 100%)',
+        border: '1px solid rgba(180,180,180,0.7)',
+        boxShadow: glowWinner
+          ? `0 0 18px 6px rgba(251,191,36,0.85), 0 3px 10px rgba(0,0,0,0.5)`
+          : '0 3px 10px rgba(0,0,0,0.45)',
+        overflow: 'hidden',
+        position: 'relative',
+      }}
+      className="select-none"
     >
-      {/* Top-left corner: rank + suit stacked */}
-      <div className="absolute flex flex-col items-center font-bold leading-none"
-        style={{ top: cfg.pad, left: cfg.pad, gap: 0 }}>
+      {/* Top-left corner */}
+      <div style={{ position: 'absolute', top: cfg.pad, left: cfg.pad, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, fontWeight: 800, lineHeight: 1, color }}>
         <span style={{ fontSize: cfg.corner }}>{rank}</span>
         <span style={{ fontSize: cfg.corner - 1 }}>{suit}</span>
       </div>
       {/* Center suit */}
-      <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-        <span style={{ fontSize: cfg.suit, lineHeight: 1 }}>{suit}</span>
+      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+        <span style={{ fontSize: cfg.suit, lineHeight: 1, color }}>{suit}</span>
       </div>
-      {/* Bottom-right corner: rotated 180° */}
-      <div className="absolute flex flex-col items-center font-bold leading-none rotate-180"
-        style={{ bottom: cfg.pad, right: cfg.pad, gap: 0 }}>
+      {/* Bottom-right corner rotated 180° */}
+      <div style={{ position: 'absolute', bottom: cfg.pad, right: cfg.pad, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, fontWeight: 800, lineHeight: 1, color, transform: 'rotate(180deg)' }}>
         <span style={{ fontSize: cfg.corner }}>{rank}</span>
         <span style={{ fontSize: cfg.corner - 1 }}>{suit}</span>
       </div>
@@ -178,40 +186,53 @@ function CardFace({ card, size = 'md' }: { card: Card; size?: 'sm' | 'md' | 'lg'
 
 function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   const cfg = {
-    sm: { w: 36, h: 54  },
-    md: { w: 54, h: 80  },
-    lg: { w: 72, h: 108 },
+    sm: { w: 36, h: 54,  r: 5, inset: 3  },
+    md: { w: 56, h: 84,  r: 7, inset: 4  },
+    lg: { w: 70, h: 100, r: 8, inset: 5  },
   }[size];
   return (
     <div
       style={{
-        width: cfg.w,
-        height: cfg.h,
-        flexShrink: 0,
-        background: [
-          'repeating-linear-gradient(45deg,  transparent, transparent 3px, rgba(255,255,255,0.06) 3px, rgba(255,255,255,0.06) 4px)',
-          'repeating-linear-gradient(-45deg, transparent, transparent 3px, rgba(255,255,255,0.06) 3px, rgba(255,255,255,0.06) 4px)',
-          'linear-gradient(150deg, #1e3a8a 0%, #1e40af 50%, #1e3a8a 100%)',
-        ].join(', '),
+        width: cfg.w, height: cfg.h, flexShrink: 0,
+        borderRadius: cfg.r,
+        background: 'linear-gradient(145deg, #1a243e 0%, #111830 55%, #0d1428 100%)',
+        border: '1px solid rgba(50,70,130,0.8)',
+        boxShadow: '0 3px 10px rgba(0,0,0,0.55)',
+        overflow: 'hidden',
+        position: 'relative',
       }}
-      className="relative rounded-lg border-2 border-blue-950 shadow-md select-none overflow-hidden"
+      className="select-none"
     >
+      {/* Diamond cross-hatch pattern */}
+      <div style={{
+        position: 'absolute', inset: 0,
+        backgroundImage: [
+          'repeating-linear-gradient(45deg,  transparent, transparent 4px, rgba(255,255,255,0.045) 4px, rgba(255,255,255,0.045) 5px)',
+          'repeating-linear-gradient(-45deg, transparent, transparent 4px, rgba(255,255,255,0.045) 4px, rgba(255,255,255,0.045) 5px)',
+        ].join(', '),
+      }} />
       {/* Inset border ring */}
-      <div className="absolute inset-0.75 rounded border border-blue-400/25 pointer-events-none" />
+      <div style={{ position: 'absolute', inset: cfg.inset, borderRadius: cfg.r - 2, border: '1px solid rgba(140,170,255,0.15)' }} />
+      {/* Center 91 logo text */}
+      {size !== 'sm' && (
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size === 'lg' ? 15 : 12, fontWeight: 900, color: 'rgba(140,170,255,0.2)', letterSpacing: '0.04em', fontFamily: 'sans-serif' }}>
+          91
+        </div>
+      )}
     </div>
   );
 }
 
 // Community card slot — 3-D flip animation reusing CardFace / CardBack
-function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg' }) {
-  const cfg = size === 'sm' ? { w: 36, h: 54 } : size === 'md' ? { w: 54, h: 80 } : { w: 72, h: 108 };
+function FlipCard({ dc, size, glowWinner }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg'; glowWinner?: boolean }) {
+  const cfg = size === 'sm' ? { w: 36, h: 54 } : size === 'md' ? { w: 56, h: 84 } : { w: 70, h: 100 };
   return (
-    <div style={{ width: cfg.w, height: cfg.h, perspective: 700, flexShrink: 0 }} className="relative select-none">
+    <div style={{ width: cfg.w, height: cfg.h, perspective: 800, flexShrink: 0 }} className="relative select-none">
       <div
         style={{
           position: 'absolute', inset: 0,
           transformStyle: 'preserve-3d',
-          transition: 'transform 400ms ease-in-out',
+          transition: 'transform 420ms ease-in-out',
           transform: dc.flipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
         }}
       >
@@ -221,7 +242,7 @@ function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg' }) {
         </div>
         {/* Front face — visible at 180° */}
         <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-          <CardFace card={dc.card} size={size} />
+          <CardFace card={dc.card} size={size} glowWinner={glowWinner} />
         </div>
       </div>
     </div>
@@ -350,13 +371,13 @@ function PlayerSeat({
                 const cs = heroCards ? 'md' : 'sm';
                 const card = holeCards?.[i];
                 return card != null
-                  ? <FlipCard key={i} dc={{ card, flipped: i < holeCardFlipCount }} size={cs} />
+                  ? <FlipCard key={i} dc={{ card, flipped: i < holeCardFlipCount }} size={cs} glowWinner={isWinner} />
                   : <CardBack key={i} size={cs} />;
               })
             : holeCards?.length
-            ? holeCards.map((c, i) => <CardFace key={i} card={c} size={heroCards ? 'md' : 'sm'} />)
+            ? holeCards.map((c, i) => <CardFace key={i} card={c} size={heroCards ? 'md' : 'sm'} glowWinner={isWinner} />)
             : revealedCards
-            ? revealedCards.map((c, i) => <CardFace key={i} card={c} size="sm" />)
+            ? revealedCards.map((c, i) => <CardFace key={i} card={c} size="sm" glowWinner={isWinner} />)
             : Array.from({ length: numCards ?? 2 }, (_, i) => <CardBack key={i} size={heroCards ? 'md' : 'sm'} />)
           }
         </div>
@@ -2040,8 +2061,8 @@ export default function GamePage() {
             <div className="flex sm:hidden gap-1 items-center">
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
-                  ? <FlipCard key={i} dc={displayCards[i]} size="md" />
-                  : <div key={i} className="rounded-lg border-2 border-dashed opacity-40" style={{ width: 54, height: 80, borderColor: theme.dashed }} />
+                  ? <FlipCard key={i} dc={displayCards[i]} size="md" glowWinner={isShowdownActive && winnerIds.size > 0} />
+                  : <div key={i} className="opacity-20" style={{ width: 56, height: 84, borderRadius: 7, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
               )}
             </div>
             <div className="hidden sm:flex gap-2 items-center">
@@ -2050,8 +2071,8 @@ export default function GamePage() {
               )}
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
-                  ? <FlipCard key={i} dc={displayCards[i]} size="lg" />
-                  : <div key={i} className="rounded-lg border-2 border-dashed opacity-40" style={{ width: 72, height: 108, borderColor: theme.dashed }} />
+                  ? <FlipCard key={i} dc={displayCards[i]} size="lg" glowWinner={isShowdownActive && winnerIds.size > 0} />
+                  : <div key={i} className="opacity-20" style={{ width: 70, height: 100, borderRadius: 8, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
               )}
             </div>
 
@@ -2059,7 +2080,7 @@ export default function GamePage() {
             {isShowdownActive && showdown.runItTwice && showdown.board2 && (
               <div className="hidden sm:flex gap-2 items-center mt-1">
                 <span className="text-emerald-400 text-[9px] font-bold mr-1">Board 2</span>
-                {showdown.board2.map((c, i) => <CardFace key={i} card={c} size="md" />)}
+                {showdown.board2.map((c, i) => <CardFace key={i} card={c} size="md" glowWinner />)}
               </div>
             )}
 
