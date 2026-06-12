@@ -224,10 +224,10 @@ function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
 }
 
 // Community card slot — 3-D flip animation reusing CardFace / CardBack
-function FlipCard({ dc, size, glowWinner }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg'; glowWinner?: boolean }) {
+function FlipCard({ dc, size, glowWinner, dealAnim }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg'; glowWinner?: boolean; dealAnim?: boolean }) {
   const cfg = size === 'sm' ? { w: 36, h: 54 } : size === 'md' ? { w: 56, h: 84 } : { w: 70, h: 100 };
   return (
-    <div style={{ width: cfg.w, height: cfg.h, perspective: 800, flexShrink: 0 }} className="relative select-none">
+    <div style={{ width: cfg.w, height: cfg.h, perspective: 800, flexShrink: 0 }} className={`relative select-none ${dealAnim ? 'deal-card-in' : ''}`}>
       <div
         style={{
           position: 'absolute', inset: 0,
@@ -280,7 +280,9 @@ function PlayerSeat({
 }) {
   const avatar = player.avatar ?? '🦁';
   const isFolded = player.isFolded;
-  const opacity = isFolded ? 'opacity-35' : (isSittingOut && !isActive) ? 'opacity-60' : 'opacity-100';
+  const justFolded = actionBadge?.action === 'fold';
+  const opacity = isFolded && !justFolded ? 'opacity-35' : (isSittingOut && !isActive) ? 'opacity-60' : 'opacity-100';
+  const foldAnimClass = justFolded ? 'seat-fold-out' : '';
 
   // Avatar ring color
   let ringColor = '#334155'; // default slate
@@ -298,7 +300,7 @@ function PlayerSeat({
 
   return (
     <div
-      className={`relative flex flex-col items-center gap-1 select-none transition-opacity duration-300 ${opacity} ${isWinner ? 'winner-lift' : ''}`}
+      className={`relative flex flex-col items-center gap-1 select-none transition-opacity duration-500 ${opacity} ${isWinner ? 'winner-lift' : ''} ${foldAnimClass}`}
       onContextMenu={!isMe && onNoteClick ? onNoteClick : undefined}
     >
       {/* Kick bot button */}
@@ -367,9 +369,21 @@ function PlayerSeat({
             background: 'radial-gradient(circle at 38% 32%, #1e293b 0%, #0d1520 100%)',
             border: `2px solid ${ringColor}`,
             boxShadow: ringGlow,
+            transition: 'box-shadow 0.3s ease',
           }}
         >
           {avatar}
+          {/* Action flash overlay — triggers on each new actionBadge */}
+          {actionBadge && (
+            <div
+              key={actionBadge.id}
+              className={`absolute inset-0 rounded-full pointer-events-none ${
+                actionBadge.action === 'check' ? 'check-seat-flash'
+                : (actionBadge.action === 'raise' || actionBadge.action === 'allin' || actionBadge.action === 'bet') ? 'raise-seat-flash'
+                : ''
+              }`}
+            />
+          )}
         </div>
 
         {/* Dealer D badge */}
@@ -420,9 +434,17 @@ function PlayerSeat({
                   : <CardBack key={i} size={cs} />;
               })
             : holeCards?.length
-            ? holeCards.map((c, i) => <CardFace key={i} card={c} size={heroCards ? 'md' : 'sm'} glowWinner={isWinner} />)
+            ? holeCards.map((c, i) => (
+                <div key={`${c.rank}${c.suit}`} className="deal-card-in" style={{ animationDelay: `${i * 0.1}s`, flexShrink: 0 }}>
+                  <CardFace card={c} size={heroCards ? 'md' : 'sm'} glowWinner={isWinner} />
+                </div>
+              ))
             : revealedCards
-            ? revealedCards.map((c, i) => <CardFace key={i} card={c} size="sm" glowWinner={isWinner} />)
+            ? revealedCards.map((c, i) => (
+                <div key={`${c.rank}${c.suit}`} className="deal-card-in" style={{ animationDelay: `${i * 0.06}s`, flexShrink: 0 }}>
+                  <CardFace card={c} size="sm" glowWinner={isWinner} />
+                </div>
+              ))
             : Array.from({ length: numCards ?? 2 }, (_, i) => <CardBack key={i} size={heroCards ? 'md' : 'sm'} />)
           }
         </div>
@@ -2147,8 +2169,8 @@ export default function GamePage() {
             <div className="flex sm:hidden gap-1 items-center">
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
-                  ? <FlipCard key={i} dc={displayCards[i]} size="md" glowWinner={isShowdownActive && winnerIds.size > 0} />
-                  : <div key={i} className="opacity-20" style={{ width: 56, height: 84, borderRadius: 7, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
+                  ? <FlipCard key={`cm${i}`} dc={displayCards[i]} size="md" glowWinner={isShowdownActive && winnerIds.size > 0} dealAnim />
+                  : <div key={`gm${i}`} className="opacity-20" style={{ width: 56, height: 84, borderRadius: 7, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
               )}
             </div>
             <div className="hidden sm:flex gap-2 items-center">
@@ -2157,8 +2179,8 @@ export default function GamePage() {
               )}
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
-                  ? <FlipCard key={i} dc={displayCards[i]} size="lg" glowWinner={isShowdownActive && winnerIds.size > 0} />
-                  : <div key={i} className="opacity-20" style={{ width: 70, height: 100, borderRadius: 8, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
+                  ? <FlipCard key={`cl${i}`} dc={displayCards[i]} size="lg" glowWinner={isShowdownActive && winnerIds.size > 0} dealAnim />
+                  : <div key={`gl${i}`} className="opacity-20" style={{ width: 70, height: 100, borderRadius: 8, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
               )}
             </div>
 

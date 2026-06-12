@@ -133,6 +133,29 @@ body {
 }
 .seat-active-pulse { animation: seatActivePulse 1.05s ease-in-out infinite; }
 
+/* Check action flash — green ring burst on avatar */
+@keyframes checkSeatFlash {
+  0%   { box-shadow: 0 0 0   0  rgba(34,197,94,0);   }
+  35%  { box-shadow: 0 0 24px 9px rgba(34,197,94,0.6); }
+  100% { box-shadow: 0 0 0   0  rgba(34,197,94,0);   }
+}
+.check-seat-flash { animation: checkSeatFlash 0.55s ease-out forwards; border-radius: 50%; }
+
+/* Raise / Bet / All-in flash — orange ring burst on avatar */
+@keyframes raiseSeatFlash {
+  0%   { box-shadow: 0 0 0   0  rgba(249,115,22,0);   }
+  35%  { box-shadow: 0 0 28px 10px rgba(249,115,22,0.65); }
+  100% { box-shadow: 0 0 0   0  rgba(249,115,22,0);   }
+}
+.raise-seat-flash { animation: raiseSeatFlash 0.6s ease-out forwards; border-radius: 50%; }
+
+/* Fold — seat fades + shrinks gently */
+@keyframes seatFadeOut {
+  0%   { opacity: 1;    transform: scale(1);    filter: grayscale(0); }
+  100% { opacity: 0.35; transform: scale(0.94); filter: grayscale(0.5); }
+}
+.seat-fold-out { animation: seatFadeOut 0.4s ease-out forwards; }
+
 /* Pot burst to winner */
 @keyframes potBurst {
   0%   { transform: scale(1);    filter: brightness(1);   box-shadow: 0 0 0   0   rgba(251,191,36,0);   }
