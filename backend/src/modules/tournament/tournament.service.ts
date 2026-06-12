@@ -33,13 +33,19 @@ export const BLIND_LEVEL_DURATION_MS = 15 * 60 * 1000;
 // ── Prize structure ───────────────────────────────────────────────────────────
 /**
  * Returns prize percentages (0-1) for each paid position based on player count.
+ * - sit_and_go 6-max:  65/35
+ * - sit_and_go 9-max:  50/30/20
  * - 2-4:  100%
  * - 5-9:  65/35
  * - 10-17: 50/30/20
  * - 18-27: 40/25/15/10/10
  * - 28+:   top 10% paid
  */
-export function getPrizePercentages(playerCount: number): number[] {
+export function getPrizePercentages(playerCount: number, tournamentType?: string): number[] {
+  if (tournamentType === 'sit_and_go') {
+    if (playerCount <= 6) return [0.65, 0.35];
+    return [0.50, 0.30, 0.20];
+  }
   if (playerCount <= 4) return [1.0];
   if (playerCount <= 9) return [0.65, 0.35];
   if (playerCount <= 17) return [0.50, 0.30, 0.20];
@@ -84,11 +90,9 @@ export class TournamentService implements OnModuleInit {
   // ── REST ─────────────────────────────────────────────────────────────────────
 
   async create(adminId: string, dto: CreateTournamentDto) {
-    const startTime = new Date(dto.startTime);
-    let lateRegEndTime: Date | undefined;
-    if (dto.lateRegDuration && dto.lateRegDuration > 0) {
-      lateRegEndTime = new Date(startTime.getTime() + dto.lateRegDuration * 60_000);
-    }
+    const isSitAndGo = dto.tournamentType === 'sit_and_go';
+    // Sit & Go starts only when full, not at a scheduled time
+    const startTime = isSitAndGo ? new Date('2099-01-01T00:00:00Z') : new Date(dto.startTime);
 
     return this.prisma.tournament.create({
       data: {
@@ -99,12 +103,12 @@ export class TournamentService implements OnModuleInit {
         buyIn: dto.buyIn,
         startingChips: dto.startingChips,
         maxPlayers: dto.maxPlayers,
-        minPlayers: dto.minPlayers ?? 2,
+        minPlayers: isSitAndGo ? dto.maxPlayers : (dto.minPlayers ?? 2),
         startTime,
-        lateRegEndTime: lateRegEndTime ?? null,
-        rebuyAllowed: dto.rebuyAllowed ?? false,
-        rebuyChips: dto.rebuyChips ?? 0,
-        rebuyCount: dto.rebuyCount ?? 0,
+        lateRegEndTime: null,
+        rebuyAllowed: false,
+        rebuyChips: 0,
+        rebuyCount: 0,
       },
     });
   }
@@ -134,7 +138,7 @@ export class TournamentService implements OnModuleInit {
       roomCode: t.roomCode,
       prizePool: t.prizePool,
       isRegistered: t.players.some(p => p.userId === userId),
-      prizePercentages: getPrizePercentages(Math.max(t.registeredCount, t.minPlayers)),
+      prizePercentages: getPrizePercentages(Math.max(t.registeredCount, t.minPlayers), t.tournamentType),
     }));
   }
 
@@ -426,7 +430,7 @@ export class TournamentService implements OnModuleInit {
 
     const pool = t.prizePool;
     const totalPlayers = t.players.length;
-    const pcts = getPrizePercentages(totalPlayers);
+    const pcts = getPrizePercentages(totalPlayers, t.tournamentType);
 
     // Build ordered list: winner first, then 2nd, 3rd, etc. by finishPosition
     await this.prisma.tournamentPlayer.updateMany({
