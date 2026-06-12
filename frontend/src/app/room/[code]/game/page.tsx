@@ -561,6 +561,14 @@ export default function GamePage() {
   const [themeId, setThemeId] = useState<TableThemeId>('green');
   const [themeOpen, setThemeOpen] = useState(false);
   const themeRef = useRef<HTMLDivElement | null>(null);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const sessionStartRef = useRef<number>(0);
+  const sessionStartChipsRef = useRef<number>(0);
+  const sessionHandsRef = useRef<number>(0);
+  const sessionVpipRef = useRef<number>(0);
+  const sessionBiggestPotRef = useRef<number>(0);
+  const sessionInitRef = useRef(false);
+  const [sessionTick, setSessionTick] = useState(0);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -597,6 +605,12 @@ export default function GamePage() {
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [themeOpen]);
+
+  useEffect(() => {
+    if (!statsOpen) return;
+    const id = setInterval(() => setSessionTick(n => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [statsOpen]);
 
   // ── fetch my other tables for multi-table switcher ────────────────────────
   useEffect(() => {
@@ -722,9 +736,26 @@ export default function GamePage() {
       }
       setGameState(state);
 
+      // ── Session tracking ─────────────────────────────────────────────────
+      {
+        const me = state.players.find(p => p.userId === user?.id);
+        if (me && !sessionInitRef.current) {
+          sessionInitRef.current = true;
+          sessionStartRef.current = Date.now();
+          sessionStartChipsRef.current = me.chips;
+        }
+        if (me && state.pot > sessionBiggestPotRef.current) {
+          sessionBiggestPotRef.current = state.pot;
+        }
+      }
+
       // ── New hand ─────────────────────────────────────────────────────────
       if (state.phase === 'PREFLOP' && state.handNumber !== lastHandNumberRef.current) {
         lastHandNumberRef.current = state.handNumber;
+        if (sessionInitRef.current) {
+          sessionHandsRef.current += 1;
+          setSessionTick(n => n + 1);
+        }
         setShowdown(null);
         setMyCards([]);
         setRabbitCards(null);
@@ -1673,6 +1704,13 @@ export default function GamePage() {
           >
             📋
           </button>
+          <button
+            onClick={() => setStatsOpen(o => !o)}
+            title="Seans İstatistikleri"
+            className={`text-lg leading-none transition-colors ${statsOpen ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'}`}
+          >
+            📊
+          </button>
           {/* Theme selector */}
           <div className="relative" ref={themeRef}>
             <button
@@ -2343,6 +2381,55 @@ export default function GamePage() {
           {isSittingOut ? 'Oyna' : 'Dur'}
         </button>
       )}
+
+      {/* ── Session Stats overlay ──────────────────────────────────────────── */}
+      {statsOpen && (() => {
+        const elapsed = sessionStartRef.current > 0 ? Math.floor((Date.now() - sessionStartRef.current) / 1000) : 0;
+        const h = Math.floor(elapsed / 3600);
+        const m = Math.floor((elapsed % 3600) / 60);
+        const s = elapsed % 60;
+        const duration = h > 0
+          ? `${h}s ${String(m).padStart(2,'0')}d ${String(s).padStart(2,'0')}s`
+          : `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+        const meNow = gameState.players.find(p => p.userId === (user?.id ?? ''));
+        const currentChips = meNow?.chips ?? sessionStartChipsRef.current;
+        const netChips = currentChips - sessionStartChipsRef.current;
+        const handsPlayed = sessionHandsRef.current;
+        const biggestPot = sessionBiggestPotRef.current;
+        const currentBB = gameState.bigBlind > 0 ? Math.round((currentChips / gameState.bigBlind) * 10) / 10 : 0;
+        return (
+          <div className="fixed z-30 right-2 top-14 w-64 bg-[#0d1a10]/97 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-slate-200 text-xs font-semibold uppercase tracking-wide">📊 Seans İstatistikleri</span>
+              <button onClick={() => setStatsOpen(false)} className="text-slate-500 hover:text-slate-300 text-sm leading-none">✕</button>
+            </div>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Süre</span>
+                <span className="text-slate-200 font-mono">{duration}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">El</span>
+                <span className="text-slate-200">{handsPlayed}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Net çip</span>
+                <span className={netChips >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                  {netChips >= 0 ? '+' : ''}{netChips.toLocaleString()}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">En büyük pot</span>
+                <span className="text-slate-200">{biggestPot.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Mevcut BB</span>
+                <span className="text-slate-200">{currentBB}</span>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── Hand History panel — slides in from right ───────────────────────── */}
       <div
