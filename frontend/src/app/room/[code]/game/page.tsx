@@ -9,6 +9,7 @@ import api from '@/lib/api';
 import type { Card, PublicGameState, PublicPlayer, ShowdownData, WinnerInfo } from '@/types/game';
 import type { Room } from '@/types/room';
 import { sounds } from '@/lib/sounds';
+import { TABLE_THEMES, getStoredThemeId, storeThemeId, type TableThemeId } from '@/lib/tableTheme';
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
@@ -557,6 +558,9 @@ export default function GamePage() {
   const [timerPct, setTimerPct] = useState(100);
   const timerRafRef = useRef<number | null>(null);
   const timerStartRef = useRef<number>(0);
+  const [themeId, setThemeId] = useState<TableThemeId>('green');
+  const [themeOpen, setThemeOpen] = useState(false);
+  const themeRef = useRef<HTMLDivElement | null>(null);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -574,6 +578,7 @@ export default function GamePage() {
   useEffect(() => {
     setMounted(true);
     setMuted(sounds.isMuted);
+    setThemeId(getStoredThemeId());
     // Load player notes from localStorage
     try {
       const raw = localStorage.getItem('poker:player-notes');
@@ -583,6 +588,15 @@ export default function GamePage() {
   useEffect(() => {
     if (mounted && !token) router.replace('/login');
   }, [mounted, token, router]);
+
+  useEffect(() => {
+    if (!themeOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (themeRef.current && !themeRef.current.contains(e.target as Node)) setThemeOpen(false);
+    }
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [themeOpen]);
 
   // ── fetch my other tables for multi-table switcher ────────────────────────
   useEffect(() => {
@@ -1279,6 +1293,8 @@ export default function GamePage() {
     return () => clearInterval(id);
   }, [gameState?.tournamentId, gameState?.tournamentStart]);
 
+  const theme = TABLE_THEMES.find(t => t.id === themeId) ?? TABLE_THEMES[0];
+
   // ── loading / error states ─────────────────────────────────────────────────
   // Before mount: both server and client render the same neutral screen so
   // React can hydrate without a mismatch, then re-render with real auth state.
@@ -1362,7 +1378,7 @@ export default function GamePage() {
                 style={{ background: 'linear-gradient(135deg, #c9a227 0%, #b8860b 40%, #d4a832 70%, #a07010 100%)' }} />
               {/* Felt */}
               <div className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%]"
-                style={{ background: 'radial-gradient(ellipse at 50% 42%, #21663a 0%, #1a7a2e 28%, #166328 55%, #0f4d1e 78%, #0a3d18 100%)', boxShadow: 'inset 0 0 60px rgba(0,0,0,0.45), inset 0 0 120px rgba(0,0,0,0.25)' }} />
+                style={{ background: theme.felt, boxShadow: theme.feltShadow }} />
 
               {/* Center label */}
               <div className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%] flex flex-col items-center justify-center gap-1 pointer-events-none">
@@ -1657,6 +1673,34 @@ export default function GamePage() {
           >
             📋
           </button>
+          {/* Theme selector */}
+          <div className="relative" ref={themeRef}>
+            <button
+              onClick={() => setThemeOpen(o => !o)}
+              title="Masa Teması"
+              className="text-slate-400 hover:text-slate-200 text-lg leading-none transition-colors"
+            >
+              🎨
+            </button>
+            {themeOpen && (
+              <div className="absolute right-0 top-7 w-48 bg-[#0d1a10] border border-[#1a3320] rounded-xl shadow-2xl z-50 p-2 flex flex-col gap-1">
+                {TABLE_THEMES.map(t => (
+                  <button
+                    key={t.id}
+                    onClick={() => { storeThemeId(t.id); setThemeId(t.id); setThemeOpen(false); }}
+                    className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${themeId === t.id ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/5'}`}
+                  >
+                    <span
+                      className="w-4 h-4 rounded-full shrink-0 border border-white/20"
+                      style={{ background: t.previewColor }}
+                    />
+                    {t.name}
+                    {themeId === t.id && <span className="ml-auto text-emerald-400 text-xs">✓</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <button
             onClick={() => setMuted(sounds.toggleMute())}
             aria-label={muted ? 'Unmute' : 'Mute'}
@@ -1878,10 +1922,7 @@ export default function GamePage() {
           {/* Felt oval */}
           <div
             className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%]"
-            style={{
-              background: 'radial-gradient(ellipse at 50% 42%, #21663a 0%, #1a7a2e 28%, #166328 55%, #0f4d1e 78%, #0a3d18 100%)',
-              boxShadow: 'inset 0 0 60px rgba(0,0,0,0.45), inset 0 0 120px rgba(0,0,0,0.25)',
-            }}
+            style={{ background: theme.felt, boxShadow: theme.feltShadow }}
           />
 
           {/* Center info */}
@@ -1897,7 +1938,7 @@ export default function GamePage() {
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
                   ? <FlipCard key={i} dc={displayCards[i]} size="md" />
-                  : <div key={i} className="rounded-lg border-2 border-dashed border-[#2a5a30] opacity-40" style={{ width: 54, height: 80 }} />
+                  : <div key={i} className="rounded-lg border-2 border-dashed opacity-40" style={{ width: 54, height: 80, borderColor: theme.dashed }} />
               )}
             </div>
             <div className="hidden sm:flex gap-2 items-center">
@@ -1907,7 +1948,7 @@ export default function GamePage() {
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
                   ? <FlipCard key={i} dc={displayCards[i]} size="lg" />
-                  : <div key={i} className="rounded-lg border-2 border-dashed border-[#2a5a30] opacity-40" style={{ width: 72, height: 108 }} />
+                  : <div key={i} className="rounded-lg border-2 border-dashed opacity-40" style={{ width: 72, height: 108, borderColor: theme.dashed }} />
               )}
             </div>
 
