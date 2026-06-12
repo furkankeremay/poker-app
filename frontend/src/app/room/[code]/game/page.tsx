@@ -255,60 +255,97 @@ function PlayerSeat({
   bigBlind?: number;
 }) {
   const avatar = player.avatar ?? '🦁';
-  const ring = isWinner
-    ? 'ring-2 ring-yellow-400 ring-offset-1 ring-offset-[#0f4d1e] shadow-[0_0_40px_12px_rgba(250,204,21,0.85)]'
-    : isActive
-    ? 'ring-2 ring-yellow-400 ring-offset-1 ring-offset-[#0f4d1e] shadow-[0_0_28px_8px_rgba(250,204,21,0.6)]'
-    : player.isFolded
-    ? 'opacity-40'
-    : isSittingOut
-    ? 'opacity-60'
-    : '';
+  const isFolded = player.isFolded;
+  const opacity = isFolded ? 'opacity-35' : (isSittingOut && !isActive) ? 'opacity-60' : 'opacity-100';
+
+  // Avatar ring color
+  let ringColor = '#334155'; // default slate
+  let ringGlow = 'none';
+  if (isWinner) {
+    ringColor = '#fbbf24';
+    ringGlow = '0 0 24px 7px rgba(251,191,36,0.75), 0 0 50px 14px rgba(251,191,36,0.3)';
+  } else if (isActive) {
+    ringColor = '#f97316';
+  } else if (isDealer) {
+    ringColor = '#d4a843';
+  } else if (isMe) {
+    ringColor = '#3b82f6';
+  }
 
   return (
-    <div className="relative flex flex-col items-center" onContextMenu={!isMe && onNoteClick ? onNoteClick : undefined}>
-      {/* Admin bot-kick button — overlaid top-center above the seat card */}
+    <div
+      className={`relative flex flex-col items-center gap-1 select-none transition-opacity duration-300 ${opacity} ${isWinner ? 'winner-lift' : ''}`}
+      onContextMenu={!isMe && onNoteClick ? onNoteClick : undefined}
+    >
+      {/* Kick bot button */}
       {isBot && onKickBot && (
         <button
           onClick={e => { e.stopPropagation(); onKickBot(); }}
-          className="absolute z-30 text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-700 border border-red-500 text-white hover:bg-red-600 active:bg-red-800 transition-colors shadow-lg leading-none"
+          className="absolute z-30 text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-700 border border-red-500 text-white hover:bg-red-600 transition-colors shadow-lg leading-none"
           style={{ top: '-16px', left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap' }}
         >
           ✕ Kick
         </button>
       )}
 
-      {/* Crown drops in above winner */}
+      {/* Crown */}
       {showCrown && (
         <div className="crown-drop absolute pointer-events-none text-xl"
-          style={{ top: '-28px', left: '50%' }}>
+          style={{ top: '-30px', left: '50%' }}>
           👑
         </div>
       )}
 
-      {/* Action badge — pops in and fades out over 2.2s */}
+      {/* Action badge */}
       {actionBadge && <ActionBadge key={actionBadge.id} badge={actionBadge} />}
 
-      {/* Seat card — lifts and glows when winning */}
-      <div
-        className={`flex flex-col items-center gap-1 ${ring} rounded-xl px-2 py-1 transition-shadow duration-300 ${isWinner ? 'winner-lift' : ''} ${player.isAllIn ? 'allin-pulse' : ''}`}
-      >
-        {/* Avatar */}
-        <div className="relative inline-flex items-center justify-center">
-          <span className="text-lg leading-none select-none">{avatar}</span>
-          {isSittingOut && !player.isFolded && (
-            <span className="absolute -top-1 -right-1 text-[10px] leading-none bg-slate-900/80 rounded-full w-4 h-4 flex items-center justify-center">⏸</span>
-          )}
-          {hasNote && !isMe && (
-            <span className="absolute -bottom-1 -right-1 text-[9px] leading-none bg-blue-900/90 rounded-full w-4 h-4 flex items-center justify-center border border-blue-600/60" title="Not var">📝</span>
-          )}
+      {/* Avatar circle */}
+      <div className="relative" style={{ width: 52, height: 52 }}>
+        {/* Pulsing ring for active player */}
+        {isActive && (
+          <div
+            className="absolute rounded-full seat-active-pulse pointer-events-none"
+            style={{ inset: -5, border: '2px solid', borderColor: ringColor, borderRadius: '50%' }}
+          />
+        )}
+
+        {/* Avatar bg */}
+        <div
+          className={`w-full h-full rounded-full flex items-center justify-center text-2xl leading-none ${player.isAllIn ? 'allin-pulse' : ''}`}
+          style={{
+            background: 'radial-gradient(circle at 38% 32%, #1e293b 0%, #0d1520 100%)',
+            border: `2px solid ${ringColor}`,
+            boxShadow: ringGlow,
+          }}
+        >
+          {avatar}
         </div>
 
-        {/* Cards */}
+        {/* Dealer D badge */}
+        {isDealer && (
+          <div
+            className="absolute -top-1 -right-1 w-[18px] h-[18px] rounded-full z-10 flex items-center justify-center text-[7px] font-black leading-none"
+            style={{ background: 'radial-gradient(circle at 38% 32%, #fff 0%, #c0c0c0 100%)', border: '1.5px solid #222', color: '#000' }}
+          >
+            D
+          </div>
+        )}
+
+        {/* Sitting out indicator */}
+        {isSittingOut && !isFolded && (
+          <span className="absolute top-0 right-0 bg-amber-500 rounded-full w-4 h-4 flex items-center justify-center text-[8px] leading-none z-10">⏸</span>
+        )}
+
+        {/* Note indicator */}
+        {hasNote && !isMe && (
+          <span className="absolute bottom-0 left-0 bg-blue-700/90 rounded-full w-4 h-4 flex items-center justify-center text-[7px] leading-none z-10 border border-blue-500/60" title="Not var">📝</span>
+        )}
+      </div>
+
+      {/* Cards — hidden when folded */}
+      {!isFolded && (
         <div className="flex gap-0.5">
-          {player.isFolded
-            ? null
-            : holeCardFlipCount !== undefined
+          {holeCardFlipCount !== undefined
             ? Array.from({ length: numCards ?? 2 }, (_, i) => {
                 const cs = heroCards ? 'md' : 'sm';
                 const card = holeCards?.[i];
@@ -323,92 +360,63 @@ function PlayerSeat({
             : Array.from({ length: numCards ?? 2 }, (_, i) => <CardBack key={i} size={heroCards ? 'md' : 'sm'} />)
           }
         </div>
+      )}
 
-        {/* Name */}
-        <div className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold shadow
-          ${isMe ? 'bg-green-800 text-green-100' : 'bg-slate-800 text-slate-200'}
-          ${isWinner ? 'brightness-125' : ''}`}>
-          {isDealer && (
-            <span
-              className="inline-flex items-center justify-center w-4 h-4 rounded-full mr-0.5 text-[8px] font-black leading-none shadow-sm flex-none"
-              style={{ background: 'radial-gradient(circle at 38% 32%, #fff 0%, #d0d0d0 100%)', border: '1.5px solid #111', color: '#111' }}
-            >
-              D
-            </span>
-          )}
-          {player.personalityEmoji && (
-            <span className="text-[10px] leading-none" title="Bot kişiliği">{player.personalityEmoji}</span>
-          )}
-          <span className="max-w-18 truncate">{player.username}</span>
+      {/* Thinking dots */}
+      {isThinking && (
+        <div className="flex items-center gap-0.5 h-3">
+          {[0, 1, 2].map(i => (
+            <div key={i} className="w-1 h-1 rounded-full bg-slate-400"
+              style={{ animation: `thinkingDot 1.1s ease-in-out ${i * 0.18}s infinite` }} />
+          ))}
         </div>
-        {/* HUD stats — shown for opponents when we have data */}
-        {!isMe && hudStats && hudStats.handsPlayed > 0 && (
-          <div className="flex items-center gap-1 text-[9px] font-mono text-slate-400">
-            <span className="bg-slate-900/80 border border-slate-700 rounded px-1 py-0.5 leading-none">
-              {hudStats.handsPlayed}h
-            </span>
-            <span className="bg-slate-900/80 border border-slate-700 rounded px-1 py-0.5 leading-none">
-              {hudStats.vpip}%
-            </span>
-          </div>
-        )}
+      )}
 
-        {/* Thinking indicator — animated dots while bot is deciding */}
-        {isThinking && (
-          <div className="flex items-center gap-0.75 h-3">
-            {[0, 1, 2].map(i => (
-              <div
-                key={i}
-                className="w-1.5 h-1.5 rounded-full bg-slate-400"
-                style={{ animation: `thinkingDot 1.1s ease-in-out ${i * 0.18}s infinite` }}
-              />
-            ))}
-          </div>
-        )}
-
-        {/* Chips */}
-        <div
-          key={flashChips ? `flash-${player.chips}` : 'normal'}
-          className={`flex flex-col items-center gap-0 ${flashChips ? 'chip-count-up' : ''}`}
-        >
-          {(() => {
-            const bb = bigBlind ?? 10;
-            const bbs = player.chips / bb;
-            const stackCount = bbs <= 5 ? 1 : bbs <= 15 ? 2 : bbs <= 40 ? 3 : bbs <= 100 ? 4 : 5;
-            return (
-              <div className="flex items-end gap-px h-5" style={{ marginBottom: '-2px' }}>
-                {Array.from({ length: stackCount }, (_, i) => (
-                  <span
-                    key={i}
-                    className="chip-stack-coin text-sm leading-none select-none"
-                    style={{ animationDelay: `${i * 40}ms`, marginBottom: `${i * 2}px` }}
-                  >
-                    🪙
-                  </span>
-                ))}
-              </div>
-            );
-          })()}
-          <span className={`text-[10px] font-medium ${isWinner ? 'text-yellow-200' : 'text-yellow-300'}`}>
-            {player.chips.toLocaleString()}
-          </span>
-        </div>
-
-        {/* Current bet */}
-        {player.currentBet > 0 && (
-          <div className="bg-yellow-900/70 border border-yellow-700 rounded-full px-2 py-0.5 text-xs text-yellow-300">
-            {player.currentBet.toLocaleString()}
-          </div>
-        )}
-
-        {player.isAllIn && <span className="text-orange-400 text-[10px] font-bold">ALL-IN</span>}
-        {isStraddle && <span className="text-cyan-400 text-[9px] font-bold bg-cyan-950/60 border border-cyan-700/50 rounded px-1 py-0.5">STR</span>}
-        {isSittingOut && !player.isFolded && (
-          <span className="text-amber-400 text-[9px] font-semibold bg-amber-950/70 border border-amber-800/50 rounded-full px-1.5 py-0.5">
-            Beklemede
-          </span>
-        )}
+      {/* Name pill */}
+      <div className={`flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[9px] font-semibold max-w-[76px]
+        ${isMe ? 'bg-blue-900/70 text-blue-100 border border-blue-700/40' : 'bg-black/55 text-slate-200 border border-white/10'} ${isWinner ? 'brightness-125' : ''}`}>
+        {player.personalityEmoji && <span className="text-[8px] shrink-0">{player.personalityEmoji}</span>}
+        <span className="truncate">{player.username}</span>
       </div>
+
+      {/* HUD stats */}
+      {!isMe && hudStats && hudStats.handsPlayed > 0 && (
+        <div className="flex items-center gap-1 text-[8px] font-mono">
+          <span className="bg-black/60 border border-slate-800 rounded px-1 text-slate-500">{hudStats.handsPlayed}h</span>
+          <span className="bg-black/60 border border-slate-800 rounded px-1 text-slate-500">{hudStats.vpip}%</span>
+        </div>
+      )}
+
+      {/* Chips */}
+      <div
+        key={flashChips ? `flash-${player.chips}` : 'normal'}
+        className={`flex items-center gap-1 ${flashChips ? 'chip-count-up' : ''}`}
+      >
+        {(() => {
+          const bb = bigBlind ?? 10;
+          const bbs = player.chips / bb;
+          const stackCount = bbs <= 5 ? 1 : bbs <= 15 ? 2 : bbs <= 40 ? 3 : bbs <= 100 ? 4 : 5;
+          return Array.from({ length: stackCount }, (_, i) => (
+            <span key={i} className="chip-stack-coin text-xs leading-none select-none"
+              style={{ animationDelay: `${i * 40}ms` }}>🪙</span>
+          ));
+        })()}
+        <span className={`text-[9px] font-bold tabular-nums ${isWinner ? 'text-yellow-200' : 'text-yellow-400'}`}>
+          {formatBB(player.chips, bigBlind ?? 10)} BB
+        </span>
+      </div>
+
+      {/* Current bet */}
+      {player.currentBet > 0 && (
+        <div className="bg-black/70 border border-yellow-700/50 text-yellow-300 text-[9px] font-bold px-2 py-px rounded-full whitespace-nowrap">
+          {player.currentBet.toLocaleString()}
+        </div>
+      )}
+
+      {/* Status badges */}
+      {player.isAllIn && <span className="text-[8px] font-black text-white bg-red-600/90 border border-red-400/50 px-1.5 py-px rounded-full">ALL IN</span>}
+      {isStraddle && <span className="text-cyan-300 text-[8px] font-black bg-cyan-950/70 border border-cyan-600/50 rounded px-1 py-px">STR</span>}
+      {isSittingOut && !isFolded && <span className="text-amber-400 text-[8px] font-semibold bg-amber-950/70 border border-amber-700/50 rounded-full px-1.5 py-px">Away</span>}
     </div>
   );
 }
@@ -440,27 +448,24 @@ function GhostSeat({ onClick }: { onClick?: () => void } = {}) {
     return (
       <button
         onClick={onClick}
-        className="flex flex-col items-center gap-1 group cursor-pointer opacity-55 hover:opacity-90 transition-opacity"
+        className="group flex flex-col items-center gap-1.5 cursor-pointer transition-all duration-200 opacity-55 hover:opacity-100"
       >
-        <div className="w-11 h-11 rounded-full border-2 border-dashed border-green-700 group-hover:border-green-400 flex items-center justify-center transition-colors">
-          <span className="text-xs font-medium text-green-700 group-hover:text-green-400 transition-colors">+</span>
+        <div
+          className="w-13 h-13 rounded-full border-2 border-dashed border-green-600/50 group-hover:border-green-400 flex items-center justify-center transition-all duration-200 group-hover:bg-green-900/20"
+          style={{ boxShadow: '0 0 0 0 transparent' }}
+        >
+          <span className="text-green-700 group-hover:text-green-300 text-xl font-bold leading-none transition-colors">+</span>
         </div>
-        <span className="text-[9px] sm:text-[10px] text-green-700 group-hover:text-green-400 font-medium transition-colors whitespace-nowrap">Otur</span>
+        <span className="text-[9px] font-medium text-green-700 group-hover:text-green-400 transition-colors whitespace-nowrap">Otur</span>
       </button>
     );
   }
   return (
-    <div className="flex flex-col items-center gap-1 pointer-events-none" style={{ opacity: 0.22 }}>
-      <div className="flex gap-0.5">
-        <div className="h-12 w-8 rounded-lg border border-dashed border-slate-400" />
-        <div className="h-12 w-8 rounded-lg border border-dashed border-slate-400" />
-      </div>
+    <div className="pointer-events-none">
       <div
-        className="rounded-full px-2 py-0.5 text-[10px] text-slate-400 border border-dashed border-slate-500 font-medium"
-        style={{ background: 'rgba(15,25,20,0.5)' }}
-      >
-        Boş
-      </div>
+        className="empty-seat-glow w-13 h-13 rounded-full border border-slate-600/25"
+        style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.025) 0%, transparent 70%)' }}
+      />
     </div>
   );
 }
@@ -1398,11 +1403,18 @@ export default function GamePage() {
       <div className="h-screen overflow-hidden game-bg flex flex-col select-none">
 
         {/* Header */}
-        <header className="flex-none bg-[#0d1a10] border-b border-[#1a3320] px-3 sm:px-4 py-2 flex items-center justify-between text-sm">
+        <header className="flex-none bg-black/60 border-b border-white/5 backdrop-blur-sm px-3 sm:px-4 py-2 flex items-center justify-between text-sm">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button onClick={() => router.push('/lobby')} className="text-slate-500 hover:text-slate-300 shrink-0">←</button>
             <span className="text-white font-semibold truncate max-w-32 sm:max-w-none">{waitingRoom.name}</span>
-            <span className="bg-yellow-900/50 text-yellow-400 border border-yellow-800/50 text-xs px-2 py-0.5 rounded-full shrink-0">
+            <span
+              className="text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 border"
+              style={{
+                background: 'linear-gradient(135deg, rgba(212,168,40,0.18) 0%, rgba(180,120,10,0.12) 100%)',
+                borderColor: 'rgba(212,168,40,0.35)',
+                color: '#e8c050',
+              }}
+            >
               Bekliyor
             </span>
             <span className="text-slate-500 text-xs hidden sm:inline">
@@ -1428,18 +1440,21 @@ export default function GamePage() {
         <div className="flex-1 min-h-0 relative overflow-hidden">
           <div className="absolute inset-0 flex items-center justify-center p-2 sm:p-4">
             <div className="relative w-full max-w-240" style={{ aspectRatio: '7/4', maxHeight: '100%' }}>
-              {/* Wood rail */}
-              <div className="absolute left-[5.5%] right-[5.5%] top-[2.5%] bottom-[2.5%] rounded-[50%]"
-                style={{ background: 'linear-gradient(145deg, #7a4420 0%, #4d2a0e 40%, #6b3818 70%, #3d2008 100%)', boxShadow: '0 0 80px rgba(0,0,0,0.85), 0 4px 40px rgba(0,0,0,0.6)' }} />
-              {/* Gold ring */}
-              <div className="absolute left-[6.5%] right-[6.5%] top-[3.5%] bottom-[3.5%] rounded-[50%]"
-                style={{ background: 'linear-gradient(135deg, #c9a227 0%, #b8860b 40%, #d4a832 70%, #a07010 100%)' }} />
+              {/* Table outer shadow */}
+              <div className="absolute left-[3%] right-[3%] top-[2%] bottom-[2%] rounded-[50%]"
+                style={{ background: 'linear-gradient(145deg, #4a2810 0%, #2a1608 50%, #3e2210 100%)', boxShadow: '0 0 100px rgba(0,0,0,0.95), 0 10px 60px rgba(0,0,0,0.8)' }} />
+              {/* Gold brass rim */}
+              <div className="absolute left-[4%] right-[4%] top-[3%] bottom-[3%] rounded-[50%]"
+                style={{ background: 'linear-gradient(150deg, #e8c84a 0%, #c9922a 18%, #f5d860 35%, #b87010 55%, #e8c030 72%, #c08020 88%, #a06010 100%)', boxShadow: '0 0 22px rgba(212,168,40,0.35), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(0,0,0,0.35)' }} />
+              {/* Inner dark cushion edge */}
+              <div className="absolute left-[5.5%] right-[5.5%] top-[4.5%] bottom-[4.5%] rounded-[50%]"
+                style={{ background: 'linear-gradient(145deg, #3a1e08 0%, #1e0e04 55%, #2e1808 100%)' }} />
               {/* Felt */}
-              <div className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%]"
+              <div className="absolute left-[6.5%] right-[6.5%] top-[5.5%] bottom-[5.5%] rounded-[50%]"
                 style={{ background: theme.felt, boxShadow: theme.feltShadow }} />
 
               {/* Center label */}
-              <div className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%] flex flex-col items-center justify-center gap-1 pointer-events-none">
+              <div className="absolute left-[6.5%] right-[6.5%] top-[5.5%] bottom-[5.5%] rounded-[50%] flex flex-col items-center justify-center gap-1 pointer-events-none">
                 <span className="text-[10px] sm:text-xs text-green-900/60 font-medium tracking-widest uppercase select-none">
                   {waitingRoom.gameType === 'omaha' ? 'Pot Limit Omaha' : "Texas Hold'em"}
                 </span>
@@ -1459,7 +1474,7 @@ export default function GamePage() {
                 return (
                   <div key={seatNum} className="absolute" style={{ left: `${left}%`, top: `${top}%`, transform: 'translate(-50%, -50%)' }}>
                     {player ? (
-                      <div className={`relative flex flex-col items-center gap-0.5 origin-center ${isMe ? 'scale-[0.9] sm:scale-110' : 'scale-75 sm:scale-90'}`}>
+                      <div className={`relative flex flex-col items-center gap-1 origin-center ${isMe ? 'scale-[0.9] sm:scale-110' : 'scale-75 sm:scale-90'}`}>
                         {isWBot && (
                           <button
                             onClick={() => void handleKickBot(player.user.id)}
@@ -1470,18 +1485,25 @@ export default function GamePage() {
                             ✕ Kick
                           </button>
                         )}
-                        <div className={`relative w-11 h-11 rounded-full border-2 flex items-center justify-center text-2xl bg-[#0d1a10] shadow-lg ${isMe ? 'ring-2 ring-green-500 ring-offset-1 ring-offset-[#0f4d1e] border-green-600' : 'border-[#2a4a30]'}`}>
+                        <div
+                          className="relative w-13 h-13 rounded-full flex items-center justify-center text-2xl"
+                          style={{
+                            background: 'radial-gradient(circle at 38% 32%, #1e293b 0%, #0d1520 100%)',
+                            border: `2px solid ${isMe ? '#3b82f6' : '#334155'}`,
+                            boxShadow: isMe ? '0 0 12px 3px rgba(59,130,246,0.3)' : 'none',
+                          }}
+                        >
                           {player.user.avatar ?? '🦁'}
                           {player.isSittingOut && (
-                            <span className="absolute -top-1 -right-1 text-[10px] leading-none bg-slate-900/80 rounded-full w-4 h-4 flex items-center justify-center">⏸</span>
+                            <span className="absolute top-0 right-0 bg-amber-500 rounded-full w-4 h-4 flex items-center justify-center text-[8px] leading-none z-10">⏸</span>
                           )}
                         </div>
-                        <div className={`rounded-full px-2 py-0.5 text-[10px] font-semibold shadow max-w-[72px] truncate text-center ${isMe ? 'bg-green-800 text-green-100' : 'bg-slate-800 text-slate-200'}`}>
+                        <div className={`rounded-full px-2 py-0.5 text-[9px] font-semibold max-w-[72px] truncate text-center border ${isMe ? 'bg-blue-900/70 text-blue-100 border-blue-700/40' : 'bg-black/55 text-slate-200 border-white/10'}`}>
                           {player.user.username}
                         </div>
-                        <div className="flex items-center gap-0.5 text-xs">
+                        <div className="flex items-center gap-0.5 text-[9px]">
                           <span className="text-yellow-500">🪙</span>
-                          <span className="text-yellow-300 font-medium">{player.chips.toLocaleString()}</span>
+                          <span className="text-yellow-400 font-bold">{formatBB(player.chips, waitingRoom.bigBlind)} BB</span>
                         </div>
                       </div>
                     ) : (
@@ -1705,14 +1727,22 @@ export default function GamePage() {
     <div className="h-screen overflow-hidden game-bg flex flex-col select-none">
 
       {/* ── Header ──────────────────────────────────────────────────────────── */}
-      <header className="flex-none bg-[#0d1a10] border-b border-[#1a3320] px-3 sm:px-4 py-2 flex items-center justify-between text-sm">
+      <header className="flex-none bg-black/60 border-b border-white/5 backdrop-blur-sm px-3 sm:px-4 py-2 flex items-center justify-between text-sm">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button onClick={() => router.push(`/room/${code}`)} className="text-slate-500 hover:text-slate-300 transition-colors shrink-0">←</button>
           <span className="text-white font-semibold truncate max-w-20 sm:max-w-none">
             <span className="hidden sm:inline">Oda </span>{code}
           </span>
           <span className="text-slate-500 hidden sm:inline">El #{gameState.handNumber}</span>
-          <span className="bg-yellow-900/50 text-yellow-400 border border-yellow-800/50 text-xs px-2 py-0.5 rounded-full shrink-0">
+          <span
+            className="text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 border"
+            style={{
+              background: 'linear-gradient(135deg, rgba(212,168,40,0.18) 0%, rgba(180,120,10,0.12) 100%)',
+              borderColor: 'rgba(212,168,40,0.35)',
+              color: '#e8c050',
+              textShadow: '0 0 12px rgba(212,168,40,0.4)',
+            }}
+          >
             {PHASE_LABEL[gameState.phase] ?? gameState.phase}
           </span>
         </div>
@@ -1971,27 +2001,35 @@ export default function GamePage() {
             className="relative w-full max-w-240"
             style={{ aspectRatio: '7/4', maxHeight: '100%' }}
           >
-          {/* Wood rail oval */}
+          {/* Table outer shadow */}
           <div
-            className="absolute left-[5.5%] right-[5.5%] top-[2.5%] bottom-[2.5%] rounded-[50%]"
+            className="absolute left-[3%] right-[3%] top-[2%] bottom-[2%] rounded-[50%]"
             style={{
-              background: 'linear-gradient(145deg, #7a4420 0%, #4d2a0e 40%, #6b3818 70%, #3d2008 100%)',
-              boxShadow: '0 0 80px rgba(0,0,0,0.85), 0 4px 40px rgba(0,0,0,0.6)',
+              background: 'linear-gradient(145deg, #4a2810 0%, #2a1608 50%, #3e2210 100%)',
+              boxShadow: '0 0 100px rgba(0,0,0,0.95), 0 10px 60px rgba(0,0,0,0.8)',
             }}
           />
-          {/* Gold ring */}
+          {/* Gold / brass rim */}
           <div
-            className="absolute left-[6.5%] right-[6.5%] top-[3.5%] bottom-[3.5%] rounded-[50%]"
-            style={{ background: 'linear-gradient(135deg, #c9a227 0%, #b8860b 40%, #d4a832 70%, #a07010 100%)' }}
+            className="absolute left-[4%] right-[4%] top-[3%] bottom-[3%] rounded-[50%]"
+            style={{
+              background: 'linear-gradient(150deg, #e8c84a 0%, #c9922a 18%, #f5d860 35%, #b87010 55%, #e8c030 72%, #c08020 88%, #a06010 100%)',
+              boxShadow: '0 0 22px rgba(212,168,40,0.35), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(0,0,0,0.35)',
+            }}
+          />
+          {/* Inner dark cushion edge */}
+          <div
+            className="absolute left-[5.5%] right-[5.5%] top-[4.5%] bottom-[4.5%] rounded-[50%]"
+            style={{ background: 'linear-gradient(145deg, #3a1e08 0%, #1e0e04 55%, #2e1808 100%)' }}
           />
           {/* Felt oval */}
           <div
-            className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%]"
+            className="absolute left-[6.5%] right-[6.5%] top-[5.5%] bottom-[5.5%] rounded-[50%]"
             style={{ background: theme.felt, boxShadow: theme.feltShadow }}
           />
 
           {/* Center info */}
-          <div className="absolute left-[7.5%] right-[7.5%] top-[4.5%] bottom-[4.5%] rounded-[50%] flex flex-col items-center justify-center gap-1.5 pointer-events-none">
+          <div className="absolute left-[6.5%] right-[6.5%] top-[5.5%] bottom-[5.5%] rounded-[50%] flex flex-col items-center justify-center gap-1.5 pointer-events-none">
 
             {/* Game type watermark */}
             <span className="text-[9px] sm:text-[11px] text-green-900/50 font-medium tracking-widest uppercase select-none mb-0.5">
@@ -2031,18 +2069,29 @@ export default function GamePage() {
               className={potPulseKey > 0 ? 'pot-pulse-anim' : ''}
             >
               <div
-                className="flex items-center gap-2 rounded-full px-4 py-1.5 border border-yellow-900/50 shadow-[0_2px_14px_rgba(0,0,0,0.7)]"
-                style={{ background: 'linear-gradient(135deg, rgba(0,0,0,0.72) 0%, rgba(20,12,0,0.78) 100%)' }}
+                className="flex items-center gap-2 rounded-full px-4 py-1.5 border border-yellow-700/40 shadow-[0_2px_18px_rgba(0,0,0,0.8)]"
+                style={{ background: 'linear-gradient(135deg, rgba(0,0,0,0.78) 0%, rgba(30,18,0,0.82) 100%)' }}
               >
                 {/* Stacked chip icon */}
                 <div className="flex flex-col items-center gap-px flex-none">
                   <div className="w-5 h-1.5 rounded-full" style={{ background: '#eab308' }} />
                   <div className="w-5 h-1.5 rounded-full" style={{ background: '#dc2626' }} />
-                  <div className="w-5 h-1.5 rounded-full" style={{ background: '#1d4ed8' }} />
+                  <div className="w-5 h-1.5 rounded-full" style={{ background: '#3b82f6' }} />
                 </div>
-                <span className="text-yellow-200 font-bold text-sm">
-                  {gameState.pot > 0 ? `Pot: ${gameState.pot.toLocaleString()}` : `${gameState.smallBlind}/${gameState.bigBlind} blinds`}
-                </span>
+                {gameState.pot > 0 ? (
+                  <div className="flex flex-col leading-tight">
+                    <span className="text-yellow-200 font-bold text-sm leading-none">
+                      {gameState.pot.toLocaleString()}
+                    </span>
+                    <span className="text-yellow-600 text-[9px] leading-none">
+                      {formatBB(gameState.pot, gameState.bigBlind)} BB
+                    </span>
+                  </div>
+                ) : (
+                  <span className="text-slate-400 text-xs">
+                    {gameState.smallBlind}/{gameState.bigBlind}
+                  </span>
+                )}
               </div>
             </div>
 

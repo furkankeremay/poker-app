@@ -112,13 +112,26 @@ body {
 }
 .emoji-float { animation: emojiFloat 1.8s ease-out forwards; pointer-events: none; }
 
-/* Game page background — dark charcoal with subtle grain */
+/* Game page background — deep navy with vignette */
 .game-bg {
-  background-color: #0d1117;
+  background-color: #06080f;
   background-image:
-    repeating-linear-gradient(0deg,   transparent 0, transparent 2px, rgba(255,255,255,0.007) 2px, rgba(255,255,255,0.007) 3px),
-    repeating-linear-gradient(90deg,  transparent 0, transparent 2px, rgba(255,255,255,0.007) 2px, rgba(255,255,255,0.007) 3px);
+    radial-gradient(ellipse 100% 100% at 50% 50%, transparent 30%, rgba(0,0,0,0.6) 100%);
 }
+
+/* Empty seat subtle pulse (non-clickable ghost seats) */
+@keyframes emptySeatGlow {
+  0%, 100% { opacity: 0.28; box-shadow: 0 0 0 0 rgba(100,180,100,0); }
+  50%       { opacity: 0.42; box-shadow: 0 0 10px 2px rgba(80,160,80,0.18); }
+}
+.empty-seat-glow { animation: emptySeatGlow 3s ease-in-out infinite; }
+
+/* Active player ring pulse */
+@keyframes seatActivePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(249,115,22,0.1); border-color: rgba(249,115,22,0.7); }
+  50%       { box-shadow: 0 0 18px 6px rgba(249,115,22,0.45); border-color: rgba(249,115,22,1); }
+}
+.seat-active-pulse { animation: seatActivePulse 1.05s ease-in-out infinite; }
 
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
