@@ -2266,6 +2266,9 @@ export default function GamePage() {
       {/* ── Action panel — my turn ───────────────────────────────────────────── */}
       {showActionPanel && (() => {
         const clampedRaise = Math.max(minRaiseTarget, Math.min(raiseAmount, maxRaiseTarget));
+        const sliderPct = maxRaiseTarget > minRaiseTarget
+          ? ((clampedRaise - minRaiseTarget) / (maxRaiseTarget - minRaiseTarget)) * 100
+          : 0;
 
         function applyChips(chips: number) {
           const c = Math.max(minRaiseTarget, Math.min(chips, maxRaiseTarget));
@@ -2275,98 +2278,153 @@ export default function GamePage() {
 
         const potPcts = isOmahaTable
           ? [
-              { label: '¼', chips: gameState.currentBet + Math.round(potAfterCall * 0.25) },
-              { label: '½', chips: gameState.currentBet + Math.round(potAfterCall * 0.50) },
-              { label: '¾', chips: gameState.currentBet + Math.round(potAfterCall * 0.75) },
+              { label: '¼',   chips: gameState.currentBet + Math.round(potAfterCall * 0.25) },
+              { label: '½',   chips: gameState.currentBet + Math.round(potAfterCall * 0.50) },
+              { label: '¾',   chips: gameState.currentBet + Math.round(potAfterCall * 0.75) },
               { label: 'POT', chips: potLimitMax },
             ]
           : [
-              { label: '33%', chips: gameState.currentBet + Math.round(gameState.pot * 0.33) },
-              { label: '50%', chips: gameState.currentBet + Math.round(gameState.pot * 0.50) },
-              { label: '75%', chips: gameState.currentBet + Math.round(gameState.pot * 0.75) },
-              { label: '100%', chips: gameState.currentBet + gameState.pot },
+              { label: '33%',  chips: gameState.currentBet + Math.round(gameState.pot * 0.33) },
+              { label: '50%',  chips: gameState.currentBet + Math.round(gameState.pot * 0.50) },
+              { label: '75%',  chips: gameState.currentBet + Math.round(gameState.pot * 0.75) },
+              { label: 'POT',  chips: gameState.currentBet + gameState.pot },
             ];
 
         return (
-          <div className="fixed z-40 bottom-3 inset-x-3 sm:inset-x-auto sm:right-5 sm:w-[340px] max-w-[calc(100vw-24px)] bg-[#0a1208]/96 backdrop-blur-md border border-[#1a3320] rounded-2xl p-3 shadow-2xl space-y-2">
-
-            {/* Row 1: % buttons + BB input + slider */}
-            {canRaise && (
-              <div className="flex items-center gap-1.5">
-                {potPcts.map(({ label, chips }) => (
-                  <button
-                    key={label}
-                    onClick={() => applyChips(chips)}
-                    className={[
-                      'flex-none h-8 px-2 text-xs font-bold rounded-lg transition-colors',
-                      label === 'POT'
-                        ? 'bg-purple-900/60 border border-purple-700/60 text-purple-300 hover:bg-purple-800/60 hover:text-purple-100'
-                        : 'bg-[#141f14] border border-[#2a4a30] text-slate-400 hover:bg-[#1e3320] hover:text-slate-200',
-                    ].join(' ')}
-                  >
-                    {label}
-                  </button>
-                ))}
-                <input
-                  type="number"
-                  step="0.1"
-                  min={formatBB(minRaiseTarget, gameState.bigBlind)}
-                  max={formatBB(maxRaiseTarget, gameState.bigBlind)}
-                  value={raiseInputStr}
-                  onChange={e => {
-                    setRaiseInputStr(e.target.value);
-                    const chips = Math.round(parseFloat(e.target.value) * gameState.bigBlind);
-                    if (!isNaN(chips)) setRaiseAmount(Math.max(minRaiseTarget, Math.min(chips, maxRaiseTarget)));
-                  }}
-                  className="w-[4.5rem] text-center bg-[#101e13] border border-[#2a4a30] rounded-lg px-1 py-1 text-sm text-yellow-300 font-bold outline-none focus:border-green-500 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                />
-                <input
-                  type="range"
-                  min={minRaiseTarget}
-                  max={maxRaiseTarget}
-                  step={Math.max(1, gameState.bigBlind)}
-                  value={clampedRaise}
-                  onChange={e => applyChips(+e.target.value)}
-                  className="flex-1 min-w-0 w-0 accent-green-500 h-2 cursor-pointer"
-                />
-              </div>
-            )}
-
-            {/* Row 2: action buttons */}
-            <div className="flex gap-2">
-              <button
-                onClick={() => sendAction('fold')}
-                className="flex-1 min-h-13 bg-[#7f1d1d] hover:bg-[#991b1b] active:bg-[#6b1d1d] text-red-100 font-bold py-3 rounded-xl text-sm transition-colors"
-              >
-                Fold
-              </button>
-
-              {canCheck ? (
-                <button
-                  onClick={() => sendAction('check')}
-                  className="flex-1 min-h-13 bg-slate-700 hover:bg-slate-600 active:bg-slate-800 text-white font-bold py-3 rounded-xl text-sm transition-colors"
-                >
-                  Check
-                </button>
-              ) : (
-                <button
-                  onClick={() => sendAction('call')}
-                  className="flex-1 min-h-13 bg-[#1e3a5f] hover:bg-[#1e4d7a] active:bg-[#1a3050] text-blue-100 font-bold py-3 rounded-xl text-sm transition-colors"
-                >
-                  <span className="block text-[10px] text-blue-300 font-semibold leading-none mb-0.5">Call</span>
-                  {formatBB(callAmount, gameState.bigBlind)} BB
-                </button>
-              )}
-
+          <div
+            className="fixed z-40 bottom-0 left-0 right-0 sm:bottom-4 sm:left-1/2 sm:-translate-x-1/2 sm:w-[460px]"
+            style={{ maxWidth: '100vw' }}
+          >
+            <div
+              className="mx-2 mb-2 sm:mx-0 sm:mb-0 rounded-2xl overflow-hidden border shadow-2xl"
+              style={{
+                background: 'linear-gradient(180deg, rgba(6,10,20,0.97) 0%, rgba(4,8,16,0.99) 100%)',
+                borderColor: 'rgba(255,255,255,0.08)',
+                backdropFilter: 'blur(16px)',
+              }}
+            >
+              {/* Raise controls */}
               {canRaise && (
-                <button
-                  onClick={() => sendAction('raise', clampedRaise)}
-                  className="flex-1 min-h-13 bg-[#7c2d12] hover:bg-[#9a3412] active:bg-[#6c2410] text-orange-100 font-bold py-3 rounded-xl text-sm transition-colors"
-                >
-                  <span className="block text-[10px] text-orange-300 font-semibold leading-none mb-0.5">Artır</span>
-                  {formatBB(clampedRaise, gameState.bigBlind)} BB
-                </button>
+                <div className="px-3 pt-3 pb-2 space-y-2 border-b border-white/5">
+                  {/* Pot-sizing chips + BB input */}
+                  <div className="flex items-center gap-1.5">
+                    {potPcts.map(({ label, chips }) => (
+                      <button
+                        key={label}
+                        onClick={() => applyChips(chips)}
+                        className="flex-1 h-7 text-[11px] font-bold rounded-lg transition-all active:scale-95"
+                        style={{
+                          background: label === 'POT' ? 'rgba(126,34,206,0.3)' : 'rgba(255,255,255,0.07)',
+                          border: `1px solid ${label === 'POT' ? 'rgba(167,139,250,0.45)' : 'rgba(255,255,255,0.1)'}`,
+                          color: label === 'POT' ? '#c4b5fd' : '#94a3b8',
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                    <div className="w-px h-5 bg-white/10 mx-0.5 flex-none" />
+                    <div
+                      className="flex items-center gap-1 rounded-lg px-2 py-1 flex-none"
+                      style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)' }}
+                    >
+                      <input
+                        type="number"
+                        step="0.1"
+                        min={formatBB(minRaiseTarget, gameState.bigBlind)}
+                        max={formatBB(maxRaiseTarget, gameState.bigBlind)}
+                        value={raiseInputStr}
+                        onChange={e => {
+                          setRaiseInputStr(e.target.value);
+                          const chips = Math.round(parseFloat(e.target.value) * gameState.bigBlind);
+                          if (!isNaN(chips)) setRaiseAmount(Math.max(minRaiseTarget, Math.min(chips, maxRaiseTarget)));
+                        }}
+                        className="w-14 text-center bg-transparent text-yellow-300 font-bold text-sm outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                      <span className="text-yellow-600/80 text-[10px] font-semibold flex-none">BB</span>
+                    </div>
+                  </div>
+                  {/* Slider */}
+                  <input
+                    type="range"
+                    min={minRaiseTarget}
+                    max={maxRaiseTarget}
+                    step={Math.max(1, gameState.bigBlind)}
+                    value={clampedRaise}
+                    onChange={e => applyChips(+e.target.value)}
+                    className="w-full h-1.5 cursor-pointer rounded-full appearance-none"
+                    style={{
+                      background: `linear-gradient(to right, #f97316 0%, #f97316 ${sliderPct}%, rgba(255,255,255,0.12) ${sliderPct}%, rgba(255,255,255,0.12) 100%)`,
+                      accentColor: '#f97316',
+                    }}
+                  />
+                </div>
               )}
+
+              {/* Main action buttons */}
+              <div className="flex gap-2 p-2">
+                {/* Fold */}
+                <button
+                  onClick={() => sendAction('fold')}
+                  className="flex-1 flex flex-col items-center justify-center py-3.5 rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
+                  style={{
+                    background: 'linear-gradient(180deg, rgba(127,29,29,0.95) 0%, rgba(90,15,15,0.98) 100%)',
+                    border: '1px solid rgba(185,28,28,0.45)',
+                    boxShadow: '0 2px 14px rgba(127,29,29,0.35)',
+                    color: '#fca5a5',
+                  }}
+                >
+                  Fold
+                </button>
+
+                {/* Check or Call */}
+                {canCheck ? (
+                  <button
+                    onClick={() => sendAction('check')}
+                    className="flex-1 flex flex-col items-center justify-center py-3.5 rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
+                    style={{
+                      background: 'linear-gradient(180deg, rgba(30,61,102,0.95) 0%, rgba(15,40,70,0.98) 100%)',
+                      border: '1px solid rgba(59,130,246,0.4)',
+                      boxShadow: '0 2px 14px rgba(30,61,102,0.35)',
+                      color: '#93c5fd',
+                    }}
+                  >
+                    Check
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => sendAction('call')}
+                    className="flex-1 flex flex-col items-center justify-center py-2 rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
+                    style={{
+                      background: 'linear-gradient(180deg, rgba(30,61,102,0.95) 0%, rgba(15,40,70,0.98) 100%)',
+                      border: '1px solid rgba(59,130,246,0.4)',
+                      boxShadow: '0 2px 14px rgba(30,61,102,0.35)',
+                      color: '#93c5fd',
+                    }}
+                  >
+                    <span className="block text-[10px] text-blue-400 font-semibold leading-none mb-0.5">Call</span>
+                    {formatBB(callAmount, gameState.bigBlind)} BB
+                  </button>
+                )}
+
+                {/* Raise or Bet */}
+                {canRaise && (
+                  <button
+                    onClick={() => sendAction('raise', clampedRaise)}
+                    className="flex-1 flex flex-col items-center justify-center py-2 rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
+                    style={{
+                      background: 'linear-gradient(180deg, rgba(194,65,12,0.95) 0%, rgba(140,40,8,0.98) 100%)',
+                      border: '1px solid rgba(234,88,12,0.45)',
+                      boxShadow: '0 2px 14px rgba(194,65,12,0.35)',
+                      color: '#fed7aa',
+                    }}
+                  >
+                    <span className="block text-[10px] text-orange-300 font-semibold leading-none mb-0.5">
+                      {gameState.currentBet > 0 ? 'Raise' : 'Bet'}
+                    </span>
+                    {formatBB(clampedRaise, gameState.bigBlind)} BB
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         );
@@ -2390,29 +2448,53 @@ export default function GamePage() {
 
       {/* ── Pre-action panel — not my turn, there's a bet ────────────────────── */}
       {showPreActionPanel && (
-        <div className="fixed z-30 bottom-3 right-3 sm:right-5 w-[calc(100vw-24px)] sm:w-[240px] max-w-[calc(100vw-24px)] bg-[#0a1208]/80 backdrop-blur-md border border-[#1a3320]/60 rounded-2xl p-2.5 shadow-xl">
-          <p className="text-center text-slate-600 text-[10px] mb-2 font-medium tracking-wide uppercase">Sıra gelmeden seç</p>
-          <div className="flex gap-2">
+        <div
+          className="fixed z-30 bottom-3 right-3 sm:right-5 rounded-2xl p-2.5 shadow-xl"
+          style={{ background: 'rgba(6,10,20,0.88)', border: '1px solid rgba(255,255,255,0.07)', backdropFilter: 'blur(12px)' }}
+        >
+          <p className="text-center text-slate-600 text-[9px] mb-2 font-medium tracking-widest uppercase">Sıra gelmeden</p>
+          <div className="flex flex-col gap-1.5">
+            {/* Fold pre-action checkbox */}
             <button
               onClick={() => setPendingAction(prev => prev === 'fold' ? null : 'fold')}
-              className={`flex-1 min-h-11 font-bold py-2 rounded-xl text-sm transition-colors border ${
-                pendingAction === 'fold'
-                  ? 'bg-[#7f1d1d] border-red-700 text-red-100'
-                  : 'bg-red-950/40 border-red-900/40 text-red-500 hover:bg-red-950/60'
-              }`}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
+              style={{
+                background: pendingAction === 'fold' ? 'rgba(127,29,29,0.75)' : 'rgba(127,29,29,0.18)',
+                border: `1px solid ${pendingAction === 'fold' ? 'rgba(185,28,28,0.65)' : 'rgba(185,28,28,0.25)'}`,
+                color: pendingAction === 'fold' ? '#fca5a5' : '#f87171',
+              }}
             >
+              <div
+                className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all"
+                style={{
+                  borderColor: pendingAction === 'fold' ? '#ef4444' : 'rgba(239,68,68,0.4)',
+                  background: pendingAction === 'fold' ? '#ef4444' : 'transparent',
+                }}
+              >
+                {pendingAction === 'fold' && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
+              </div>
               Fold
             </button>
+            {/* Call pre-action checkbox */}
             <button
               onClick={() => setPendingAction(prev => prev === 'call' ? null : 'call')}
-              className={`flex-1 min-h-11 font-bold py-2 rounded-xl text-sm transition-colors border ${
-                pendingAction === 'call'
-                  ? 'bg-[#1e3a5f] border-blue-700 text-blue-100'
-                  : 'bg-blue-950/40 border-blue-900/40 text-blue-500 hover:bg-blue-950/60'
-              }`}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
+              style={{
+                background: pendingAction === 'call' ? 'rgba(30,61,102,0.75)' : 'rgba(30,61,102,0.18)',
+                border: `1px solid ${pendingAction === 'call' ? 'rgba(59,130,246,0.65)' : 'rgba(59,130,246,0.25)'}`,
+                color: pendingAction === 'call' ? '#93c5fd' : '#60a5fa',
+              }}
             >
-              <span className="block text-[10px] leading-none mb-0.5 opacity-70">Call</span>
-              {formatBB(callAmount, gameState.bigBlind)} BB
+              <div
+                className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all"
+                style={{
+                  borderColor: pendingAction === 'call' ? '#3b82f6' : 'rgba(59,130,246,0.4)',
+                  background: pendingAction === 'call' ? '#3b82f6' : 'transparent',
+                }}
+              >
+                {pendingAction === 'call' && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
+              </div>
+              Call {formatBB(callAmount, gameState.bigBlind)} BB
             </button>
           </div>
         </div>
