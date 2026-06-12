@@ -229,7 +229,7 @@ function FlipCard({ dc, size }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg' }) {
 }
 
 function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, bigBlind,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -252,6 +252,7 @@ function PlayerSeat({
   isStraddle?: boolean;
   hasNote?: boolean;
   onNoteClick?: (e: React.MouseEvent) => void;
+  bigBlind?: number;
 }) {
   const avatar = player.avatar ?? '🦁';
   const ring = isWinner
@@ -290,7 +291,7 @@ function PlayerSeat({
 
       {/* Seat card — lifts and glows when winning */}
       <div
-        className={`flex flex-col items-center gap-1 ${ring} rounded-xl px-2 py-1 transition-shadow duration-300 ${isWinner ? 'winner-lift' : ''}`}
+        className={`flex flex-col items-center gap-1 ${ring} rounded-xl px-2 py-1 transition-shadow duration-300 ${isWinner ? 'winner-lift' : ''} ${player.isAllIn ? 'allin-pulse' : ''}`}
       >
         {/* Avatar */}
         <div className="relative inline-flex items-center justify-center">
@@ -367,11 +368,28 @@ function PlayerSeat({
 
         {/* Chips */}
         <div
-          key={flashChips ? 'flash' : 'normal'}
-          className={`flex items-center gap-0.5 text-xs ${flashChips ? 'chip-count-up' : ''}`}
+          key={flashChips ? `flash-${player.chips}` : 'normal'}
+          className={`flex flex-col items-center gap-0 ${flashChips ? 'chip-count-up' : ''}`}
         >
-          <span className="text-yellow-500">🪙</span>
-          <span className={`font-medium ${isWinner ? 'text-yellow-200' : 'text-yellow-300'}`}>
+          {(() => {
+            const bb = bigBlind ?? 10;
+            const bbs = player.chips / bb;
+            const stackCount = bbs <= 5 ? 1 : bbs <= 15 ? 2 : bbs <= 40 ? 3 : bbs <= 100 ? 4 : 5;
+            return (
+              <div className="flex items-end gap-px h-5" style={{ marginBottom: '-2px' }}>
+                {Array.from({ length: stackCount }, (_, i) => (
+                  <span
+                    key={i}
+                    className="chip-stack-coin text-sm leading-none select-none"
+                    style={{ animationDelay: `${i * 40}ms`, marginBottom: `${i * 2}px` }}
+                  >
+                    🪙
+                  </span>
+                ))}
+              </div>
+            );
+          })()}
+          <span className={`text-[10px] font-medium ${isWinner ? 'text-yellow-200' : 'text-yellow-300'}`}>
             {player.chips.toLocaleString()}
           </span>
         </div>
@@ -2096,6 +2114,7 @@ export default function GamePage() {
                     isStraddle={gameState.straddlePlayerId === player.userId}
                     hasNote={!isLocalPlayer && !!playerNotes[player.username]}
                     onNoteClick={!isLocalPlayer ? (e) => openNotePopup(player.username, e) : undefined}
+                    bigBlind={gameState.bigBlind}
                   />
                 </div>
               </div>
