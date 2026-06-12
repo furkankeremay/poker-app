@@ -1798,83 +1798,119 @@ export default function GamePage() {
     <div className="h-screen overflow-hidden game-bg flex flex-col select-none">
 
       {/* ── Header ──────────────────────────────────────────────────────────── */}
-      <header className="flex-none bg-black/60 border-b border-white/5 backdrop-blur-sm px-3 sm:px-4 py-2 flex items-center justify-between text-sm">
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          <button onClick={() => router.push(`/room/${code}`)} className="text-slate-500 hover:text-slate-300 transition-colors shrink-0">←</button>
-          <span className="text-white font-semibold truncate max-w-20 sm:max-w-none">
-            <span className="hidden sm:inline">Oda </span>{code}
-          </span>
-          <span className="text-slate-500 hidden sm:inline">El #{gameState.handNumber}</span>
+      <header className="flex-none bg-black/70 border-b border-white/5 backdrop-blur-sm px-2 sm:px-4 py-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm">
+
+        {/* Left group: back + room code + speed */}
+        <div className="flex items-center gap-2 min-w-0">
+          <button onClick={() => router.push(`/room/${code}`)} className="text-slate-500 hover:text-slate-300 transition-colors shrink-0 text-base leading-none">←</button>
+          <span className="text-white font-semibold truncate hidden sm:block max-w-24">{code}</span>
+          {gameState.speed && gameState.speed !== 'normal' && (
+            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded text-amber-300 border border-amber-800/50 bg-amber-950/40 shrink-0 hidden sm:block">
+              {gameState.speed === 'fast' ? '⚡ Fast' : '🚀 Turbo'}
+            </span>
+          )}
+        </div>
+
+        {/* Center group: hand # + street + blinds */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="text-slate-600 text-[10px] hidden sm:block">#{gameState.handNumber}</span>
           <span
-            className="text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 border"
+            className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border shrink-0"
             style={{
               background: 'linear-gradient(135deg, rgba(212,168,40,0.18) 0%, rgba(180,120,10,0.12) 100%)',
               borderColor: 'rgba(212,168,40,0.35)',
               color: '#e8c050',
-              textShadow: '0 0 12px rgba(212,168,40,0.4)',
             }}
           >
             {PHASE_LABEL[gameState.phase] ?? gameState.phase}
           </span>
+          <span className="text-slate-600 text-[10px] hidden sm:block">{gameState.smallBlind}/{gameState.bigBlind}</span>
         </div>
-        <div className="flex items-center gap-3">
+
+        {/* Right group: chips + settings */}
+        <div className="flex items-center gap-2 justify-end">
           {myPlayer && (
-            <div className="flex items-center gap-1.5 bg-[#101e13] border border-[#1a3320] rounded-lg px-2 py-1">
-              <span className="text-yellow-500">🪙</span>
-              <span className="text-yellow-400 font-semibold">{myPlayer.chips.toLocaleString()}</span>
+            <div className="flex items-center gap-1 bg-black/40 border border-white/8 rounded-lg px-2 py-0.5">
+              <span className="text-yellow-500 text-xs">🪙</span>
+              <span className="text-yellow-400 font-semibold text-xs">{formatBB(myPlayer.chips, gameState.bigBlind)}</span>
+              <span className="text-yellow-700 text-[9px]">BB</span>
             </div>
           )}
-          <span className="text-slate-400 hidden sm:inline">{user?.username ?? myPlayer?.username}</span>
+          {/* History */}
           <button
             onClick={() => { setHandHistoryOpen(o => !o); if (!handHistoryOpen) void fetchHandHistory(); }}
             title="El Geçmişi"
-            className="text-slate-400 hover:text-slate-200 text-lg leading-none transition-colors"
+            className="text-slate-500 hover:text-slate-300 text-base leading-none transition-colors hidden sm:block"
           >
             📋
           </button>
+          {/* Stats */}
           <button
             onClick={() => setStatsOpen(o => !o)}
             title="Seans İstatistikleri"
-            className={`text-lg leading-none transition-colors ${statsOpen ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'}`}
+            className={`text-base leading-none transition-colors ${statsOpen ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'}`}
           >
             📊
           </button>
-          {/* Theme selector */}
+          {/* Settings gear — houses theme + mute + exit */}
           <div className="relative" ref={themeRef}>
             <button
               onClick={() => setThemeOpen(o => !o)}
-              title="Masa Teması"
-              className="text-slate-400 hover:text-slate-200 text-lg leading-none transition-colors"
+              title="Ayarlar"
+              className={`text-base leading-none transition-colors ${themeOpen ? 'text-slate-200' : 'text-slate-500 hover:text-slate-300'}`}
             >
-              🎨
+              ⚙️
             </button>
             {themeOpen && (
-              <div className="absolute right-0 top-7 w-48 bg-[#0d1a10] border border-[#1a3320] rounded-xl shadow-2xl z-50 p-2 flex flex-col gap-1">
-                {TABLE_THEMES.map(t => (
+              <div
+                className="absolute right-0 top-8 w-52 rounded-2xl shadow-2xl z-50 overflow-hidden border border-white/8"
+                style={{ background: 'rgba(6,10,20,0.96)', backdropFilter: 'blur(16px)' }}
+              >
+                {/* Theme section */}
+                <div className="px-3 pt-3 pb-2">
+                  <p className="text-slate-600 text-[9px] font-semibold uppercase tracking-widest mb-2">Masa Teması</p>
+                  <div className="grid grid-cols-2 gap-1">
+                    {TABLE_THEMES.map(t => (
+                      <button
+                        key={t.id}
+                        onClick={() => { storeThemeId(t.id); setThemeId(t.id); }}
+                        className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs transition-colors text-left"
+                        style={{
+                          background: themeId === t.id ? 'rgba(255,255,255,0.1)' : 'transparent',
+                          border: `1px solid ${themeId === t.id ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.05)'}`,
+                          color: themeId === t.id ? '#fff' : '#94a3b8',
+                        }}
+                      >
+                        <span className="w-3 h-3 rounded-full shrink-0 border border-white/20" style={{ background: t.previewColor }} />
+                        <span className="truncate">{t.name.split(' ')[0]}</span>
+                        {themeId === t.id && <span className="ml-auto text-emerald-400 text-[9px]">✓</span>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="border-t border-white/5 px-3 py-2 flex flex-col gap-1">
                   <button
-                    key={t.id}
-                    onClick={() => { storeThemeId(t.id); setThemeId(t.id); setThemeOpen(false); }}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${themeId === t.id ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/5'}`}
+                    onClick={() => setMuted(sounds.toggleMute())}
+                    className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-white/5 transition-colors text-left w-full"
                   >
-                    <span
-                      className="w-4 h-4 rounded-full shrink-0 border border-white/20"
-                      style={{ background: t.previewColor }}
-                    />
-                    {t.name}
-                    {themeId === t.id && <span className="ml-auto text-emerald-400 text-xs">✓</span>}
+                    {muted ? '🔇' : '🔊'} {muted ? 'Sesi Aç' : 'Sesi Kapat'}
                   </button>
-                ))}
+                  <button
+                    onClick={() => { setHandHistoryOpen(o => !o); setThemeOpen(false); if (!handHistoryOpen) void fetchHandHistory(); }}
+                    className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-white/5 transition-colors text-left w-full sm:hidden"
+                  >
+                    📋 El Geçmişi
+                  </button>
+                  <button
+                    onClick={() => { logout(); router.push('/login'); }}
+                    className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-red-400 hover:bg-red-950/30 transition-colors text-left w-full"
+                  >
+                    ✕ Çıkış
+                  </button>
+                </div>
               </div>
             )}
           </div>
-          <button
-            onClick={() => setMuted(sounds.toggleMute())}
-            aria-label={muted ? 'Unmute' : 'Mute'}
-            className="text-slate-400 hover:text-slate-200 text-lg leading-none transition-colors"
-          >
-            {muted ? '🔇' : '🔊'}
-          </button>
-          <button onClick={() => { logout(); router.push('/login'); }} className="text-slate-500 hover:text-slate-300">Çıkış</button>
         </div>
       </header>
 
@@ -2505,18 +2541,44 @@ export default function GamePage() {
         );
       })()}
 
-      {/* ── Pot odds display ─────────────────────────────────────────────────── */}
-      {showPotOdds && (
-        <div className="fixed z-30 bottom-[calc(var(--action-panel-h,180px)+8px)] left-1/2 -translate-x-1/2 pointer-events-none">
-          <div className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl border backdrop-blur-sm shadow-lg text-center
-            ${requiredEquityPct <= 25 ? 'bg-green-950/90 border-green-700/50' : requiredEquityPct <= 33 ? 'bg-yellow-950/90 border-yellow-700/50' : 'bg-red-950/90 border-red-800/50'}`}>
-            <p className={`text-xs font-bold tracking-wide ${requiredEquityPct <= 25 ? 'text-green-300' : requiredEquityPct <= 33 ? 'text-yellow-300' : 'text-red-300'}`}>
-              Pot Odds: {potOddsRatio.toFixed(1)}:1 ({requiredEquityPct}% gerekli)
-            </p>
-            <p className="text-[10px] text-slate-400">
-              Çağırmak için: <span className="text-slate-200 font-semibold">{callAmount.toLocaleString()} çip</span>
-              {' · '}Toplam pot: <span className="text-slate-200 font-semibold">{(totalPot + callAmount).toLocaleString()} çip</span>
-            </p>
+      {/* ── HUD: Pot odds + SPR ─────────────────────────────────────────────── */}
+      {showActionPanel && myPlayer && totalPot > 0 && (
+        <div className="fixed z-30 bottom-[calc(var(--action-panel-h,180px)+6px)] left-1/2 -translate-x-1/2 pointer-events-none">
+          <div
+            className="flex items-center gap-3 px-3 py-1.5 rounded-xl border text-center shadow-lg"
+            style={{ background: 'rgba(6,10,20,0.88)', border: '1px solid rgba(255,255,255,0.08)', backdropFilter: 'blur(12px)' }}
+          >
+            {/* SPR */}
+            {(() => {
+              const spr = myPlayer.chips / totalPot;
+              const sprColor = spr < 4 ? '#ef4444' : spr < 13 ? '#eab308' : '#22c55e';
+              const sprLabel = spr < 4 ? 'Short' : spr < 13 ? 'Mid' : 'Deep';
+              return (
+                <div className="flex flex-col items-center">
+                  <span className="text-slate-600 text-[8px] font-semibold uppercase tracking-widest">SPR</span>
+                  <span className="font-bold text-xs" style={{ color: sprColor }}>
+                    {spr.toFixed(1)} <span className="text-[9px] font-normal">{sprLabel}</span>
+                  </span>
+                </div>
+              );
+            })()}
+
+            {/* Divider */}
+            {showPotOdds && <div className="w-px h-6 bg-white/10" />}
+
+            {/* Pot odds */}
+            {showPotOdds && (
+              <div className="flex flex-col items-center">
+                <span className="text-slate-600 text-[8px] font-semibold uppercase tracking-widest">Pot Odds</span>
+                <span
+                  className="font-bold text-xs"
+                  style={{ color: requiredEquityPct <= 25 ? '#22c55e' : requiredEquityPct <= 33 ? '#eab308' : '#ef4444' }}
+                >
+                  {potOddsRatio.toFixed(1)}:1
+                  <span className="text-[9px] font-normal ml-1">({requiredEquityPct}%)</span>
+                </span>
+              </div>
+            )}
           </div>
         </div>
       )}
