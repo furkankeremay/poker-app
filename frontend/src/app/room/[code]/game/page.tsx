@@ -250,7 +250,7 @@ function FlipCard({ dc, size, glowWinner }: { dc: DisplayCard; size: 'sm' | 'md'
 }
 
 function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, bigBlind,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, bigBlind, isSB, isBB, timerPct,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -274,6 +274,9 @@ function PlayerSeat({
   hasNote?: boolean;
   onNoteClick?: (e: React.MouseEvent) => void;
   bigBlind?: number;
+  isSB?: boolean;
+  isBB?: boolean;
+  timerPct?: number;
 }) {
   const avatar = player.avatar ?? '🦁';
   const isFolded = player.isFolded;
@@ -284,7 +287,7 @@ function PlayerSeat({
   let ringGlow = 'none';
   if (isWinner) {
     ringColor = '#fbbf24';
-    ringGlow = '0 0 24px 7px rgba(251,191,36,0.75), 0 0 50px 14px rgba(251,191,36,0.3)';
+    ringGlow = '0 0 28px 8px rgba(251,191,36,0.85), 0 0 60px 18px rgba(251,191,36,0.35)';
   } else if (isActive) {
     ringColor = '#f97316';
   } else if (isDealer) {
@@ -322,13 +325,40 @@ function PlayerSeat({
 
       {/* Avatar circle */}
       <div className="relative" style={{ width: 52, height: 52 }}>
-        {/* Pulsing ring for active player */}
-        {isActive && (
+        {/* Pulsing ring for active player (when no arc timer) */}
+        {isActive && timerPct === undefined && (
           <div
             className="absolute rounded-full seat-active-pulse pointer-events-none"
             style={{ inset: -5, border: '2px solid', borderColor: ringColor, borderRadius: '50%' }}
           />
         )}
+
+        {/* SVG arc timer — only on active player when timerPct is supplied */}
+        {isActive && timerPct !== undefined && (() => {
+          const R = 31;
+          const circ = 2 * Math.PI * R;
+          const color = timerPct > 50 ? '#22c55e' : timerPct > 25 ? '#eab308' : '#ef4444';
+          return (
+            <svg
+              className="absolute pointer-events-none"
+              style={{ inset: -10, width: 72, height: 72, overflow: 'visible' }}
+              viewBox="0 0 72 72"
+            >
+              <circle cx="36" cy="36" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3" />
+              <circle
+                cx="36" cy="36" r={R}
+                fill="none"
+                stroke={color}
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeDasharray={circ}
+                strokeDashoffset={circ * (1 - timerPct / 100)}
+                transform="rotate(-90 36 36)"
+                style={{ transition: 'stroke-dashoffset 0.25s linear, stroke 0.4s ease' }}
+              />
+            </svg>
+          );
+        })()}
 
         {/* Avatar bg */}
         <div
@@ -352,9 +382,24 @@ function PlayerSeat({
           </div>
         )}
 
-        {/* Sitting out indicator */}
+        {/* SB / BB badge — shown when not also the dealer */}
+        {!isDealer && (isSB || isBB) && (
+          <div
+            className="absolute -top-1 -right-1 w-[20px] h-[14px] rounded-sm z-10 flex items-center justify-center text-[7px] font-black leading-none"
+            style={{
+              background: isSB ? '#d97706' : '#15803d',
+              border: `1px solid ${isSB ? '#92400e' : '#14532d'}`,
+              color: '#fff',
+              borderRadius: 3,
+            }}
+          >
+            {isSB ? 'SB' : 'BB'}
+          </div>
+        )}
+
+        {/* Sitting out / disconnected indicator */}
         {isSittingOut && !isFolded && (
-          <span className="absolute top-0 right-0 bg-amber-500 rounded-full w-4 h-4 flex items-center justify-center text-[8px] leading-none z-10">⏸</span>
+          <span className="absolute bottom-0 right-0 bg-amber-600 rounded-full w-4 h-4 flex items-center justify-center text-[8px] leading-none z-10 border border-amber-900">⏸</span>
         )}
 
         {/* Note indicator */}
@@ -1709,6 +1754,11 @@ export default function GamePage() {
     ? ((dealerPlayer.seatNumber - myOffset + maxPlayers) % maxPlayers)
     : -1;
 
+  // SB / BB player IDs (derived from dealer index)
+  const numP = gameState.players.length;
+  const sbPlayer = numP >= 2 ? gameState.players[numP === 2 ? gameState.dealerIndex : (gameState.dealerIndex + 1) % numP] : null;
+  const bbPlayer = numP >= 2 ? gameState.players[(gameState.dealerIndex + (numP === 2 ? 1 : 2)) % numP] : null;
+
   // Keep seat position map in sync (used by chip animations)
   const newMap = new Map<string, [number, number]>();
   seatSlots.forEach(({ player, displayPos }) => {
@@ -2194,6 +2244,9 @@ export default function GamePage() {
                     hasNote={!isLocalPlayer && !!playerNotes[player.username]}
                     onNoteClick={!isLocalPlayer ? (e) => openNotePopup(player.username, e) : undefined}
                     bigBlind={gameState.bigBlind}
+                    isSB={player.userId === sbPlayer?.userId && gameState.phase === 'PREFLOP'}
+                    isBB={player.userId === bbPlayer?.userId && gameState.phase === 'PREFLOP'}
+                    timerPct={isCurrentPlayer && gameState.phase !== 'SHOWDOWN' ? timerPct : undefined}
                   />
                 </div>
               </div>
