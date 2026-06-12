@@ -97,6 +97,65 @@ interface Tournament {
   prizePercentages: number[];
 }
 
+interface RoomFilters {
+  stake: 'all' | 'low' | 'medium' | 'high';
+  players: 'all' | 'empty' | 'partial' | 'full';
+  speed: 'all' | 'normal' | 'fast' | 'turbo';
+  sort: 'most-players' | 'fewest-players' | 'highest-stakes' | 'lowest-stakes';
+  search: string;
+}
+
+const DEFAULT_FILTERS: RoomFilters = { stake: 'all', players: 'all', speed: 'all', sort: 'most-players', search: '' };
+const FILTERS_STORAGE_KEY = 'poker-room-filters';
+
+function loadFilters(): RoomFilters {
+  try {
+    const saved = localStorage.getItem(FILTERS_STORAGE_KEY);
+    if (saved) return { ...DEFAULT_FILTERS, ...JSON.parse(saved) as Partial<RoomFilters> };
+  } catch { /* ignore */ }
+  return DEFAULT_FILTERS;
+}
+
+function applyRoomFilters(rooms: RoomListing[], filters: RoomFilters): RoomListing[] {
+  let result = rooms;
+  if (filters.search.trim()) {
+    const q = filters.search.toLowerCase();
+    result = result.filter(r => r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q));
+  }
+  if (filters.stake !== 'all') {
+    result = result.filter(r => {
+      if (filters.stake === 'low') return r.bigBlind <= 20;
+      if (filters.stake === 'medium') return r.bigBlind > 20 && r.bigBlind <= 100;
+      return r.bigBlind > 100;
+    });
+  }
+  if (filters.players !== 'all') {
+    result = result.filter(r => {
+      if (filters.players === 'empty') return r.playerCount === 0;
+      if (filters.players === 'partial') return r.playerCount > 0 && r.playerCount < r.maxPlayers;
+      return r.playerCount >= r.maxPlayers;
+    });
+  }
+  if (filters.speed !== 'all') {
+    result = result.filter(r => (r.speed ?? 'normal') === filters.speed);
+  }
+  if (filters.sort === 'most-players') result = [...result].sort((a, b) => b.playerCount - a.playerCount);
+  else if (filters.sort === 'fewest-players') result = [...result].sort((a, b) => a.playerCount - b.playerCount);
+  else if (filters.sort === 'highest-stakes') result = [...result].sort((a, b) => b.bigBlind - a.bigBlind);
+  else if (filters.sort === 'lowest-stakes') result = [...result].sort((a, b) => a.bigBlind - b.bigBlind);
+  return result;
+}
+
+function countActiveFilters(f: RoomFilters): number {
+  let n = 0;
+  if (f.stake !== 'all') n++;
+  if (f.players !== 'all') n++;
+  if (f.speed !== 'all') n++;
+  if (f.sort !== 'most-players') n++;
+  if (f.search.trim()) n++;
+  return n;
+}
+
 interface CreateTournamentForm {
   name: string;
   gameType: 'holdem' | 'omaha';
@@ -179,6 +238,9 @@ export default function LobbyPage() {
   const [achievements, setAchievements] = useState<UserAchievement[]>([]);
   const [achievementsLoading, setAchievementsLoading] = useState(false);
 
+  const [roomFilters, setRoomFilters] = useState<RoomFilters>(DEFAULT_FILTERS);
+  const [showFilters, setShowFilters] = useState(false);
+
   const [pendingAvatar, setPendingAvatar] = useState('');
   const [savingAvatar, setSavingAvatar] = useState(false);
 
@@ -209,7 +271,10 @@ export default function LobbyPage() {
   const notifRef = useRef<HTMLDivElement | null>(null);
   const searchParams = useSearchParams();
 
-  useEffect(() => { setMounted(true); document.title = 'Lobi | 91 Poker'; }, []);
+  useEffect(() => { setMounted(true); document.title = 'Lobi | 91 Poker'; setRoomFilters(loadFilters()); }, []);
+  useEffect(() => {
+    try { localStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(roomFilters)); } catch { /* ignore */ }
+  }, [roomFilters]);
 
   // Auto-select tab from query param (e.g. /lobby?tab=spinGo from "Tekrar Oyna")
   useEffect(() => {
@@ -975,28 +1040,126 @@ export default function LobbyPage() {
             </div>
           ) : (
             (() => {
-              const filtered = rooms.filter(r => (r.gameType ?? 'holdem') === activeTab);
-              if (filtered.length === 0 && !roomsLoading) {
-                return (
-                  <div className="flex flex-col items-center justify-center py-20 text-center">
-                    <div className="text-5xl mb-4 opacity-30 select-none">♠ ♥ ♦ ♣</div>
-                    <p className="text-slate-500 text-sm">Şu an aktif masa yok.</p>
-                    {isAdmin && <p className="text-slate-600 text-xs mt-1">Yukarıdan bir tane oluşturun!</p>}
-                  </div>
-                );
-              }
+              const byTab = rooms.filter(r => (r.gameType ?? 'holdem') === activeTab);
+              const filtered = applyRoomFilters(byTab, roomFilters);
+              const activeFilterCount = countActiveFilters(roomFilters);
               return (
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-                  {filtered.map(room => (
-                    <RoomCard
-                      key={room.id}
-                      room={room}
-                      isAdmin={isAdmin}
-                      deleting={deletingCode === room.code}
-                      onView={() => router.push(`/room/${room.code}/game`)}
-                      onDelete={() => handleDelete(room.code)}
+                <div className="space-y-3">
+                  {/* Filter bar */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setShowFilters(f => !f)}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors relative ${
+                        showFilters || activeFilterCount > 0
+                          ? 'bg-green-800/60 border-green-700/60 text-green-300'
+                          : 'bg-[#0a150c] border-[#1a3320] text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      ⚙ Filtrele
+                      {activeFilterCount > 0 && (
+                        <span className="bg-green-500 text-white text-[9px] font-black rounded-full min-w-[16px] h-4 flex items-center justify-center px-0.5 leading-none">
+                          {activeFilterCount}
+                        </span>
+                      )}
+                    </button>
+                    <input
+                      type="text"
+                      placeholder="Masa ara…"
+                      value={roomFilters.search}
+                      onChange={e => setRoomFilters(f => ({ ...f, search: e.target.value }))}
+                      className="flex-1 bg-[#0a150c] border border-[#1a3320] rounded-lg px-3 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-green-700 transition-colors"
                     />
-                  ))}
+                    {activeFilterCount > 0 && (
+                      <button
+                        onClick={() => setRoomFilters(DEFAULT_FILTERS)}
+                        className="text-xs text-slate-500 hover:text-slate-300 transition-colors px-2"
+                      >
+                        Sıfırla
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Expanded filter panel */}
+                  {showFilters && (
+                    <div className="bg-[#0a150c] border border-[#1a3320] rounded-xl p-3 space-y-3">
+                      {/* Stake */}
+                      <div>
+                        <p className="text-[10px] text-slate-500 font-semibold mb-1.5 uppercase tracking-wide">Limit</p>
+                        <div className="flex gap-1.5 flex-wrap">
+                          {(['all', 'low', 'medium', 'high'] as const).map(v => (
+                            <button key={v} onClick={() => setRoomFilters(f => ({ ...f, stake: v }))}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${roomFilters.stake === v ? 'bg-green-700 text-white' : 'bg-[#101e13] border border-[#1a3320] text-slate-400 hover:text-slate-200'}`}>
+                              {v === 'all' ? 'Tümü' : v === 'low' ? 'Düşük (≤20)' : v === 'medium' ? 'Orta (21-100)' : 'Yüksek (>100)'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {/* Players */}
+                      <div>
+                        <p className="text-[10px] text-slate-500 font-semibold mb-1.5 uppercase tracking-wide">Doluluk</p>
+                        <div className="flex gap-1.5 flex-wrap">
+                          {(['all', 'empty', 'partial', 'full'] as const).map(v => (
+                            <button key={v} onClick={() => setRoomFilters(f => ({ ...f, players: v }))}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${roomFilters.players === v ? 'bg-green-700 text-white' : 'bg-[#101e13] border border-[#1a3320] text-slate-400 hover:text-slate-200'}`}>
+                              {v === 'all' ? 'Tümü' : v === 'empty' ? 'Boş' : v === 'partial' ? 'Kısmen' : 'Dolu'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {/* Speed */}
+                      <div>
+                        <p className="text-[10px] text-slate-500 font-semibold mb-1.5 uppercase tracking-wide">Hız</p>
+                        <div className="flex gap-1.5 flex-wrap">
+                          {(['all', 'normal', 'fast', 'turbo'] as const).map(v => (
+                            <button key={v} onClick={() => setRoomFilters(f => ({ ...f, speed: v }))}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${roomFilters.speed === v ? 'bg-green-700 text-white' : 'bg-[#101e13] border border-[#1a3320] text-slate-400 hover:text-slate-200'}`}>
+                              {v === 'all' ? 'Tümü' : v === 'normal' ? 'Normal' : v === 'fast' ? '⚡ Fast' : '⚡ Turbo'}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {/* Sort */}
+                      <div>
+                        <p className="text-[10px] text-slate-500 font-semibold mb-1.5 uppercase tracking-wide">Sırala</p>
+                        <div className="flex gap-1.5 flex-wrap">
+                          {([
+                            ['most-players', 'En Kalabalık'],
+                            ['fewest-players', 'En Az Oyuncu'],
+                            ['highest-stakes', 'En Yüksek Blind'],
+                            ['lowest-stakes', 'En Düşük Blind'],
+                          ] as const).map(([v, label]) => (
+                            <button key={v} onClick={() => setRoomFilters(f => ({ ...f, sort: v }))}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${roomFilters.sort === v ? 'bg-green-700 text-white' : 'bg-[#101e13] border border-[#1a3320] text-slate-400 hover:text-slate-200'}`}>
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {filtered.length === 0 && !roomsLoading ? (
+                    <div className="flex flex-col items-center justify-center py-20 text-center">
+                      <div className="text-5xl mb-4 opacity-30 select-none">♠ ♥ ♦ ♣</div>
+                      <p className="text-slate-500 text-sm">
+                        {activeFilterCount > 0 ? 'Filtreyle eşleşen masa yok.' : 'Şu an aktif masa yok.'}
+                      </p>
+                      {isAdmin && !activeFilterCount && <p className="text-slate-600 text-xs mt-1">Yukarıdan bir tane oluşturun!</p>}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                      {filtered.map(room => (
+                        <RoomCard
+                          key={room.id}
+                          room={room}
+                          isAdmin={isAdmin}
+                          deleting={deletingCode === room.code}
+                          onView={() => router.push(`/room/${room.code}/game`)}
+                          onDelete={() => handleDelete(room.code)}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })()
