@@ -587,6 +587,8 @@ export default function GamePage() {
   const sessionBiggestPotRef = useRef<number>(0);
   const sessionInitRef = useRef(false);
   const [sessionTick, setSessionTick] = useState(0);
+  const [floatingReactions, setFloatingReactions] = useState<{ id: string; userId: string; emoji: string }[]>([]);
+  const reactionCooldownRef = useRef(0);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -995,6 +997,12 @@ export default function GamePage() {
         return next;
       });
       if (user && userId === user.id) setIsSittingOut(so);
+    });
+
+    socket.on('game:reaction', ({ userId, emoji }: { userId: string; emoji: string }) => {
+      const id = `${Date.now()}-${Math.random()}`;
+      setFloatingReactions(prev => [...prev, { id, userId, emoji }]);
+      setTimeout(() => setFloatingReactions(prev => prev.filter(r => r.id !== id)), 2000);
     });
 
     return () => {
@@ -2123,6 +2131,21 @@ export default function GamePage() {
 
           {/* Chip flight animations */}
           {chipFlights.map(flight => <ChipFlightEl key={flight.id} flight={flight} />)}
+
+          {/* Floating emoji reactions */}
+          {floatingReactions.map(r => {
+            const pos = seatPosMapRef.current.get(r.userId);
+            if (!pos) return null;
+            return (
+              <div
+                key={r.id}
+                className="emoji-float absolute text-2xl select-none z-40"
+                style={{ left: `${pos[0]}%`, top: `${pos[1]}%` }}
+              >
+                {r.emoji}
+              </div>
+            );
+          })}
           </div>
         </div>
 
@@ -2652,7 +2675,12 @@ export default function GamePage() {
           {['👍', '❤️', '😂', '😮', '😢', '😡'].map(emoji => (
             <button
               key={emoji}
-              onClick={() => sendChat(emoji)}
+              onClick={() => {
+                const now = Date.now();
+                if (now - reactionCooldownRef.current < 2000) return;
+                reactionCooldownRef.current = now;
+                socketRef.current?.emit('game:reaction', { roomCode: code, emoji });
+              }}
               className="text-base hover:scale-125 active:scale-95 transition-transform"
               aria-label={emoji}
             >

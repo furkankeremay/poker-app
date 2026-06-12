@@ -329,6 +329,17 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     this.server.to(`room:${code}`).emit('chat:message', { username, message, timestamp, isSystem: false });
   }
 
+  @SubscribeMessage('game:reaction')
+  handleReaction(client: Socket, data: { roomCode: string; emoji: string }) {
+    const code = (data?.roomCode ?? '').toUpperCase();
+    const userId = client.data.userId as string | undefined;
+    if (!userId || !code) return;
+    const allowed = ['👍','❤️','😂','😮','😢','😡'];
+    const emoji = allowed.includes(data.emoji) ? data.emoji : null;
+    if (!emoji) return;
+    this.server.to(`room:${code}`).emit('game:reaction', { userId, emoji });
+  }
+
   @SubscribeMessage('game:rebuy')
   async handleRebuy(client: Socket, data: { roomCode: string }) {
     const code = (data?.roomCode ?? '').toUpperCase();
