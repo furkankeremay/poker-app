@@ -109,7 +109,7 @@ export default function ProfilePage() {
   const [referralCopied, setReferralCopied] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => { setMounted(true); document.title = 'Profilim | 91 Poker'; }, []);
   useEffect(() => { if (mounted && !token) router.replace('/login'); }, [mounted, token, router]);
 
   const fetchProfile = useCallback(async () => {

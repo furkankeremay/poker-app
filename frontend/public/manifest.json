@@ -1,0 +1,26 @@
+{
+  "name": "91 Poker",
+  "short_name": "91 Poker",
+  "description": "Çok Oyunculu Texas Hold'em Poker",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060d08",
+  "theme_color": "#166328",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["games", "entertainment"],
+  "lang": "tr"
+}

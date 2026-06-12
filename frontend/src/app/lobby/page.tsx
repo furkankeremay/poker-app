@@ -209,7 +209,7 @@ export default function LobbyPage() {
   const notifRef = useRef<HTMLDivElement | null>(null);
   const searchParams = useSearchParams();
 
-  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => { setMounted(true); document.title = 'Lobi | 91 Poker'; }, []);
 
   // Auto-select tab from query param (e.g. /lobby?tab=spinGo from "Tekrar Oyna")
   useEffect(() => {

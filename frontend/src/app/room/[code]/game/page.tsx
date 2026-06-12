@@ -607,6 +607,7 @@ export default function GamePage() {
     setMounted(true);
     setMuted(sounds.isMuted);
     setThemeId(getStoredThemeId());
+    document.title = `Masa ${code} | 91 Poker`;
     // Load player notes from localStorage
     try {
       const raw = localStorage.getItem('poker:player-notes');

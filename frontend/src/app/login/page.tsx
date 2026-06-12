@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -15,6 +15,8 @@ export default function LoginPage() {
 
   const router = useRouter();
   const setAuth = useAuthStore((s) => s.setAuth);
+
+  useEffect(() => { document.title = 'Giriş Yap | 91 Poker'; }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

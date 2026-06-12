@@ -36,7 +36,7 @@ export default function LeaderboardPage() {
   const [activeTab, setActiveTab] = useState<Tab>('chips');
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => { setMounted(true); document.title = 'Sıralama | 91 Poker'; }, []);
   useEffect(() => { if (mounted && !token) router.replace('/login'); }, [mounted, token, router]);
 
   const fetchLeaderboard = useCallback(async () => {
