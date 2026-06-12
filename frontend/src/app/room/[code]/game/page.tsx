@@ -2134,37 +2134,59 @@ export default function GamePage() {
               </div>
             )}
 
-            {/* Pot — re-mounts on each potPulseKey change to replay the pulse animation */}
-            <div
-              key={`pot-${potPulseKey}`}
-              className={potPulseKey > 0 ? 'pot-pulse-anim' : ''}
-            >
-              <div
-                className="flex items-center gap-2 rounded-full px-4 py-1.5 border border-yellow-700/40 shadow-[0_2px_18px_rgba(0,0,0,0.8)]"
-                style={{ background: 'linear-gradient(135deg, rgba(0,0,0,0.78) 0%, rgba(30,18,0,0.82) 100%)' }}
-              >
-                {/* Stacked chip icon */}
-                <div className="flex flex-col items-center gap-px flex-none">
-                  <div className="w-5 h-1.5 rounded-full" style={{ background: '#eab308' }} />
-                  <div className="w-5 h-1.5 rounded-full" style={{ background: '#dc2626' }} />
-                  <div className="w-5 h-1.5 rounded-full" style={{ background: '#3b82f6' }} />
-                </div>
-                {gameState.pot > 0 ? (
-                  <div className="flex flex-col leading-tight">
-                    <span className="text-yellow-200 font-bold text-sm leading-none">
-                      {gameState.pot.toLocaleString()}
-                    </span>
-                    <span className="text-yellow-600 text-[9px] leading-none">
-                      {formatBB(gameState.pot, gameState.bigBlind)} BB
-                    </span>
+            {/* Pot display */}
+            {(() => {
+              const allInPlayers = gameState.players.filter(p => p.isAllIn && !p.isFolded);
+              const hasAllIn = allInPlayers.length > 0;
+              const totalBets = gameState.players.reduce((s, p) => s + p.currentBet, 0);
+              const effectivePot = gameState.pot + totalBets;
+              return (
+                <div className="flex flex-col items-center gap-1">
+                  {/* Main pot */}
+                  <div
+                    key={`pot-${potPulseKey}`}
+                    className={[
+                      potPulseKey > 0 ? 'pot-pulse-anim' : '',
+                      isShowdownActive && winnerIds.size > 0 ? 'pot-burst' : '',
+                    ].join(' ')}
+                  >
+                    <div
+                      className="flex items-center gap-2 rounded-full px-4 py-1.5 border border-yellow-700/40 shadow-[0_2px_18px_rgba(0,0,0,0.8)]"
+                      style={{ background: 'linear-gradient(135deg, rgba(0,0,0,0.78) 0%, rgba(30,18,0,0.82) 100%)' }}
+                    >
+                      {/* Stacked chip icon */}
+                      <div className="flex flex-col items-center gap-px flex-none">
+                        <div className="w-5 h-1.5 rounded-full" style={{ background: '#eab308' }} />
+                        <div className="w-5 h-1.5 rounded-full" style={{ background: '#dc2626' }} />
+                        <div className="w-5 h-1.5 rounded-full" style={{ background: '#3b82f6' }} />
+                      </div>
+                      {gameState.pot > 0 ? (
+                        <div className="flex flex-col leading-tight">
+                          <span className="text-yellow-200 font-bold text-sm leading-none">
+                            {effectivePot.toLocaleString()}
+                          </span>
+                          <span className="text-yellow-600 text-[9px] leading-none">
+                            {formatBB(effectivePot, gameState.bigBlind)} BB
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-slate-400 text-xs">
+                          {gameState.smallBlind}/{gameState.bigBlind}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                ) : (
-                  <span className="text-slate-400 text-xs">
-                    {gameState.smallBlind}/{gameState.bigBlind}
-                  </span>
-                )}
-              </div>
-            </div>
+                  {/* Side pot indicator when all-in players present */}
+                  {hasAllIn && gameState.pot > 0 && (
+                    <div className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[8px] font-semibold"
+                      style={{ background: 'rgba(249,115,22,0.15)', border: '1px solid rgba(249,115,22,0.3)', color: '#fb923c' }}>
+                      <span>⚡</span>
+                      <span>Side Pot</span>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Winner announcement + countdown (no overlay — displayed in table center) */}
             {isShowdownActive && firstWinner && (
