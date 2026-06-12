@@ -8,6 +8,21 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Friendship {
+  id         String   @id @default(uuid())
+  requesterId String
+  addresseeId String
+  status      String   @default("PENDING")
+  createdAt   DateTime @default(now())
+
+  requester User @relation("FriendRequests", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("FriendReceived",  fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([requesterId])
+  @@index([addresseeId])
+}
+
 model AppNotification {
   id        String   @id @default(uuid())
   userId    String
@@ -44,6 +59,8 @@ model User {
   playerStats        PlayerStats?
   achievements       Achievement[]
   notifications      AppNotification[]
+  friendRequestsSent     Friendship[]  @relation("FriendRequests")
+  friendRequestsReceived Friendship[]  @relation("FriendReceived")
 }
 
 model PlayerStats {

@@ -13,6 +13,7 @@ import { RouletteModule } from './modules/roulette/roulette.module';
 import { SpinGoModule } from './modules/spin-go/spin-go.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { NotificationModule } from './modules/notification/notification.module';
+import { FriendModule } from './modules/friend/friend.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { NotificationModule } from './modules/notification/notification.module';
     SpinGoModule,
     AdminModule,
     NotificationModule,
+    FriendModule,
   ],
   controllers: [AppController],
   providers: [AppService],

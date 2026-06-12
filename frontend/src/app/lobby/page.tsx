@@ -14,6 +14,8 @@ const AVATARS = [
   '🦈', '🐲', '👽', '🤖', '💀', '🎭',
 ];
 
+interface FriendEntry { id: string; username: string; avatar: string; friendshipId: string }
+
 interface CreateForm {
   name: string;
   smallBlind: number;
@@ -195,6 +197,13 @@ export default function LobbyPage() {
   const [notifOpen, setNotifOpen] = useState(false);
   const unreadCount = notifications.filter(n => !n.read).length;
 
+  const [friends, setFriends] = useState<FriendEntry[]>([]);
+  const [pendingReceived, setPendingReceived] = useState<FriendEntry[]>([]);
+  const [friendSearch, setFriendSearch] = useState('');
+  const [friendSearchResults, setFriendSearchResults] = useState<{ id: string; username: string; avatar: string }[]>([]);
+  const [friendSearching, setFriendSearching] = useState(false);
+  const [friendTab, setFriendTab] = useState<'list' | 'requests' | 'search'>('list');
+
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const spinGoSocketRef = useRef<Socket | null>(null);
   const notifRef = useRef<HTMLDivElement | null>(null);
@@ -228,6 +237,9 @@ export default function LobbyPage() {
 
     socket.on('notification:new', (notif: { id: string; type: string; message: string; read: boolean; createdAt: string }) => {
       setNotifications(prev => [notif, ...prev]);
+      if (notif.type === 'friend_request' || notif.type === 'friend_accepted') {
+        void fetchFriends();
+      }
     });
 
     socket.on('spin-go:starting', (data: { spinGoId: string; multiplier: number; prizePool: number; buyIn: number }) => {
@@ -261,6 +273,19 @@ export default function LobbyPage() {
     return () => document.removeEventListener('mousedown', handleClick);
   }, [notifOpen]);
 
+  useEffect(() => {
+    const q = friendSearch.trim();
+    if (q.length < 2) { setFriendSearchResults([]); return; }
+    setFriendSearching(true);
+    const id = setTimeout(async () => {
+      try {
+        const { data } = await api.get<{ id: string; username: string; avatar: string }[]>(`/friends/search?q=${encodeURIComponent(q)}`);
+        setFriendSearchResults(data);
+      } catch { setFriendSearchResults([]); } finally { setFriendSearching(false); }
+    }, 400);
+    return () => clearTimeout(id);
+  }, [friendSearch]);
+
   const fetchRooms = useCallback(async () => {
     setRoomsLoading(true);
     try {
@@ -275,6 +300,17 @@ export default function LobbyPage() {
     try {
       const { data } = await api.get<{ id: string; type: string; message: string; read: boolean; createdAt: string }[]>('/notifications');
       setNotifications(data);
+    } catch { /* silently ignore */ }
+  }, []);
+
+  const fetchFriends = useCallback(async () => {
+    try {
+      const [{ data: fl }, { data: pr }] = await Promise.all([
+        api.get<FriendEntry[]>('/friends'),
+        api.get<FriendEntry[]>('/friends/pending/received'),
+      ]);
+      setFriends(fl);
+      setPendingReceived(pr);
     } catch { /* silently ignore */ }
   }, []);
 
@@ -325,6 +361,7 @@ export default function LobbyPage() {
     fetchSpinGoLobby();
     fetchAchievements();
     void fetchNotifications();
+    void fetchFriends();
     // Check daily bonus availability on mount
     api.get<{ available: boolean; streak: number }>('/user/daily-bonus')
       .then(({ data }) => {
@@ -339,7 +376,7 @@ export default function LobbyPage() {
       if (!joinedSpinGo) void fetchSpinGoLobby();
     }, 5000);
     return () => { if (refreshTimerRef.current) clearInterval(refreshTimerRef.current); };
-  }, [mounted, token, fetchRooms, fetchStats, fetchTournaments, fetchSpinGoLobby, fetchAchievements, fetchNotifications, joinedSpinGo]);
+  }, [mounted, token, fetchRooms, fetchStats, fetchTournaments, fetchSpinGoLobby, fetchAchievements, fetchNotifications, fetchFriends, joinedSpinGo]);
 
   if (!mounted || !user) return null;
 
@@ -1024,6 +1061,126 @@ export default function LobbyPage() {
           {canBuyChips && (
             <p className="text-slate-600 text-xs text-center -mt-2">500&apos;in altındaki bakiyelerde kullanılabilir</p>
           )}
+
+          {/* ── Friends Panel ─────────────────────────────── */}
+          <div className="border-t border-[#1a3320] pt-4 flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <h3 className="text-slate-200 font-semibold text-sm">
+                👥 Arkadaşlar
+                {pendingReceived.length > 0 && (
+                  <span className="ml-1.5 bg-red-500 text-white text-[10px] rounded-full px-1.5 py-0.5 font-bold">{pendingReceived.length}</span>
+                )}
+              </h3>
+              <div className="flex gap-1">
+                {(['list', 'requests', 'search'] as const).map(t => (
+                  <button
+                    key={t}
+                    onClick={() => setFriendTab(t)}
+                    className={`text-[10px] px-1.5 py-0.5 rounded transition-colors ${friendTab === t ? 'bg-emerald-700 text-white' : 'text-slate-500 hover:text-slate-300'}`}
+                  >
+                    {t === 'list' ? '📋' : t === 'requests' ? '📩' : '🔍'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {friendTab === 'list' && (
+              <div className="flex flex-col gap-1 max-h-40 overflow-y-auto">
+                {friends.length === 0 ? (
+                  <p className="text-slate-600 text-xs text-center py-3">Henüz arkadaş yok</p>
+                ) : friends.map(f => (
+                  <div key={f.id} className="flex items-center gap-2 py-1">
+                    <span className="text-lg leading-none shrink-0">{f.avatar}</span>
+                    <span className="text-slate-200 text-xs truncate flex-1">{f.username}</span>
+                    <button
+                      onClick={async () => {
+                        try {
+                          await api.post('/friends/invite', { friendId: f.id, roomCode: '' });
+                        } catch { /* ignore */ }
+                      }}
+                      title="Masaya Davet Et"
+                      className="text-[10px] text-emerald-400 hover:text-emerald-300 transition-colors shrink-0"
+                    >
+                      🃏
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {friendTab === 'requests' && (
+              <div className="flex flex-col gap-1 max-h-40 overflow-y-auto">
+                {pendingReceived.length === 0 ? (
+                  <p className="text-slate-600 text-xs text-center py-3">İstek yok</p>
+                ) : pendingReceived.map(f => (
+                  <div key={f.id} className="flex items-center gap-2 py-1">
+                    <span className="text-lg leading-none shrink-0">{f.avatar}</span>
+                    <span className="text-slate-200 text-xs truncate flex-1">{f.username}</span>
+                    <button
+                      onClick={async () => {
+                        try {
+                          await api.post(`/friends/${f.friendshipId}/accept`);
+                          void fetchFriends();
+                        } catch { /* ignore */ }
+                      }}
+                      className="text-[10px] text-emerald-400 hover:text-emerald-300 transition-colors shrink-0"
+                    >✓</button>
+                    <button
+                      onClick={async () => {
+                        try {
+                          await api.post(`/friends/${f.friendshipId}/decline`);
+                          void fetchFriends();
+                        } catch { /* ignore */ }
+                      }}
+                      className="text-[10px] text-red-400 hover:text-red-300 transition-colors shrink-0"
+                    >✕</button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {friendTab === 'search' && (
+              <div className="flex flex-col gap-2">
+                <input
+                  type="text"
+                  value={friendSearch}
+                  onChange={e => setFriendSearch(e.target.value)}
+                  placeholder="Kullanıcı ara…"
+                  className="w-full bg-[#060d08] border border-[#1a3320] rounded-lg px-2 py-1.5 text-slate-200 text-xs focus:outline-none focus:border-green-600"
+                />
+                <div className="flex flex-col gap-1 max-h-36 overflow-y-auto">
+                  {friendSearching && <p className="text-slate-500 text-xs text-center py-2">Aranıyor…</p>}
+                  {!friendSearching && friendSearch.trim().length >= 2 && friendSearchResults.length === 0 && (
+                    <p className="text-slate-600 text-xs text-center py-2">Sonuç bulunamadı</p>
+                  )}
+                  {friendSearchResults.map(u => {
+                    const isAlready = friends.some(f => f.id === u.id);
+                    return (
+                      <div key={u.id} className="flex items-center gap-2 py-1">
+                        <span className="text-lg leading-none shrink-0">{u.avatar}</span>
+                        <span className="text-slate-200 text-xs truncate flex-1">{u.username}</span>
+                        {isAlready ? (
+                          <span className="text-[10px] text-emerald-500">Arkadaş</span>
+                        ) : (
+                          <button
+                            onClick={async () => {
+                              try {
+                                await api.post('/friends/request', { addresseeId: u.id });
+                                setFriendSearchResults(prev => prev.filter(r => r.id !== u.id));
+                              } catch { /* ignore */ }
+                            }}
+                            className="text-[10px] text-emerald-400 hover:text-emerald-300 transition-colors shrink-0"
+                          >
+                            + Ekle
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="mt-auto pt-4 border-t border-[#1a3320]">
             <p className="text-slate-600 text-xs text-center">Texas Hold&apos;em &amp; Omaha</p>
