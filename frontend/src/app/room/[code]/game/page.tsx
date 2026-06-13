@@ -138,6 +138,10 @@ interface ChatMessage {
   message: string;
   timestamp: string;
   isSystem: boolean;
+  isDM?: boolean;
+  dmFrom?: string;
+  dmTo?: string;
+  reactions?: Record<string, string[]>; // emoji -> userIds
 }
 
 // ─── sub-components ───────────────────────────────────────────────────────────
@@ -675,6 +679,8 @@ export default function GamePage() {
   const [achievementToasts, setAchievementToasts] = useState<{ id: string; type: string }[]>([]);
   const [bountyToasts, setBountyToasts] = useState<{ id: string; eliminatedUsername: string; amount: number }[]>([]);
   const [levelUpToast, setLevelUpToast] = useState<{ level: number; xp: number } | null>(null);
+  const [mutedUsers, setMutedUsers] = useState<Set<string>>(new Set());
+  const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
   const [playerNotes, setPlayerNotes] = useState<Record<string, string>>({});
   const [notePopup, setNotePopup] = useState<{ username: string; x: number; y: number } | null>(null);
   const noteTextRef = useRef<HTMLTextAreaElement | null>(null);
@@ -1089,11 +1095,23 @@ export default function GamePage() {
       setTimeout(() => setError(''), 3000);
     });
 
+    socket.on('chat:history', (history: Omit<ChatMessage, 'id'>[]) => {
+      setChatMessages(history.map((msg, i) => ({ ...msg, id: `hist-${i}` })));
+    });
+
     socket.on('chat:message', (msg: Omit<ChatMessage, 'id'>) => {
       setChatMessages(prev => [
         ...prev,
         { ...msg, id: `${Date.now()}-${Math.random()}` },
       ].slice(-50));
+    });
+
+    socket.on('chat:private', (msg: Omit<ChatMessage, 'id'>) => {
+      setChatMessages(prev => [
+        ...prev,
+        { ...msg, id: `dm-${Date.now()}-${Math.random()}`, isDM: true },
+      ].slice(-50));
+      setChatOpen(true);
     });
 
     socket.on('sit-out:init', ({ sittingOutIds: ids }: { sittingOutIds: string[] }) => {
@@ -1256,6 +1274,7 @@ export default function GamePage() {
     { cmd: '/allin', icon: '💥', desc: 'All-in mesajı gönder' },
     { cmd: '/flip',  icon: '🪙', desc: 'Yazı-tura at' },
     { cmd: '/stats', icon: '📊', desc: 'Mevcut istatistikleri gör' },
+    { cmd: '/dm',    icon: '💬', desc: '/dm @kullanici mesaj — özel mesaj' },
   ];
 
   const cmdSuggestions = chatInput.startsWith('/')
@@ -2987,23 +3006,67 @@ export default function GamePage() {
 
         {/* Message list */}
         <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0">
-          {chatMessages.map(msg =>
-            msg.isSystem ? (
-              <div key={msg.id} className="flex items-center gap-1 bg-slate-900/40 border border-slate-800/40 rounded-md px-2 py-1 my-0.5">
-                <span className="text-slate-500 text-[9px]">⚙</span>
-                <p className="text-slate-400 italic text-[10px] flex-1">{msg.message}</p>
-                <span className="text-slate-600 text-[8px]">{msg.timestamp}</span>
-              </div>
-            ) : (
-              <div key={msg.id} className="text-[11px] leading-snug wrap-break-word">
-                <span className={`font-bold ${chatColorFor(msg.username, user?.username)}`}>
-                  {msg.username}
-                </span>
-                <span className="text-slate-600 ml-1 text-[9px]">{msg.timestamp}</span>
-                <span className="text-slate-300 ml-1">{msg.message}</span>
-              </div>
-            )
-          )}
+          {chatMessages
+            .filter(msg => !mutedUsers.has(msg.username))
+            .map(msg => {
+              const isGif = /https?:\/\/\S+\.gif(\?[^\s]*)?$/i.test(msg.message);
+              if (msg.isSystem) return (
+                <div key={msg.id} className="flex items-center gap-1 bg-slate-900/40 border border-slate-800/40 rounded-md px-2 py-1 my-0.5">
+                  <span className="text-slate-500 text-[9px]">⚙</span>
+                  <p className="text-slate-400 italic text-[10px] flex-1">{msg.message}</p>
+                  <span className="text-slate-600 text-[8px]">{msg.timestamp}</span>
+                </div>
+              );
+              if (msg.isDM) return (
+                <div key={msg.id} className="bg-purple-950/40 border border-purple-700/40 rounded-lg px-2 py-1.5 text-[11px]">
+                  <div className="flex items-center gap-1 mb-0.5">
+                    <span className="text-purple-400 text-[9px] font-bold">💬 DM</span>
+                    <span className="font-bold text-purple-300">{msg.dmFrom ?? msg.username}</span>
+                    {msg.dmTo && <span className="text-purple-600 text-[9px]">→ {msg.dmTo}</span>}
+                    <span className="text-slate-600 text-[9px] ml-auto">{msg.timestamp}</span>
+                  </div>
+                  <p className="text-slate-200">{msg.message}</p>
+                </div>
+              );
+              return (
+                <div key={msg.id} className="group text-[11px] leading-snug wrap-break-word relative">
+                  <div className="flex items-start gap-1">
+                    <div className="flex-1 min-w-0">
+                      <span
+                        className={`font-bold cursor-pointer hover:underline ${chatColorFor(msg.username, user?.username)}`}
+                        onClick={() => {
+                          if (msg.username !== user?.username && msg.username !== 'System') {
+                            if (window.confirm(`@${msg.username} kullanıcısını sustur?`)) {
+                              setMutedUsers(prev => new Set([...prev, msg.username]));
+                            }
+                          }
+                        }}
+                      >{msg.username}</span>
+                      <span className="text-slate-600 ml-1 text-[9px]">{msg.timestamp}</span>
+                      {isGif
+                        ? <div className="mt-1"><img src={msg.message} alt="gif" className="max-w-full max-h-32 rounded-lg" loading="lazy" /></div>
+                        : <span className="text-slate-300 ml-1">{msg.message}</span>
+                      }
+                    </div>
+                    <button
+                      className="opacity-0 group-hover:opacity-100 text-slate-600 hover:text-slate-300 text-[10px] shrink-0 mt-0.5 transition-opacity"
+                      onClick={() => setReactionPickerMsgId(prev => prev === msg.id ? null : msg.id)}
+                    >😊</button>
+                  </div>
+                  {reactionPickerMsgId === msg.id && (
+                    <div className="flex gap-1 mt-1 flex-wrap">
+                      {['👍','❤️','😂','😮','😢','😡'].map(emoji => (
+                        <button key={emoji} className="text-base hover:scale-125 transition-transform"
+                          onClick={() => {
+                            socketRef.current?.emit('game:reaction', { roomCode: code, emoji });
+                            setReactionPickerMsgId(null);
+                          }}>{emoji}</button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           <div ref={chatEndRef} />
         </div>
 

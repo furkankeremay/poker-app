@@ -192,6 +192,15 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       client.emit('game:showdown', this.buildShowdownPayload(state));
     }
 
+    // Send chat history to reconnecting player
+    try {
+      const histRaw = await this.redisState.getRaw(`chat:${code}`);
+      if (histRaw) {
+        const history = JSON.parse(histRaw) as object[];
+        client.emit('chat:history', history);
+      }
+    } catch { /* non-critical */ }
+
     this.server.to(`room:${code}`).emit('chat:message', {
       username: 'System',
       message: `${client.data.username as string} masaya katıldı`,
@@ -321,15 +330,64 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     });
   }
 
+  private readonly PROFANITY = ['fuck', 'shit', 'bitch', 'asshole', 'bastard', 'dick', 'pussy', 'cunt', 'siktir', 'orospu', 'amk', 'bok', 'göt', 'piç'];
+  private filterProfanity(text: string): string {
+    let result = text;
+    for (const word of this.PROFANITY) {
+      const re = new RegExp(word, 'gi');
+      result = result.replace(re, '*'.repeat(word.length));
+    }
+    return result;
+  }
+
+  private async appendChatHistory(roomCode: string, msg: object): Promise<void> {
+    try {
+      const key = `chat:${roomCode}`;
+      const raw = await this.redisState.getRaw(key);
+      const history: object[] = raw ? (JSON.parse(raw) as object[]) : [];
+      history.push(msg);
+      if (history.length > 50) history.splice(0, history.length - 50);
+      await this.redisState.setRaw(key, JSON.stringify(history), 7200);
+    } catch { /* non-critical */ }
+  }
+
   @SubscribeMessage('chat:message')
-  handleChatMessage(client: Socket, data: { roomCode: string; message: string }) {
+  async handleChatMessage(client: Socket, data: { roomCode: string; message: string }) {
     const code = (data?.roomCode ?? '').toUpperCase();
     const username = client.data.username as string | undefined;
     if (!username || !code) return;
-    const message = (data.message ?? '').trim().slice(0, 200);
-    if (!message) return;
+    const raw = (data.message ?? '').trim().slice(0, 200);
+    if (!raw) return;
+    const message = this.filterProfanity(raw);
     const timestamp = new Date().toTimeString().slice(0, 5);
-    this.server.to(`room:${code}`).emit('chat:message', { username, message, timestamp, isSystem: false });
+
+    // Private DM: /dm @username message
+    const dmMatch = message.match(/^\/dm\s+@?(\S+)\s+(.+)$/i);
+    if (dmMatch) {
+      const targetUsername = dmMatch[1];
+      const dmText = dmMatch[2];
+      // Find target socket by username
+      const sockets = await this.server.in(`room:${code}`).fetchSockets();
+      const targetSocket = sockets.find(s => (s.data.username as string | undefined)?.toLowerCase() === targetUsername.toLowerCase());
+      if (targetSocket) {
+        const dmMsg = { username, message: dmText, timestamp, isSystem: false, isDM: true, dmFrom: username };
+        targetSocket.emit('chat:private', dmMsg);
+        client.emit('chat:private', { ...dmMsg, dmTo: targetUsername });
+      } else {
+        client.emit('chat:message', { username: 'System', message: `@${targetUsername} bulunamadı`, timestamp, isSystem: true });
+      }
+      return;
+    }
+
+    const chatMsg = { username, message, timestamp, isSystem: false };
+    this.server.to(`room:${code}`).emit('chat:message', chatMsg);
+    void this.appendChatHistory(code, chatMsg);
+  }
+
+  @SubscribeMessage('chat:mute')
+  handleChatMute(client: Socket, data: { targetUsername: string }) {
+    // Server acknowledges — actual mute is client-side
+    client.emit('chat:muted', { targetUsername: data.targetUsername });
   }
 
   @SubscribeMessage('game:reaction')
