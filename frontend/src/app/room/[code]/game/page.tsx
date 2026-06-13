@@ -699,6 +699,11 @@ export default function GamePage() {
   const sessionBiggestPotRef = useRef<number>(0);
   const sessionInitRef = useRef(false);
   const [sessionTick, setSessionTick] = useState(0);
+  const chipHistoryRef = useRef<{ t: number; chips: number }[]>([]);
+  const [sessionSummary, setSessionSummary] = useState<{ chips: number; startChips: number; hands: number; elapsed: number; biggestPot: number } | null>(null);
+  const [sessionGoal, setSessionGoal] = useState<{ type: 'win' | 'stop_loss'; amount: number } | null>(null);
+  const [goalModalOpen, setGoalModalOpen] = useState(false);
+  const [goalInput, setGoalInput] = useState('');
   const [floatingReactions, setFloatingReactions] = useState<{ id: string; userId: string; emoji: string }[]>([]);
   const reactionCooldownRef = useRef(0);
 
@@ -876,9 +881,22 @@ export default function GamePage() {
           sessionInitRef.current = true;
           sessionStartRef.current = Date.now();
           sessionStartChipsRef.current = me.chips;
+          chipHistoryRef.current = [{ t: Date.now(), chips: me.chips }];
+          // Load goal from localStorage
+          try {
+            const saved = localStorage.getItem('poker-session-goal');
+            if (saved) setSessionGoal(JSON.parse(saved) as { type: 'win' | 'stop_loss'; amount: number });
+          } catch { /* ignore */ }
         }
         if (me && state.pot > sessionBiggestPotRef.current) {
           sessionBiggestPotRef.current = state.pot;
+        }
+        // Track chip history (at most 1 snapshot per 10s)
+        if (me && chipHistoryRef.current.length > 0) {
+          const last = chipHistoryRef.current[chipHistoryRef.current.length - 1];
+          if (Date.now() - last.t > 10000 || last.chips !== me.chips) {
+            chipHistoryRef.current = [...chipHistoryRef.current, { t: Date.now(), chips: me.chips }].slice(-100);
+          }
         }
       }
 
@@ -1060,7 +1078,17 @@ export default function GamePage() {
 
     socket.on('game:over', () => {
       void refreshBalance(); // syncChipBalances ran server-side — pull updated chipBalance
-      setTimeout(() => router.push('/lobby'), 4000);
+      // Show session summary before redirecting
+      const currentState = chipHistoryRef.current;
+      const lastChips = currentState.length > 0 ? currentState[currentState.length - 1].chips : sessionStartChipsRef.current;
+      setSessionSummary({
+        chips: lastChips,
+        startChips: sessionStartChipsRef.current,
+        hands: sessionHandsRef.current,
+        elapsed: sessionStartRef.current > 0 ? Math.floor((Date.now() - sessionStartRef.current) / 1000) : 0,
+        biggestPot: sessionBiggestPotRef.current,
+      });
+      setTimeout(() => router.push('/lobby'), 8000);
     });
 
     socket.on('tournament:eliminated', (data: { position: number; totalPlayers: number }) => {
@@ -2776,7 +2804,8 @@ export default function GamePage() {
 
       {/* ── Session Stats overlay ──────────────────────────────────────────── */}
       {statsOpen && (() => {
-        const elapsed = sessionStartRef.current > 0 ? Math.floor((Date.now() - sessionStartRef.current) / 1000) : 0;
+        const elapsed = sessionStartRef.current > 0 ? Math.floor((Date.now() - sessionStartRef.current + sessionTick * 0) / 1000) : 0;
+        void sessionTick; // refresh
         const h = Math.floor(elapsed / 3600);
         const m = Math.floor((elapsed % 3600) / 60);
         const s = elapsed % 60;
@@ -2789,10 +2818,34 @@ export default function GamePage() {
         const handsPlayed = sessionHandsRef.current;
         const biggestPot = sessionBiggestPotRef.current;
         const currentBB = gameState.bigBlind > 0 ? Math.round((currentChips / gameState.bigBlind) * 10) / 10 : 0;
+        // Chip sparkline
+        const hist = chipHistoryRef.current;
+        const sparkW = 224, sparkH = 40;
+        let sparkPath = '';
+        if (hist.length >= 2) {
+          const minC = Math.min(...hist.map(h => h.chips));
+          const maxC = Math.max(...hist.map(h => h.chips));
+          const range = maxC - minC || 1;
+          const pts = hist.map((h, i) => {
+            const x = (i / (hist.length - 1)) * sparkW;
+            const y = sparkH - ((h.chips - minC) / range) * sparkH;
+            return `${x},${y}`;
+          });
+          sparkPath = `M ${pts.join(' L ')}`;
+        }
+        // Goal progress
+        const goalProgress = sessionGoal
+          ? sessionGoal.type === 'win'
+            ? Math.min(1, Math.max(0, netChips / sessionGoal.amount))
+            : Math.min(1, Math.max(0, -netChips / sessionGoal.amount))
+          : null;
+        const goalReached = sessionGoal
+          ? (sessionGoal.type === 'win' ? netChips >= sessionGoal.amount : netChips <= -sessionGoal.amount)
+          : false;
         return (
           <div className="fixed z-30 right-2 top-14 w-64 bg-[#0d1a10]/97 backdrop-blur-md border border-[#1a3320] rounded-2xl shadow-2xl p-4">
             <div className="flex items-center justify-between mb-3">
-              <span className="text-slate-200 text-xs font-semibold uppercase tracking-wide">📊 Seans İstatistikleri</span>
+              <span className="text-slate-200 text-xs font-semibold uppercase tracking-wide">📊 Seans</span>
               <button onClick={() => setStatsOpen(false)} className="text-slate-500 hover:text-slate-300 text-sm leading-none">✕</button>
             </div>
             <div className="space-y-2 text-sm">
@@ -2819,9 +2872,125 @@ export default function GamePage() {
                 <span className="text-slate-200">{currentBB}</span>
               </div>
             </div>
+            {/* Chip chart sparkline */}
+            {hist.length >= 2 && (
+              <div className="mt-3">
+                <p className="text-slate-600 text-[9px] mb-1 uppercase tracking-wide">Çip Grafiği</p>
+                <svg width={sparkW} height={sparkH} className="w-full" viewBox={`0 0 ${sparkW} ${sparkH}`}>
+                  <path d={sparkPath} fill="none" stroke={netChips >= 0 ? '#10b981' : '#f87171'} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </div>
+            )}
+            {/* Goal */}
+            {sessionGoal && (
+              <div className={`mt-3 p-2 rounded-lg border ${goalReached ? 'border-yellow-600/50 bg-yellow-900/20' : 'border-[#1a3320] bg-white/5'}`}>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-slate-400 text-[10px]">{sessionGoal.type === 'win' ? '🎯 Kazanç Hedefi' : '🛑 Stop-Loss'}</span>
+                  {goalReached && <span className="text-yellow-400 text-[10px] font-bold">✓ Ulaşıldı!</span>}
+                </div>
+                <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                  <div className="h-full rounded-full transition-all" style={{ width: `${Math.round((goalProgress ?? 0) * 100)}%`, background: sessionGoal.type === 'win' ? '#10b981' : '#f87171' }} />
+                </div>
+                <p className="text-slate-500 text-[9px] mt-1">{Math.round((goalProgress ?? 0) * 100)}% / {sessionGoal.amount.toLocaleString()} çip</p>
+              </div>
+            )}
+            <button
+              onClick={() => setGoalModalOpen(true)}
+              className="mt-3 w-full text-slate-500 hover:text-slate-300 text-[10px] text-center transition-colors"
+            >{sessionGoal ? 'Hedefi Değiştir' : '+ Hedef Belirle'}</button>
           </div>
         );
       })()}
+
+      {/* ── Goal setting modal ─────────────────────────────────────────────── */}
+      {goalModalOpen && (
+        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+          onClick={e => { if (e.target === e.currentTarget) setGoalModalOpen(false); }}>
+          <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-5 w-full max-w-xs shadow-2xl">
+            <h3 className="text-white font-bold mb-4">Seans Hedefi Belirle</h3>
+            <div className="space-y-3">
+              <div>
+                <label className="text-slate-400 text-xs block mb-1">Hedef Çip Miktarı</label>
+                <input type="number" value={goalInput} onChange={e => setGoalInput(e.target.value)}
+                  placeholder="1000" min={1}
+                  className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-green-600" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => {
+                    const amount = parseInt(goalInput, 10);
+                    if (!amount || amount <= 0) return;
+                    const goal = { type: 'win' as const, amount };
+                    setSessionGoal(goal);
+                    try { localStorage.setItem('poker-session-goal', JSON.stringify(goal)); } catch { /* ignore */ }
+                    setGoalModalOpen(false);
+                  }}
+                  className="bg-green-800 hover:bg-green-700 text-white text-sm font-semibold py-2 rounded-xl transition-colors"
+                >🎯 Kazanç Hedefi</button>
+                <button
+                  onClick={() => {
+                    const amount = parseInt(goalInput, 10);
+                    if (!amount || amount <= 0) return;
+                    const goal = { type: 'stop_loss' as const, amount };
+                    setSessionGoal(goal);
+                    try { localStorage.setItem('poker-session-goal', JSON.stringify(goal)); } catch { /* ignore */ }
+                    setGoalModalOpen(false);
+                  }}
+                  className="bg-red-900/60 hover:bg-red-800/60 text-red-300 text-sm font-semibold py-2 rounded-xl transition-colors"
+                >🛑 Stop-Loss</button>
+              </div>
+              {sessionGoal && (
+                <button onClick={() => {
+                  setSessionGoal(null);
+                  try { localStorage.removeItem('poker-session-goal'); } catch { /* ignore */ }
+                  setGoalModalOpen(false);
+                }} className="w-full text-slate-500 hover:text-slate-300 text-xs transition-colors">Hedefi Kaldır</button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Session Summary modal (shown on game:over) ────────────────────── */}
+      {sessionSummary && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
+            <p className="text-slate-400 text-xs uppercase tracking-widest mb-2">Seans Özeti</p>
+            <div className={`text-4xl font-extrabold mb-1 ${sessionSummary.chips >= sessionSummary.startChips ? 'text-emerald-400' : 'text-red-400'}`}>
+              {sessionSummary.chips >= sessionSummary.startChips ? '+' : ''}{(sessionSummary.chips - sessionSummary.startChips).toLocaleString()} 🪙
+            </div>
+            <p className="text-slate-500 text-sm mb-5">{sessionSummary.hands} el · {Math.floor(sessionSummary.elapsed / 60)}d {sessionSummary.elapsed % 60}s</p>
+            <div className="grid grid-cols-2 gap-3 text-sm mb-5">
+              <div className="bg-white/5 rounded-xl p-3">
+                <p className="text-slate-500 text-xs mb-1">Başlangıç</p>
+                <p className="text-white font-bold">{sessionSummary.startChips.toLocaleString()}</p>
+              </div>
+              <div className="bg-white/5 rounded-xl p-3">
+                <p className="text-slate-500 text-xs mb-1">Bitiş</p>
+                <p className="text-white font-bold">{sessionSummary.chips.toLocaleString()}</p>
+              </div>
+              <div className="bg-white/5 rounded-xl p-3 col-span-2">
+                <p className="text-slate-500 text-xs mb-1">En Büyük Pot</p>
+                <p className="text-white font-bold">{sessionSummary.biggestPot.toLocaleString()}</p>
+              </div>
+            </div>
+            {/* Bankroll tip */}
+            <div className="bg-blue-950/40 border border-blue-800/30 rounded-xl p-3 text-left mb-4">
+              <p className="text-blue-300 text-xs font-bold mb-1">💡 Bankroll Tavsiyesi</p>
+              <p className="text-slate-400 text-xs">
+                {sessionSummary.chips < sessionSummary.startChips * 0.7
+                  ? 'Bu seans zor geçti. Küçük stake\'lere geçmeyi düşün ve stop-loss belirle.'
+                  : sessionSummary.chips > sessionSummary.startChips * 1.5
+                  ? 'Harika seans! Kazançlarının bir kısmını güvende tut ve stop-loss kullan.'
+                  : sessionSummary.hands > 100
+                  ? 'Uzun bir seans oldu. Ara vermen verimliliğini artırabilir.'
+                  : 'İyi seans! Tutarlılık başarının anahtarıdır.'}
+              </p>
+            </div>
+            <p className="text-slate-600 text-xs">Lobi&apos;ye yönlendiriliyorsun…</p>
+          </div>
+        </div>
+      )}
 
       {/* ── Hand History panel — slides in from right ───────────────────────── */}
       <div
