@@ -465,6 +465,9 @@ function PlayerSeat({
       <div className={`flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[9px] font-semibold max-w-[76px]
         ${isMe ? 'bg-blue-900/70 text-blue-100 border border-blue-700/40' : 'bg-black/55 text-slate-200 border border-white/10'} ${isWinner ? 'brightness-125' : ''}`}>
         {player.personalityEmoji && <span className="text-[8px] shrink-0">{player.personalityEmoji}</span>}
+        {player.level && !player.username.startsWith('Bot_') && (
+          <span className="text-[8px] shrink-0">{player.level >= 10 ? '💎' : player.level >= 7 ? '🥇' : player.level >= 4 ? '🥈' : '🥉'}</span>
+        )}
         <span className="truncate">{player.username}</span>
       </div>
 
@@ -671,6 +674,7 @@ export default function GamePage() {
   const [straddleOn,      setStraddleOn]      = useState(false);
   const [achievementToasts, setAchievementToasts] = useState<{ id: string; type: string }[]>([]);
   const [bountyToasts, setBountyToasts] = useState<{ id: string; eliminatedUsername: string; amount: number }[]>([]);
+  const [levelUpToast, setLevelUpToast] = useState<{ level: number; xp: number } | null>(null);
   const [playerNotes, setPlayerNotes] = useState<Record<string, string>>({});
   const [notePopup, setNotePopup] = useState<{ username: string; x: number; y: number } | null>(null);
   const noteTextRef = useRef<HTMLTextAreaElement | null>(null);
@@ -1014,6 +1018,11 @@ export default function GamePage() {
       const id = `bounty-${Date.now()}`;
       setBountyToasts(prev => [...prev, { id, ...data }]);
       setTimeout(() => setBountyToasts(prev => prev.filter(x => x.id !== id)), 5000);
+    });
+
+    socket.on('level:up', (data: { level: number; xp: number }) => {
+      setLevelUpToast(data);
+      setTimeout(() => setLevelUpToast(null), 5000);
     });
 
     socket.on('rabbit:result', (data: { communityCards?: Card[]; revealedCards?: Card[]; error?: string }) => {
@@ -2925,6 +2934,21 @@ export default function GamePage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* ── Level-up toast ──────────────────────────────────────────────────── */}
+      {levelUpToast && (
+        <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none">
+          <div
+            className="flex flex-col items-center gap-2 bg-[#0d1a10]/95 border-2 border-yellow-500/70 rounded-2xl px-8 py-5 shadow-2xl backdrop-blur-sm text-center"
+            style={{ animation: 'bj-result-in 0.4s ease-out' }}
+          >
+            <span className="text-5xl">{levelUpToast.level >= 10 ? '💎' : levelUpToast.level >= 7 ? '🥇' : levelUpToast.level >= 4 ? '🥈' : '🥉'}</span>
+            <p className="text-yellow-400 font-bold text-xl">Seviye Atladın!</p>
+            <p className="text-white text-2xl font-extrabold">Lv. {levelUpToast.level}</p>
+            <p className="text-slate-400 text-sm">{levelUpToast.xp.toLocaleString()} XP</p>
+          </div>
         </div>
       )}
 

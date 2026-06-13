@@ -50,6 +50,15 @@ interface UserStats {
   totalWon: number;
   totalLost: number;
   biggestPot: number;
+  xp: number;
+  level: number;
+}
+
+function getLevelBadge(level: number): string {
+  if (level >= 10) return '💎';
+  if (level >= 7) return '🥇';
+  if (level >= 4) return '🥈';
+  return '🥉';
 }
 
 interface UserAchievement {
@@ -689,9 +698,10 @@ export default function LobbyPage() {
           </button>
           <button
             onClick={() => router.push('/profile')}
-            className="text-slate-400 hover:text-slate-200 text-sm hidden sm:block transition-colors"
+            className="text-slate-400 hover:text-slate-200 text-sm hidden sm:flex items-center gap-1 transition-colors"
             title="Profilim"
           >
+            {stats && <span title={`Seviye ${stats.level}`}>{getLevelBadge(stats.level)}</span>}
             {user.username}
           </button>
           <button

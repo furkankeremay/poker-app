@@ -13,6 +13,7 @@ import { RedisStateService } from '../game/redis-state.service';
 import { BotService } from '../game/bot.service';
 import { AchievementService, ACHIEVEMENT_META } from './achievement.service';
 import { BLIND_LEVELS, BLIND_LEVEL_DURATION_MS, TournamentService } from '../tournament/tournament.service';
+import { getLevelFromXP, XP_PLAY_HAND, XP_WIN_HAND, XP_WIN_TOURNAMENT } from '../user/xp.utils';
 import { NotificationService } from '../notification/notification.service';
 import {
   initGame,
@@ -36,6 +37,7 @@ export interface PublicPlayer {
   isActive: boolean;
   hasActed: boolean;
   personalityEmoji?: string;
+  level?: number;
 }
 
 export interface PublicGameState {
@@ -643,6 +645,9 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       if (state.tournamentId && stillIn.length === 1) {
         const winner = stillIn[0];
         const payouts = await this.tournamentService.distributePrizes(state.tournamentId, winner.userId);
+        if (!winner.username.startsWith('Bot_')) {
+          await this.grantXP(winner.userId, XP_WIN_TOURNAMENT);
+        }
         this.server.to(`room:${code}`).emit('tournament:over', {
           winner: { userId: winner.userId, username: winner.username },
           payouts,
@@ -729,6 +734,15 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   ): Promise<void> {
     const state = initGame(players, smallBlind, bigBlind, gameId, roomCode, gameType, tournamentId, tournamentStart, isSpinGo, spinGoMultiplier, spinGoPrizePool, speed);
     if (tournamentBounties) state.tournamentBounties = tournamentBounties;
+    // Enrich player levels for display (non-critical, best-effort)
+    try {
+      const humanIds = players.filter(p => !p.username.startsWith('Bot_')).map(p => p.userId);
+      if (humanIds.length > 0) {
+        const userLevels = await this.prisma.user.findMany({ where: { id: { in: humanIds } }, select: { id: true, level: true } });
+        const levelMap = new Map(userLevels.map(u => [u.id, u.level]));
+        for (const p of state.players) { p.level = levelMap.get(p.userId) ?? 1; }
+      }
+    } catch { /* non-critical */ }
     const hand = startHand(state);
     await this.redisState.saveGameState(roomCode, hand);
     this.server.to(`room:${roomCode}`).emit('game:state', this.toPublicState(hand));
@@ -1184,6 +1198,19 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
   // ── database persistence ─────────────────────────────────────────────────────
 
+  private async grantXP(userId: string, amount: number): Promise<void> {
+    try {
+      const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { xp: true, level: true } });
+      if (!user) return;
+      const newXP = user.xp + amount;
+      const newLevel = getLevelFromXP(newXP);
+      await this.prisma.user.update({ where: { id: userId }, data: { xp: newXP, level: newLevel } });
+      if (newLevel > user.level) {
+        this.server.to(`user:${userId}`).emit('level:up', { level: newLevel, xp: newXP });
+      }
+    } catch { /* non-critical */ }
+  }
+
   private async persistShowdownResult(state: GameState): Promise<void> {
     if (!state.winners) return;
     try {
@@ -1306,6 +1333,9 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
             if (isWinner && wonAmount >= 500) {
               await this.notifyUser(p.userId, 'chip_win', `${state.roomCode} masasında ${wonAmount.toLocaleString()} çip kazandın! 🎉`);
             }
+            // Grant XP: 1 per hand played, +5 for winning
+            const xpAmount = XP_PLAY_HAND + (isWinner ? XP_WIN_HAND : 0);
+            await this.grantXP(p.userId, xpAmount);
           })
       );
     } catch (err) {
@@ -1397,6 +1427,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
         personalityEmoji: this.botService.isBot(p.username)
           ? this.botService.getPersonalityEmoji(p.userId)
           : undefined,
+        level: p.level,
       })),
     };
   }

@@ -4,6 +4,19 @@ import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
 
+function getLevelBadge(level: number): string {
+  if (level >= 10) return '💎';
+  if (level >= 7) return '🥇';
+  if (level >= 4) return '🥈';
+  return '🥉';
+}
+function getLevelLabel(level: number): string {
+  if (level >= 10) return 'Diamond';
+  if (level >= 7) return 'Gold';
+  if (level >= 4) return 'Silver';
+  return 'Bronze';
+}
+
 interface ProfileData {
   id: string;
   username: string;
@@ -13,6 +26,10 @@ interface ProfileData {
   dailyBonusAvailable: boolean;
   referralCode: string;
   createdAt: string;
+  xp: number;
+  level: number;
+  xpToNextLevel: number;
+  xpProgress: number;
   stats: {
     handsPlayed: number;
     winCount: number;
@@ -239,6 +256,10 @@ export default function ProfilePage() {
             ) : (
               <div className="flex items-center gap-2">
                 <h2 className="text-white font-bold text-xl truncate">{profile.username}</h2>
+                <span className="text-base shrink-0" title={`Seviye ${profile.level} — ${getLevelLabel(profile.level)}`}>
+                  {getLevelBadge(profile.level)}
+                </span>
+                <span className="text-slate-400 text-xs font-semibold shrink-0">Lv.{profile.level}</span>
                 <button
                   onClick={() => { setNewUsername(profile.username); setNameError(''); setEditingName(true); }}
                   className="text-slate-600 hover:text-slate-300 text-xs transition-colors shrink-0"
@@ -252,6 +273,19 @@ export default function ProfilePage() {
             <div className="flex items-center gap-3 mt-2">
               <span className="text-yellow-400 font-bold text-sm">🪙 {profile.chipBalance.toLocaleString()}</span>
               <span className="text-slate-500 text-xs">{profile.stats.handsPlayed} el oynadı</span>
+            </div>
+            {/* XP progress bar */}
+            <div className="mt-3">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-slate-500 text-xs">{profile.xp.toLocaleString()} XP</span>
+                <span className="text-slate-600 text-xs">Sonraki seviye: {profile.xpToNextLevel.toLocaleString()} XP</span>
+              </div>
+              <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-linear-to-r from-green-600 to-green-400 rounded-full transition-all duration-500"
+                  style={{ width: `${Math.round(profile.xpProgress * 100)}%` }}
+                />
+              </div>
             </div>
           </div>
         </div>

@@ -18,6 +18,7 @@ export interface GamePlayer {
   isAllIn: boolean;
   isActive: boolean;
   hasActed: boolean;
+  level?: number;
 }
 
 export interface SidePot {

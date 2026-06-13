@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationService } from '../notification/notification.service';
+import { getLevelFromXP, getXPForNextLevel, XP_DAILY_LOGIN } from './xp.utils';
 
 @Injectable()
 export class UserService {
@@ -8,6 +9,16 @@ export class UserService {
     private readonly prisma: PrismaService,
     private readonly notificationService: NotificationService,
   ) {}
+
+  async addXP(userId: string, amount: number): Promise<{ xp: number; level: number; leveledUp: boolean }> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { xp: true, level: true } });
+    if (!user) return { xp: 0, level: 1, leveledUp: false };
+    const newXP = user.xp + amount;
+    const newLevel = getLevelFromXP(newXP);
+    const leveledUp = newLevel > user.level;
+    await this.prisma.user.update({ where: { id: userId }, data: { xp: newXP, level: newLevel } });
+    return { xp: newXP, level: newLevel, leveledUp };
+  }
 
   async checkDailyBonus(userId: string) {
     const user = await this.prisma.user.findUnique({
@@ -56,6 +67,7 @@ export class UserService {
       select: { chipBalance: true },
     });
 
+    await this.addXP(userId, XP_DAILY_LOGIN);
     await this.notificationService.create(userId, 'daily_bonus', `Günlük bonus alındı: +${bonus.toLocaleString()} 🪙 (${newStreak} günlük seri)`);
     return { bonus, streak: newStreak, chipBalance: updated.chipBalance };
   }
@@ -166,6 +178,8 @@ export class UserService {
         loginStreak: true,
         lastDailyBonus: true,
         createdAt: true,
+        xp: true,
+        level: true,
         playerStats: true,
         achievements: { orderBy: { awardedAt: 'asc' } },
       },
@@ -194,6 +208,12 @@ export class UserService {
       include: { players: { where: { userId } } },
     });
 
+    const xp = user.xp ?? 0;
+    const level = user.level ?? 1;
+    const nextLevelXP = getXPForNextLevel(level);
+    const prevLevelXP = getXPForNextLevel(level - 1);
+    const xpProgress = nextLevelXP > prevLevelXP ? (xp - prevLevelXP) / (nextLevelXP - prevLevelXP) : 1;
+
     return {
       id: user.id,
       username: user.username,
@@ -203,6 +223,10 @@ export class UserService {
       dailyBonusAvailable,
       referralCode,
       createdAt: user.createdAt.toISOString(),
+      xp,
+      level,
+      xpToNextLevel: nextLevelXP - xp,
+      xpProgress: Math.min(1, Math.max(0, xpProgress)),
       stats: {
         handsPlayed: ps?.handsPlayed ?? 0,
         winCount: ps?.winCount ?? 0,
@@ -287,7 +311,7 @@ export class UserService {
   async getStats(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { username: true, chipBalance: true, playerStats: true },
+      select: { username: true, chipBalance: true, playerStats: true, xp: true, level: true },
     });
     if (!user) throw new NotFoundException('User not found');
 
@@ -295,6 +319,8 @@ export class UserService {
     return {
       username: user.username,
       chipBalance: user.chipBalance,
+      xp: user.xp ?? 0,
+      level: user.level ?? 1,
       handsPlayed: ps?.handsPlayed ?? 0,
       vpip: ps && ps.handsPlayed > 0 ? Math.round((ps.vpipCount / ps.handsPlayed) * 100) : 0,
       pfr: ps && ps.handsPlayed > 0 ? Math.round((ps.pfrCount / ps.handsPlayed) * 100) : 0,
