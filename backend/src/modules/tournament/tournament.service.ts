@@ -517,6 +517,38 @@ export class TournamentService implements OnModuleInit {
     return payouts;
   }
 
+  async getGlobalResults() {
+    const tournaments = await this.prisma.tournament.findMany({
+      where: { status: 'finished' },
+      orderBy: { startTime: 'desc' },
+      take: 20,
+      include: {
+        players: {
+          where: { finishPosition: { not: null } },
+          orderBy: { finishPosition: 'asc' },
+          take: 5,
+          include: { user: { select: { username: true, avatar: true, level: true } } },
+        },
+      },
+    });
+    return tournaments.map(t => ({
+      id: t.id,
+      name: t.name,
+      type: t.tournamentType,
+      buyIn: t.buyIn,
+      prizePool: t.prizePool,
+      players: t.registeredCount,
+      date: t.startTime.toISOString(),
+      topFinishers: t.players.map(p => ({
+        position: p.finishPosition,
+        username: p.user.username,
+        avatar: p.user.avatar,
+        level: p.user.level ?? 1,
+        prizeWon: p.prizeWon,
+      })),
+    }));
+  }
+
   // ── Helpers ──────────────────────────────────────────────────────────────────
 
   private async generateUniqueRoomCode(): Promise<string> {

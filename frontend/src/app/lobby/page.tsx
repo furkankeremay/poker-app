@@ -712,6 +712,14 @@ export default function LobbyPage() {
             <span className="hidden sm:inline">🏆 Sıralama</span>
             <span className="sm:hidden text-lg leading-none">🏆</span>
           </button>
+          <button
+            onClick={() => router.push('/tournaments')}
+            className="text-slate-400 hover:text-purple-400 text-sm transition-colors"
+            title="Turnuva Sonuçları"
+          >
+            <span className="hidden sm:inline">📋 Turnuvalar</span>
+            <span className="sm:hidden text-lg leading-none">📋</span>
+          </button>
           {user.isAdmin && (
             <button
               onClick={() => router.push('/admin')}

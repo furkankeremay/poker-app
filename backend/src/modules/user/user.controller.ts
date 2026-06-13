@@ -59,6 +59,11 @@ export class UserController {
     return this.userService.updateUsername(user.userId, username.trim());
   }
 
+  @Get('tournaments')
+  getTournamentHistory(@CurrentUser() user: AuthenticatedUser) {
+    return this.userService.getTournamentHistory(user.userId);
+  }
+
   @Post('buy-chips')
   @HttpCode(HttpStatus.OK)
   buyChips(@CurrentUser() user: AuthenticatedUser) {

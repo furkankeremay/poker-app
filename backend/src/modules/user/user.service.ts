@@ -375,4 +375,39 @@ export class UserService {
     });
     return { chipBalance: updated.chipBalance };
   }
+
+  async getTournamentHistory(userId: string) {
+    const entries = await this.prisma.tournamentPlayer.findMany({
+      where: { userId },
+      include: {
+        tournament: {
+          select: { id: true, name: true, tournamentType: true, buyIn: true, maxPlayers: true, registeredCount: true, startTime: true, status: true },
+        },
+      },
+      orderBy: { tournament: { startTime: 'desc' } },
+    });
+
+    const totalBuyIn = entries.reduce((s, e) => s + e.tournament.buyIn * (1 + e.rebuyCount), 0);
+    const totalPrize = entries.reduce((s, e) => s + e.prizeWon, 0);
+    const roi = totalBuyIn > 0 ? Math.round(((totalPrize - totalBuyIn) / totalBuyIn) * 100) : 0;
+    const itm = entries.length > 0
+      ? Math.round((entries.filter(e => e.prizeWon > 0).length / entries.length) * 100)
+      : 0;
+
+    return {
+      entries: entries.map(e => ({
+        tournamentId: e.tournament.id,
+        name: e.tournament.name,
+        type: e.tournament.tournamentType,
+        buyIn: e.tournament.buyIn,
+        players: e.tournament.registeredCount,
+        finishPosition: e.finishPosition,
+        prizeWon: e.prizeWon,
+        status: e.status,
+        date: e.tournament.startTime.toISOString(),
+        rebuyCount: e.rebuyCount,
+      })),
+      stats: { totalBuyIn, totalPrize, roi, itm, played: entries.length },
+    };
+  }
 }

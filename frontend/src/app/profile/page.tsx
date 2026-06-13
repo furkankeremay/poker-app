@@ -17,6 +17,24 @@ function getLevelLabel(level: number): string {
   return 'Bronze';
 }
 
+interface TournamentEntry {
+  tournamentId: string;
+  name: string;
+  type: string;
+  buyIn: number;
+  players: number;
+  finishPosition: number | null;
+  prizeWon: number;
+  status: string;
+  date: string;
+  rebuyCount: number;
+}
+
+interface TournamentHistoryData {
+  entries: TournamentEntry[];
+  stats: { totalBuyIn: number; totalPrize: number; roi: number; itm: number; played: number };
+}
+
 interface ProfileData {
   id: string;
   username: string;
@@ -121,7 +139,8 @@ export default function ProfilePage() {
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [pendingAvatar, setPendingAvatar] = useState('');
   const [savingAvatar, setSavingAvatar] = useState(false);
-  const [activeTab, setActiveTab] = useState<'stats' | 'achievements' | 'history'>('stats');
+  const [activeTab, setActiveTab] = useState<'stats' | 'achievements' | 'history' | 'tournaments'>('stats');
+  const [tournamentHistory, setTournamentHistory] = useState<TournamentHistoryData | null>(null);
   const [replayHandId, setReplayHandId] = useState<string | null>(null);
   const [referralCopied, setReferralCopied] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -139,6 +158,14 @@ export default function ProfilePage() {
   useEffect(() => {
     if (token) void fetchProfile();
   }, [token, fetchProfile]);
+
+  useEffect(() => {
+    if (activeTab === 'tournaments' && token && !tournamentHistory) {
+      api.get<TournamentHistoryData>('/user/tournaments')
+        .then(r => setTournamentHistory(r.data))
+        .catch(() => {});
+    }
+  }, [activeTab, token, tournamentHistory]);
 
   async function handleSaveUsername() {
     if (!newUsername.trim()) return;
@@ -337,17 +364,17 @@ export default function ProfilePage() {
         </div>
 
         {/* Tab bar */}
-        <div className="flex gap-1 bg-[#0d1a10] border border-[#1a3320] rounded-xl p-1">
-          {(['stats', 'achievements', 'history'] as const).map(tab => (
+        <div className="flex gap-1 bg-[#0d1a10] border border-[#1a3320] rounded-xl p-1 flex-wrap">
+          {(['stats', 'achievements', 'history', 'tournaments'] as const).map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
               className={[
-                'flex-1 py-2 rounded-lg text-sm font-semibold transition-colors',
+                'flex-1 py-2 rounded-lg text-sm font-semibold transition-colors min-w-0',
                 activeTab === tab ? 'bg-green-700 text-white' : 'text-slate-400 hover:text-slate-200',
               ].join(' ')}
             >
-              {tab === 'stats' ? 'İstatistikler' : tab === 'achievements' ? `Başarımlar (${profile.achievements.length})` : 'El Geçmişi'}
+              {tab === 'stats' ? 'İstatistikler' : tab === 'achievements' ? `Başarımlar (${profile.achievements.length})` : tab === 'history' ? 'El Geçmişi' : 'Turnuvalar'}
             </button>
           ))}
         </div>
@@ -446,6 +473,68 @@ export default function ProfilePage() {
                   </div>
                 );
               })
+            )}
+          </div>
+        )}
+
+        {/* Tournaments tab */}
+        {activeTab === 'tournaments' && (
+          <div className="space-y-3">
+            {/* ROI stats */}
+            {tournamentHistory && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[
+                  { label: 'Turnuvalar', value: tournamentHistory.stats.played.toString() },
+                  { label: 'ITM %', value: `${tournamentHistory.stats.itm}%` },
+                  { label: 'ROI', value: `${tournamentHistory.stats.roi >= 0 ? '+' : ''}${tournamentHistory.stats.roi}%`, color: tournamentHistory.stats.roi >= 0 ? 'text-green-400' : 'text-red-400' },
+                  { label: 'Net Kâr', value: `${(tournamentHistory.stats.totalPrize - tournamentHistory.stats.totalBuyIn) >= 0 ? '+' : ''}${(tournamentHistory.stats.totalPrize - tournamentHistory.stats.totalBuyIn).toLocaleString()} 🪙`, color: tournamentHistory.stats.totalPrize >= tournamentHistory.stats.totalBuyIn ? 'text-green-400' : 'text-red-400' },
+                ].map(({ label, value, color }) => (
+                  <div key={label} className="bg-[#0d1a10] border border-[#1a3320] rounded-xl p-4">
+                    <p className="text-slate-500 text-xs mb-1">{label}</p>
+                    <p className={`font-bold text-base ${color ?? 'text-white'}`}>{value}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+            {/* Entry list */}
+            {!tournamentHistory ? (
+              <div className="flex justify-center py-16"><div className="w-8 h-8 border-2 border-green-600 border-t-transparent rounded-full animate-spin" /></div>
+            ) : tournamentHistory.entries.length === 0 ? (
+              <div className="flex flex-col items-center py-16 text-center">
+                <div className="text-5xl mb-4 opacity-30">🏆</div>
+                <p className="text-slate-500 text-sm">Henüz turnuva oynamadın.</p>
+              </div>
+            ) : (
+              tournamentHistory.entries.map(e => (
+                <div key={`${e.tournamentId}-${e.date}`} className="bg-[#0d1a10] border border-[#1a3320] rounded-xl p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-white font-semibold text-sm truncate">{e.name}</span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${e.type === 'sit_and_go' ? 'bg-blue-900/60 text-blue-300' : e.type === 'knockout' ? 'bg-red-900/60 text-red-300' : 'bg-slate-800 text-slate-400'}`}>
+                          {e.type === 'sit_and_go' ? 'Sit & Go' : e.type === 'knockout' ? 'KO' : e.type === 'mystery_bounty' ? 'Mystery' : 'Normal'}
+                        </span>
+                      </div>
+                      <p className="text-slate-500 text-xs mt-0.5">
+                        {new Date(e.date).toLocaleDateString('tr-TR')} · {e.players} oyuncu · Giriş: {e.buyIn.toLocaleString()} 🪙
+                        {e.rebuyCount > 0 && ` (+${e.rebuyCount} rebuy)`}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      {e.finishPosition ? (
+                        <p className={`font-bold text-sm ${e.finishPosition === 1 ? 'text-yellow-400' : e.finishPosition <= 3 ? 'text-slate-300' : 'text-slate-500'}`}>
+                          {e.finishPosition === 1 ? '🥇' : e.finishPosition === 2 ? '🥈' : e.finishPosition === 3 ? '🥉' : ''} {e.finishPosition}. sıra
+                        </p>
+                      ) : (
+                        <p className="text-slate-600 text-sm">—</p>
+                      )}
+                      {e.prizeWon > 0 && (
+                        <p className="text-green-400 text-xs font-bold">+{e.prizeWon.toLocaleString()} 🪙</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))
             )}
           </div>
         )}

@@ -16,6 +16,11 @@ export class TournamentController {
     return this.tournamentService.list(user.userId);
   }
 
+  @Get('results')
+  getGlobalResults() {
+    return this.tournamentService.getGlobalResults();
+  }
+
   @Post()
   @UseGuards(AdminGuard)
   create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateTournamentDto) {
