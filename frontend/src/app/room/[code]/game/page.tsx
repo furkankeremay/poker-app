@@ -315,34 +315,43 @@ const PlayerSeat = memo(function PlayerSeat({
   const avatar = player.avatar ?? '🦁';
   const isFolded = player.isFolded;
   const justFolded = actionBadge?.action === 'fold';
-  const opacity = isFolded && !justFolded ? 'opacity-35' : (isSittingOut && !isActive) ? 'opacity-60' : 'opacity-100';
-  const foldAnimClass = justFolded ? 'seat-fold-out' : '';
+  const bb = bigBlind ?? 10;
 
-  // Avatar ring color
-  let ringColor = '#334155'; // default slate
+  // Ring colors
+  let ringColor = 'rgba(100,116,139,0.5)';
   let ringGlow = 'none';
+  let ringWidth = 2;
   if (isWinner) {
     ringColor = '#fbbf24';
-    ringGlow = '0 0 28px 8px rgba(251,191,36,0.85), 0 0 60px 18px rgba(251,191,36,0.35)';
+    ringGlow = '0 0 20px 6px rgba(251,191,36,0.7), 0 0 40px 12px rgba(251,191,36,0.3)';
+    ringWidth = 3;
   } else if (isActive) {
     ringColor = '#f97316';
-  } else if (isDealer) {
-    ringColor = '#d4a843';
+    ringWidth = 3;
   } else if (isMe) {
     ringColor = '#3b82f6';
+    ringWidth = 2;
+  } else if (isDealer) {
+    ringColor = '#d4a843';
+    ringWidth = 2;
   }
+
+  const foldedOpacity = isFolded && !justFolded ? 0.32 : (isSittingOut && !isActive) ? 0.55 : 1;
+  const cardSize = heroCards ? 'md' : 'sm';
+  const nCards = numCards ?? 2;
 
   return (
     <div
-      className={`relative flex flex-col items-center gap-1 select-none transition-opacity duration-500 ${opacity} ${isWinner ? 'winner-lift' : ''} ${foldAnimClass}`}
+      className={`relative flex flex-col items-center select-none ${justFolded ? 'seat-fold-out' : ''} ${isWinner && !justFolded ? 'winner-lift' : ''}`}
+      style={{ opacity: foldedOpacity, transition: 'opacity 0.4s ease', width: isMe ? 140 : 120 }}
       onContextMenu={!isMe && onNoteClick ? onNoteClick : undefined}
     >
-      {/* Kick bot button */}
+      {/* Kick bot */}
       {isBot && onKickBot && (
         <button
           onClick={e => { e.stopPropagation(); onKickBot(); }}
-          className="absolute z-30 text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-700 border border-red-500 text-white hover:bg-red-600 transition-colors shadow-lg leading-none"
-          style={{ top: '-16px', left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap' }}
+          className="absolute z-30 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-red-800/90 border border-red-600/60 text-white hover:bg-red-700 transition-colors shadow-lg leading-none"
+          style={{ top: -18, left: '50%', transform: 'translateX(-50%)', whiteSpace: 'nowrap' }}
         >
           ✕ Kick
         </button>
@@ -350,8 +359,7 @@ const PlayerSeat = memo(function PlayerSeat({
 
       {/* Crown */}
       {showCrown && (
-        <div className="crown-drop absolute pointer-events-none text-xl"
-          style={{ top: '-30px', left: '50%' }}>
+        <div className="crown-drop absolute pointer-events-none text-xl" style={{ top: -28, left: '50%' }}>
           👑
         </div>
       )}
@@ -359,58 +367,56 @@ const PlayerSeat = memo(function PlayerSeat({
       {/* Action badge */}
       {actionBadge && <ActionBadge key={actionBadge.id} badge={actionBadge} />}
 
-      {/* Avatar circle */}
-      <div className="relative" style={{ width: 52, height: 52 }}>
-        {/* Pulsing ring for active player (when no arc timer) */}
-        {isActive && timerPct === undefined && (
-          <div
-            className="absolute rounded-full seat-active-pulse pointer-events-none"
-            style={{ inset: -5, border: '2px solid', borderColor: ringColor, borderRadius: '50%' }}
-          />
-        )}
-
-        {/* SVG arc timer — only on active player when timerPct is supplied */}
+      {/* Avatar container */}
+      <div className="relative flex-none" style={{ width: isMe ? 60 : 52, height: isMe ? 60 : 52 }}>
+        {/* SVG arc timer */}
         {isActive && timerPct !== undefined && (() => {
-          const R = 31;
+          const size = isMe ? 80 : 72;
+          const R = size / 2 - 5;
           const circ = 2 * Math.PI * R;
           const color = timerPct > 50 ? '#22c55e' : timerPct > 25 ? '#eab308' : '#ef4444';
           return (
             <svg
               className="absolute pointer-events-none"
-              style={{ inset: -10, width: 72, height: 72, overflow: 'visible' }}
-              viewBox="0 0 72 72"
+              style={{ inset: -(size/2 - (isMe ? 30 : 26)), width: size, height: size, overflow: 'visible' }}
+              viewBox={`0 0 ${size} ${size}`}
             >
-              <circle cx="36" cy="36" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3" />
+              <circle cx={size/2} cy={size/2} r={R} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="2.5" />
               <circle
-                cx="36" cy="36" r={R}
-                fill="none"
-                stroke={color}
-                strokeWidth="3"
-                strokeLinecap="round"
+                cx={size/2} cy={size/2} r={R}
+                fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round"
                 strokeDasharray={circ}
                 strokeDashoffset={circ * (1 - timerPct / 100)}
-                transform="rotate(-90 36 36)"
+                transform={`rotate(-90 ${size/2} ${size/2})`}
                 style={{ transition: 'stroke-dashoffset 0.25s linear, stroke 0.4s ease' }}
               />
             </svg>
           );
         })()}
 
-        {/* Avatar bg */}
+        {/* Pulsing ring when active but no timer */}
+        {isActive && timerPct === undefined && (
+          <div
+            className="absolute rounded-full seat-active-pulse pointer-events-none"
+            style={{ inset: -4, borderRadius: '50%', border: `${ringWidth}px solid ${ringColor}` }}
+          />
+        )}
+
+        {/* Avatar circle */}
         <div
-          className={`w-full h-full rounded-full flex items-center justify-center text-2xl leading-none overflow-hidden ${player.isAllIn ? 'allin-pulse' : ''}`}
+          className={`w-full h-full rounded-full flex items-center justify-center overflow-hidden ${isMe ? 'text-3xl' : 'text-2xl'} leading-none ${player.isAllIn ? 'allin-pulse' : ''}`}
           style={{
             background: 'radial-gradient(circle at 38% 32%, #1e293b 0%, #0d1520 100%)',
-            border: `2px solid ${ringColor}`,
-            boxShadow: ringGlow,
-            transition: 'box-shadow 0.3s ease',
+            border: `${ringWidth}px solid ${ringColor}`,
+            boxShadow: ringGlow !== 'none' ? ringGlow : `inset 0 2px 6px rgba(0,0,0,0.5)`,
+            transition: 'border-color 0.3s ease, box-shadow 0.3s ease',
           }}
         >
           {avatar.startsWith('data:image')
             // eslint-disable-next-line @next/next/no-img-element
             ? <img src={avatar} alt="" className="w-full h-full object-cover" />
             : avatar}
-          {/* Action flash overlay — triggers on each new actionBadge */}
+          {/* Action flash overlay */}
           {actionBadge && (
             <div
               key={actionBadge.id}
@@ -426,54 +432,58 @@ const PlayerSeat = memo(function PlayerSeat({
         {/* Dealer D badge */}
         {isDealer && (
           <div
-            className="absolute -top-1 -right-1 w-[18px] h-[18px] rounded-full z-10 flex items-center justify-center text-[7px] font-black leading-none"
-            style={{ background: 'radial-gradient(circle at 38% 32%, #fff 0%, #c0c0c0 100%)', border: '1.5px solid #222', color: '#000' }}
+            className="absolute -top-1 -right-1 w-5 h-5 rounded-full z-10 flex items-center justify-center text-[8px] font-black leading-none shadow-lg"
+            style={{ background: 'radial-gradient(circle at 38% 32%, #fff 0%, #d4d4d4 100%)', border: '1.5px solid #333', color: '#000' }}
           >
             D
           </div>
         )}
 
-        {/* SB / BB badge — shown when not also the dealer */}
-        {!isDealer && (isSB || isBB) && (
+        {/* SB badge */}
+        {!isDealer && isSB && (
           <div
-            className="absolute -top-1 -right-1 w-[20px] h-[14px] rounded-sm z-10 flex items-center justify-center text-[7px] font-black leading-none"
-            style={{
-              background: isSB ? '#d97706' : '#15803d',
-              border: `1px solid ${isSB ? '#92400e' : '#14532d'}`,
-              color: '#fff',
-              borderRadius: 3,
-            }}
+            className="absolute -top-1 -right-1 w-6 h-4 rounded z-10 flex items-center justify-center text-[7px] font-black leading-none shadow-md"
+            style={{ background: '#1d4ed8', border: '1px solid #1e40af', color: '#bfdbfe', borderRadius: 3 }}
           >
-            {isSB ? 'SB' : 'BB'}
+            SB
           </div>
         )}
 
-        {/* Sitting out / disconnected indicator */}
+        {/* BB badge */}
+        {!isDealer && isBB && (
+          <div
+            className="absolute -top-1 -right-1 w-6 h-4 rounded z-10 flex items-center justify-center text-[7px] font-black leading-none shadow-md"
+            style={{ background: '#991b1b', border: '1px solid #7f1d1d', color: '#fecaca', borderRadius: 3 }}
+          >
+            BB
+          </div>
+        )}
+
+        {/* Sitting out indicator */}
         {isSittingOut && !isFolded && (
-          <span className="absolute bottom-0 right-0 bg-amber-600 rounded-full w-4 h-4 flex items-center justify-center text-[8px] leading-none z-10 border border-amber-900">⏸</span>
+          <span className="absolute bottom-0 right-0 bg-amber-700/90 rounded-full w-4 h-4 flex items-center justify-center text-[7px] leading-none z-10 border border-amber-900/80">⏸</span>
         )}
 
         {/* Note indicator */}
         {hasNote && !isMe && (
-          <span className="absolute bottom-0 left-0 bg-blue-700/90 rounded-full w-4 h-4 flex items-center justify-center text-[7px] leading-none z-10 border border-blue-500/60" title="Not var">📝</span>
+          <span className="absolute bottom-0 left-0 bg-blue-800/90 rounded-full w-4 h-4 flex items-center justify-center text-[6px] leading-none z-10 border border-blue-600/50">📝</span>
         )}
       </div>
 
-      {/* Cards — hidden when folded */}
+      {/* Hole cards — shown directly below avatar, fanned */}
       {!isFolded && (
-        <div className="flex gap-0.5">
+        <div className="flex mt-1" style={{ gap: heroCards ? -8 : -6 }}>
           {holeCardFlipCount !== undefined
-            ? Array.from({ length: numCards ?? 2 }, (_, i) => {
-                const cs = heroCards ? 'md' : 'sm';
+            ? Array.from({ length: nCards }, (_, i) => {
                 const card = holeCards?.[i];
                 return card != null
-                  ? <FlipCard key={i} dc={{ card, flipped: i < holeCardFlipCount }} size={cs} glowWinner={isWinner} />
-                  : <CardBack key={i} size={cs} />;
+                  ? <FlipCard key={i} dc={{ card, flipped: i < holeCardFlipCount }} size={cardSize} glowWinner={isWinner} />
+                  : <CardBack key={i} size={cardSize} />;
               })
             : holeCards?.length
             ? holeCards.map((c, i) => (
                 <div key={`${c.rank}${c.suit}`} className="deal-card-in" style={{ animationDelay: `${i * 0.1}s`, flexShrink: 0 }}>
-                  <CardFace card={c} size={heroCards ? 'md' : 'sm'} glowWinner={isWinner} />
+                  <CardFace card={c} size={cardSize} glowWinner={isWinner} />
                 </div>
               ))
             : revealedCards
@@ -482,14 +492,14 @@ const PlayerSeat = memo(function PlayerSeat({
                   <CardFace card={c} size="sm" glowWinner={isWinner} />
                 </div>
               ))
-            : Array.from({ length: numCards ?? 2 }, (_, i) => <CardBack key={i} size={heroCards ? 'md' : 'sm'} />)
+            : Array.from({ length: nCards }, (_, i) => <CardBack key={i} size={cardSize} />)
           }
         </div>
       )}
 
       {/* Thinking dots */}
       {isThinking && (
-        <div className="flex items-center gap-0.5 h-3">
+        <div className="flex items-center gap-0.5 h-3 mt-0.5">
           {[0, 1, 2].map(i => (
             <div key={i} className="w-1 h-1 rounded-full bg-slate-400"
               style={{ animation: `thinkingDot 1.1s ease-in-out ${i * 0.18}s infinite` }} />
@@ -497,62 +507,64 @@ const PlayerSeat = memo(function PlayerSeat({
         </div>
       )}
 
-      {/* Name pill */}
-      <div className={`flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[9px] font-semibold max-w-[76px]
-        ${isMe ? 'bg-blue-900/70 text-blue-100 border border-blue-700/40' : 'bg-black/55 text-slate-200 border border-white/10'} ${isWinner ? 'brightness-125' : ''}`}>
+      {/* Name chip — GGPoker style dark pill */}
+      <div
+        className={`mt-1 flex items-center justify-center gap-0.5 rounded-full px-2.5 py-0.5 max-w-[130px] w-full
+          ${isMe
+            ? 'bg-blue-950/80 border border-blue-700/50 text-blue-100'
+            : 'bg-black/70 border border-white/10 text-slate-200'
+          } ${isWinner ? 'border-yellow-500/60 bg-yellow-900/30' : ''}`}
+      >
         {player.personalityEmoji && <span className="text-[8px] shrink-0">{player.personalityEmoji}</span>}
         {player.level && !player.username.startsWith('Bot_') && (
           <span className="text-[8px] shrink-0">{player.level >= 10 ? '💎' : player.level >= 7 ? '🥇' : player.level >= 4 ? '🥈' : '🥉'}</span>
         )}
-        <span className="truncate">{player.username}</span>
+        <span className={`truncate ${isMe ? 'text-[11px]' : 'text-[10px]'} font-semibold`}>{player.username}</span>
+        {isStraddle && <span className="text-cyan-300 text-[7px] font-black ml-0.5">STR</span>}
       </div>
 
-      {/* HUD stats */}
-      {!isMe && hudStats && hudStats.handsPlayed > 0 && (
-        <div className="flex items-center gap-1 text-[8px] font-mono">
-          <span className="bg-black/60 border border-slate-800 rounded px-1 text-slate-500">{hudStats.handsPlayed}h</span>
-          <span className="bg-black/60 border border-slate-800 rounded px-1 text-slate-500">{hudStats.vpip}%</span>
-        </div>
-      )}
-
-      {/* Chips */}
+      {/* Chip count — GGPoker style: chips + BB */}
       <div
-        key={flashChips ? `flash-${player.chips}` : 'normal'}
-        className={`flex items-center gap-1 ${flashChips ? 'chip-count-up' : ''}`}
+        key={flashChips ? `f-${player.chips}` : 'n'}
+        className={`flex items-center justify-center gap-1 mt-0.5 ${flashChips ? 'chip-count-up' : ''}`}
       >
+        {/* Chip stack visual */}
         {(() => {
-          const bb = bigBlind ?? 10;
           const bbs = player.chips / bb;
-          const stackCount = bbs <= 5 ? 1 : bbs <= 15 ? 2 : bbs <= 40 ? 3 : bbs <= 100 ? 4 : 5;
-          return Array.from({ length: stackCount }, (_, i) => (
-            <span key={i} className="chip-stack-coin text-xs leading-none select-none"
-              style={{ animationDelay: `${i * 40}ms` }}>🪙</span>
+          const count = bbs <= 5 ? 1 : bbs <= 15 ? 2 : bbs <= 40 ? 3 : bbs <= 100 ? 4 : 5;
+          return Array.from({ length: count }, (_, i) => (
+            <span key={i} className="chip-stack-coin text-[10px] leading-none">🪙</span>
           ));
         })()}
-        <span className={`text-[9px] font-bold tabular-nums ${isWinner ? 'text-yellow-200' : 'text-yellow-400'}`}>
-          {formatBB(player.chips, bigBlind ?? 10)} BB
+        <span className={`font-bold tabular-nums ${isMe ? 'text-[11px]' : 'text-[10px]'} ${isWinner ? 'text-yellow-200' : 'text-yellow-400'}`}>
+          {formatBB(player.chips, bb)} BB
         </span>
       </div>
 
-      {/* KO bounty badge */}
-      {bountyValue !== undefined && bountyValue > 0 && (
-        <div className="flex items-center gap-0.5 bg-red-950/80 border border-red-700/60 rounded-full px-1.5 py-px">
-          <span className="text-[8px]">💰</span>
-          <span className="text-[8px] font-bold text-red-300">{bountyValue}</span>
-        </div>
-      )}
-
       {/* Current bet */}
       {player.currentBet > 0 && (
-        <div className="bg-black/70 border border-yellow-700/50 text-yellow-300 text-[9px] font-bold px-2 py-px rounded-full whitespace-nowrap">
+        <div className="mt-0.5 bg-black/75 border border-yellow-700/40 text-yellow-300 text-[9px] font-bold px-2 py-px rounded-full whitespace-nowrap">
           {player.currentBet.toLocaleString()}
         </div>
       )}
 
-      {/* Status badges */}
-      {player.isAllIn && <span className="text-[8px] font-black text-white bg-red-600/90 border border-red-400/50 px-1.5 py-px rounded-full">ALL IN</span>}
-      {isStraddle && <span className="text-cyan-300 text-[8px] font-black bg-cyan-950/70 border border-cyan-600/50 rounded px-1 py-px">STR</span>}
-      {isSittingOut && !isFolded && <span className="text-amber-400 text-[8px] font-semibold bg-amber-950/70 border border-amber-700/50 rounded-full px-1.5 py-px">Away</span>}
+      {/* Status badges row */}
+      <div className="flex items-center gap-1 mt-0.5 flex-wrap justify-center">
+        {player.isAllIn && (
+          <span className="text-[8px] font-black text-white bg-red-600/90 border border-red-400/40 px-1.5 py-px rounded-full">ALL IN</span>
+        )}
+        {bountyValue !== undefined && bountyValue > 0 && (
+          <span className="text-[8px] font-bold text-red-300 bg-red-950/80 border border-red-700/50 rounded-full px-1.5 py-px">💰{bountyValue}</span>
+        )}
+      </div>
+
+      {/* HUD stats */}
+      {!isMe && hudStats && hudStats.handsPlayed > 0 && (
+        <div className="flex items-center gap-1 mt-0.5 text-[8px] font-mono">
+          <span className="bg-black/60 border border-slate-800 rounded px-1 text-slate-500">{hudStats.handsPlayed}h</span>
+          <span className="bg-black/60 border border-slate-800 rounded px-1 text-slate-500">{hudStats.vpip}%</span>
+        </div>
+      )}
     </div>
   );
 });
