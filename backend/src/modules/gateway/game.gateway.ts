@@ -66,6 +66,7 @@ export interface PublicGameState {
   lastAction?: GameState['lastAction'];
   straddlePlayerId?: string;
   tournamentBounties?: Record<string, number>;
+  allInEquities?: Record<string, number>;
 }
 
 const SPEED_TIMEOUTS: Record<string, number> = { normal: 30_000, fast: 15_000, turbo: 8_000 };
@@ -1625,6 +1626,27 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       lastAction: state.lastAction,
       straddlePlayerId: state.straddlePlayerId,
       tournamentBounties: state.tournamentBounties,
+      allInEquities: (() => {
+        const active = state.players.filter(p => p.isActive && !p.isFolded);
+        if (
+          active.length >= 2 &&
+          active.every(p => p.isAllIn) &&
+          state.phase !== 'SHOWDOWN' &&
+          state.communityCards.length < 5
+        ) {
+          const equities = monteCarloEquity(
+            active.map(p => p.holeCards),
+            state.communityCards,
+            state.deck,
+            state.gameType ?? 'holdem',
+            600,
+          );
+          const result: Record<string, number> = {};
+          active.forEach((p, i) => { result[p.userId] = Math.round(equities[i] * 100); });
+          return result;
+        }
+        return undefined;
+      })(),
       players: state.players.map(p => ({
         userId: p.userId,
         username: p.username,

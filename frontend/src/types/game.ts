@@ -59,6 +59,7 @@ export interface PublicGameState {
   lastAction?: { userId: string; action: string; amount?: number };
   straddlePlayerId?: string;
   tournamentBounties?: Record<string, number>;
+  allInEquities?: Record<string, number>;
 }
 
 export interface ShowdownData {

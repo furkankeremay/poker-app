@@ -100,6 +100,19 @@ const SUIT_CHAR: Record<string, string>  = { S: '♠', H: '♥', D: '♦', C: '�
 // GGPoker-style suit colors: spades=black, hearts=red, diamonds=blue, clubs=green
 const SUIT_COLOR: Record<string, string> = { S: '#1f2937', H: '#dc2626', D: '#1d4ed8', C: '#15803d' };
 
+function getPositionName(heroIdx: number, dealerIdx: number, numP: number): string {
+  if (numP < 2) return '';
+  const rel = (heroIdx - dealerIdx + numP) % numP;
+  if (numP === 2) return rel === 0 ? 'SB' : 'BB';
+  if (rel === 0) return 'BTN';
+  if (rel === 1) return 'SB';
+  if (rel === 2) return 'BB';
+  if (rel === numP - 1) return 'CO';
+  if (rel === numP - 2) return 'HJ';
+  if (rel === numP - 3 && numP >= 7) return 'MP';
+  return 'UTG';
+}
+
 function formatBB(chips: number, bigBlind: number): string {
   const bb = chips / bigBlind;
   const str = bb.toFixed(1);
@@ -284,7 +297,7 @@ const FlipCard = memo(function FlipCard({ dc, size, glowWinner, dealAnim }: { dc
 });
 
 const PlayerSeat = memo(function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, onAvatarClick, bigBlind, isSB, isBB, timerPct, bountyValue,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, onAvatarClick, bigBlind, isSB, isBB, timerPct, bountyValue, positionName, mRatio,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -313,6 +326,8 @@ const PlayerSeat = memo(function PlayerSeat({
   isBB?: boolean;
   timerPct?: number;
   bountyValue?: number;
+  positionName?: string;
+  mRatio?: number;
 }) {
   const avatar = player.avatar ?? '🦁';
   const isFolded = player.isFolded;
@@ -560,6 +575,20 @@ const PlayerSeat = memo(function PlayerSeat({
         <span className={`truncate ${isMe ? 'text-[11px]' : 'text-[10px]'} font-semibold`}>{player.username}</span>
         {isStraddle && <span className="text-cyan-300 text-[7px] font-black ml-0.5">STR</span>}
       </div>
+
+      {/* Position name + M-ratio badge for hero */}
+      {isMe && positionName && (
+        <div className="flex items-center gap-1 mt-0.5">
+          <span className="text-[9px] font-black px-1.5 py-0 rounded" style={{ background: '#1e3a5f', border: '1px solid #3b82f6', color: '#93c5fd', letterSpacing: 1 }}>
+            {positionName}
+          </span>
+          {mRatio !== undefined && (
+            <span className={`text-[9px] font-bold px-1 py-0 rounded ${mRatio < 5 ? 'bg-red-900/80 border-red-700 text-red-200' : mRatio < 10 ? 'bg-amber-900/80 border-amber-700 text-amber-200' : 'bg-slate-800/80 border-slate-600 text-slate-300'}`} style={{ border: '1px solid' }}>
+              M:{mRatio.toFixed(1)}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Chip count — GGPoker style: chips + BB */}
       <div
@@ -2091,6 +2120,12 @@ function GamePageInner() {
   const sbPlayer = numP >= 2 ? gameState.players[numP === 2 ? gameState.dealerIndex : (gameState.dealerIndex + 1) % numP] : null;
   const bbPlayer = numP >= 2 ? gameState.players[(gameState.dealerIndex + (numP === 2 ? 1 : 2)) % numP] : null;
 
+  // Hero position name and M-ratio
+  const heroPositionName = myPlayerIndex >= 0 ? getPositionName(myPlayerIndex, gameState.dealerIndex, numP) : '';
+  const heroMRatio = gameState.tournamentId && myPlayer
+    ? myPlayer.chips / (gameState.smallBlind + gameState.bigBlind)
+    : undefined;
+
   // Keep seat position map in sync (used by chip animations)
   const newMap = new Map<string, [number, number]>();
   seatSlots.forEach(({ player, displayPos }) => {
@@ -2776,6 +2811,8 @@ function GamePageInner() {
                     isBB={player.userId === bbPlayer?.userId && gameState.phase === 'PREFLOP'}
                     timerPct={isCurrentPlayer && gameState.phase !== 'SHOWDOWN' ? timerPct : undefined}
                     bountyValue={gameState.tournamentBounties?.[player.userId]}
+                    positionName={isLocalPlayer ? heroPositionName : undefined}
+                    mRatio={isLocalPlayer ? heroMRatio : undefined}
                   />
                 </div>
               </div>
@@ -3018,15 +3055,15 @@ function GamePageInner() {
         );
       })()}
 
-      {/* ── HUD: Pot odds + SPR ─────────────────────────────────────────────── */}
-      {showActionPanel && myPlayer && totalPot > 0 && (
+      {/* ── HUD: Pot odds + SPR + Effective Stack + All-in Equity ────────────── */}
+      {myPlayer && totalPot > 0 && (showActionPanel || gameState.allInEquities?.[myPlayer.userId] !== undefined) && (
         <div className="fixed z-30 bottom-[calc(var(--action-panel-h,180px)+6px)] left-1/2 -translate-x-1/2 pointer-events-none">
           <div
             className="flex items-center gap-3 px-3 py-1.5 rounded-xl border text-center shadow-lg"
             style={{ background: 'rgba(6,10,20,0.88)', border: '1px solid rgba(255,255,255,0.08)', backdropFilter: 'blur(12px)' }}
           >
             {/* SPR */}
-            {(() => {
+            {showActionPanel && (() => {
               const spr = myPlayer.chips / totalPot;
               const sprColor = spr < 4 ? '#ef4444' : spr < 13 ? '#eab308' : '#22c55e';
               const sprLabel = spr < 4 ? 'Short' : spr < 13 ? 'Mid' : 'Deep';
@@ -3040,11 +3077,30 @@ function GamePageInner() {
               );
             })()}
 
+            {/* Effective stack */}
+            {showActionPanel && (() => {
+              const opponents = gameState.players.filter(p => p.userId !== myPlayer.userId && !p.isFolded && p.isActive);
+              if (!opponents.length) return null;
+              const effStack = Math.min(myPlayer.chips, Math.max(...opponents.map(p => p.chips)));
+              const effBB = gameState.bigBlind > 0 ? (effStack / gameState.bigBlind).toFixed(0) : '';
+              return (
+                <>
+                  <div className="w-px h-6 bg-white/10" />
+                  <div className="flex flex-col items-center">
+                    <span className="text-slate-600 text-[8px] font-semibold uppercase tracking-widest">Eff. Stack</span>
+                    <span className="font-bold text-xs text-slate-200">
+                      {effStack.toLocaleString()} <span className="text-[9px] font-normal text-slate-500">({effBB}bb)</span>
+                    </span>
+                  </div>
+                </>
+              );
+            })()}
+
             {/* Divider */}
-            {showPotOdds && <div className="w-px h-6 bg-white/10" />}
+            {showActionPanel && showPotOdds && <div className="w-px h-6 bg-white/10" />}
 
             {/* Pot odds */}
-            {showPotOdds && (
+            {showActionPanel && showPotOdds && (
               <div className="flex flex-col items-center">
                 <span className="text-slate-600 text-[8px] font-semibold uppercase tracking-widest">Pot Odds</span>
                 <span
@@ -3056,6 +3112,26 @@ function GamePageInner() {
                 </span>
               </div>
             )}
+
+            {/* All-in equity */}
+            {(() => {
+              const eq = gameState.allInEquities?.[myPlayer.userId];
+              if (eq === undefined) return null;
+              return (
+                <>
+                  {showActionPanel && <div className="w-px h-6 bg-white/10" />}
+                  <div className="flex flex-col items-center">
+                    <span className="text-slate-600 text-[8px] font-semibold uppercase tracking-widest">Equity</span>
+                    <span
+                      className="font-bold text-sm"
+                      style={{ color: eq >= 60 ? '#22c55e' : eq >= 40 ? '#eab308' : '#ef4444' }}
+                    >
+                      {eq}%
+                    </span>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
