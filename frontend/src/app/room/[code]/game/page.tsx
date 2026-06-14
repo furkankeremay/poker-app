@@ -2606,26 +2606,48 @@ function GamePageInner() {
                   {/* Card face style */}
                   <div>
                     <p className="text-slate-600 text-[9px] font-semibold uppercase tracking-widest mb-2">Kart Yüzü</p>
+                    {/* 2-color / 4-color primary toggle */}
+                    <div className="flex gap-1 mb-2">
+                      {(['classic', 'fourcolor'] as const).map(id => {
+                        const s = CARD_FACE_STYLES.find(x => x.id === id)!;
+                        const active = cardFaceStyleId === id;
+                        return (
+                          <button key={id} onClick={() => { storeFaceStyleId(id); setCardFaceStyleId(id); }}
+                            className="flex-1 flex flex-col items-center gap-1.5 py-2 rounded-xl text-[10px] transition-all"
+                            style={{ background: active ? 'rgba(251,191,36,0.12)' : 'rgba(255,255,255,0.03)', border: `1.5px solid ${active ? '#fbbf24' : 'rgba(255,255,255,0.06)'}`, color: active ? '#fbbf24' : '#64748b' }}
+                          >
+                            {/* Large preview: A♥ + A♦ */}
+                            <div className="flex gap-0.5">
+                              {(['H', 'D'] as const).map(suit => (
+                                <div key={suit} style={{ width: 22, height: 31, borderRadius: 3, background: 'linear-gradient(160deg,#fff 0%,#f8f8f8 100%)', border: '1px solid rgba(160,160,160,0.5)', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-start', padding: '2px 2px', overflow: 'hidden', flexShrink: 0 }}>
+                                  <span style={{ fontSize: 8, fontWeight: 900, color: s.suitColors[suit], lineHeight: 1 }}>A</span>
+                                  <span style={{ fontSize: 7, color: s.suitColors[suit], lineHeight: 1 }}>{suit === 'H' ? '♥' : '♦'}</span>
+                                </div>
+                              ))}
+                            </div>
+                            <span className="font-semibold">{id === 'classic' ? '2 Renk' : '4 Renk'}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {/* Additional styles */}
                     <div className="grid grid-cols-2 gap-1">
-                      {CARD_FACE_STYLES.map(s => (
-                        <button
-                          key={s.id}
-                          onClick={() => { storeFaceStyleId(s.id); setCardFaceStyleId(s.id); }}
-                          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[10px] transition-colors text-left"
-                          style={{
-                            background: cardFaceStyleId === s.id ? 'rgba(255,255,255,0.1)' : 'transparent',
-                            border: `1px solid ${cardFaceStyleId === s.id ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.05)'}`,
-                            color: cardFaceStyleId === s.id ? '#fff' : '#94a3b8',
-                          }}
-                        >
-                          {/* Mini card preview */}
-                          <span style={{ width: 14, height: 20, borderRadius: 2, background: '#fff', border: `1px solid ${s.suitColors['H']}40`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                            <span style={{ fontSize: 7, fontWeight: 900, color: s.suitColors['H'] }}>A♥</span>
-                          </span>
-                          <span>{s.name}</span>
-                          {cardFaceStyleId === s.id && <span className="ml-auto text-emerald-400 text-[9px]">✓</span>}
-                        </button>
-                      ))}
+                      {CARD_FACE_STYLES.filter(s => s.id !== 'classic' && s.id !== 'fourcolor').map(s => {
+                        const active = cardFaceStyleId === s.id;
+                        return (
+                          <button key={s.id} onClick={() => { storeFaceStyleId(s.id); setCardFaceStyleId(s.id); }}
+                            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[10px] transition-colors text-left"
+                            style={{ background: active ? 'rgba(255,255,255,0.1)' : 'transparent', border: `1px solid ${active ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.05)'}`, color: active ? '#fff' : '#94a3b8' }}
+                          >
+                            <span style={{ width: 18, height: 25, borderRadius: 2, background: '#fff', border: `1px solid ${s.suitColors['H']}40`, display: 'inline-flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                              <span style={{ fontSize: 7, fontWeight: 900, color: s.suitColors['H'], lineHeight: 1 }}>A</span>
+                              <span style={{ fontSize: 7, color: s.suitColors['H'], lineHeight: 1 }}>♥</span>
+                            </span>
+                            <span>{s.name}</span>
+                            {active && <span className="ml-auto text-emerald-400 text-[9px]">✓</span>}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -2633,21 +2655,22 @@ function GamePageInner() {
                   <div>
                     <p className="text-slate-600 text-[9px] font-semibold uppercase tracking-widest mb-2">Kart Arkası</p>
                     <div className="grid grid-cols-3 gap-1">
-                      {CARD_BACK_STYLES.map(s => (
-                        <button
-                          key={s.id}
-                          onClick={() => { storeBackStyleId(s.id); setCardBackStyleId(s.id); }}
-                          className="flex flex-col items-center gap-1 p-1.5 rounded-lg text-[10px] transition-colors"
-                          style={{
-                            background: cardBackStyleId === s.id ? 'rgba(255,255,255,0.1)' : 'transparent',
-                            border: `1px solid ${cardBackStyleId === s.id ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.05)'}`,
-                            color: cardBackStyleId === s.id ? '#fff' : '#94a3b8',
-                          }}
-                        >
-                          <span className="w-8 h-5 rounded border border-white/10" style={{ background: s.bg, borderColor: s.border }} />
-                          <span>{s.name}</span>
-                        </button>
-                      ))}
+                      {CARD_BACK_STYLES.map(s => {
+                        const active = cardBackStyleId === s.id;
+                        return (
+                          <button key={s.id} onClick={() => { storeBackStyleId(s.id); setCardBackStyleId(s.id); }}
+                            className="flex flex-col items-center gap-1 p-1.5 rounded-lg text-[10px] transition-all"
+                            style={{ background: active ? 'rgba(255,255,255,0.1)' : 'transparent', border: `1.5px solid ${active ? s.accentColor : 'rgba(255,255,255,0.05)'}`, color: active ? '#fff' : '#94a3b8' }}
+                          >
+                            {/* Card back preview with pattern */}
+                            <div style={{ width: 24, height: 33, borderRadius: 3, background: s.bg, border: `1px solid ${s.border}`, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', position: 'relative' }}>
+                              <div style={{ position: 'absolute', inset: 0, backgroundImage: [`repeating-linear-gradient(45deg, transparent, transparent 3px, ${s.patternColor} 3px, ${s.patternColor} 4px)`, `repeating-linear-gradient(-45deg, transparent, transparent 3px, ${s.patternColor} 3px, ${s.patternColor} 4px)`].join(',') }} />
+                              <div style={{ position: 'absolute', inset: 2, borderRadius: 2, border: `1px solid ${s.accentColor}` }} />
+                            </div>
+                            <span>{s.name}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
