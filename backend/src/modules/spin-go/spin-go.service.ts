@@ -275,7 +275,7 @@ export class SpinGoService {
       tournament.id,
       now.getTime(),
       true,
-      multiplier,
+      game.multiplier ?? 1,
       game.prizePool,
     );
 

@@ -101,7 +101,7 @@ export class AdminService {
       where: { status: { in: ['WAITING', 'PLAYING'] } },
       include: {
         host: { select: { username: true } },
-        players: {
+        roomPlayers: {
           select: {
             user: { select: { id: true, username: true, avatar: true } },
             chips: true,
@@ -117,12 +117,12 @@ export class AdminService {
       name: r.name,
       status: r.status,
       host: r.host.username,
-      playerCount: r.players.length,
+      playerCount: r.roomPlayers.length,
       maxPlayers: r.maxPlayers,
       smallBlind: r.smallBlind,
       bigBlind: r.bigBlind,
       gameType: r.gameType,
-      players: r.players.map(p => ({
+      players: r.roomPlayers.map(p => ({
         userId: p.user.id,
         username: p.user.username,
         avatar: p.user.avatar,
@@ -135,13 +135,13 @@ export class AdminService {
   async closeRoom(code: string) {
     const room = await this.prisma.room.findUnique({
       where: { code },
-      include: { players: { select: { userId: true, chips: true } } },
+      include: { roomPlayers: { select: { userId: true, chips: true } } },
     });
     if (!room) throw new NotFoundException('Room not found');
 
     // Return chips to all players
     await this.prisma.$transaction([
-      ...room.players.map(p =>
+      ...room.roomPlayers.map(p =>
         this.prisma.user.update({
           where: { id: p.userId },
           data: { chipBalance: { increment: p.chips } },
