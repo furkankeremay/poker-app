@@ -23,6 +23,7 @@ import {
 } from '../game/game-engine';
 import type { GameState, GamePlayer, PlayerAction, WinnerInfo } from '../game/game-engine';
 import type { Card } from '../game/deck';
+import { monteCarloEquity, insurancePremiumAndPayout } from '../game/equity-calculator';
 
 export interface PublicPlayer {
   userId: string;
@@ -100,6 +101,15 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     playerIds: string[];
     timer: ReturnType<typeof setTimeout>;
   }>();
+  // `roomCode:userId` → pending insurance promise resolver
+  private readonly pendingInsurance = new Map<string, {
+    resolve: (accepted: boolean) => void;
+    timer: ReturnType<typeof setTimeout>;
+    premium: number;
+    payout: number;
+  }>();
+  // roomCode → insurance payouts to apply after showdown
+  private readonly pendingInsurancePayouts = new Map<string, { userId: string; premium: number; payout: number }[]>();
 
   constructor(
     private readonly jwtService: JwtService,
@@ -242,6 +252,41 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       const prevPhase = state.phase;
       // Enable run-it-twice for non-tournament cash games
       if (!state.tournamentId) state.runItTwiceEnabled = true;
+
+      // --- Insurance: offer before board runs out ---
+      if (this.wouldTriggerRunout(state, userId, data.action, data.amount)) {
+        const nonFolded = state.players.filter(p => p.isActive && !p.isFolded);
+        if (nonFolded.length >= 2 && nonFolded.length <= 4 && state.communityCards.length < 5) {
+          const equities = monteCarloEquity(
+            nonFolded.map(p => p.holeCards),
+            state.communityCards,
+            [...state.deck],
+            state.gameType ?? 'holdem',
+            1000,
+          );
+          const payoutsForRoom: { userId: string; premium: number; payout: number }[] = [];
+          for (let i = 0; i < nonFolded.length; i++) {
+            const p = nonFolded[i];
+            const eq = equities[i];
+            if (eq >= 0.15 && eq <= 0.45 && !p.username.startsWith('Bot_')) {
+              const { premium, payout } = insurancePremiumAndPayout(eq, state.pot);
+              // Check player has enough chips in bankroll
+              const userRow = await this.prisma.user.findUnique({ where: { id: p.userId }, select: { chipBalance: true } });
+              if ((userRow?.chipBalance ?? 0) >= premium) {
+                const accepted = await this.offerInsurance(code, p.userId, eq, state.pot);
+                if (accepted) {
+                  await this.prisma.user.update({ where: { id: p.userId }, data: { chipBalance: { decrement: premium } } });
+                  payoutsForRoom.push({ userId: p.userId, premium, payout });
+                  this.server.to(`user:${p.userId}`).emit('insurance:accepted', { premium, payout });
+                }
+              }
+            }
+          }
+          if (payoutsForRoom.length > 0) this.pendingInsurancePayouts.set(code, payoutsForRoom);
+        }
+      }
+      // --- End Insurance ---
+
       const next = processAction(state, userId, data.action, data.amount);
       await this.redisState.saveGameState(code, next);
       this.server.to(`room:${code}`).emit('game:state', this.toPublicState(next));
@@ -429,6 +474,18 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     }
 
     this.server.to(`room:${code}`).emit('game:state', this.toPublicState(state));
+  }
+
+  @SubscribeMessage('insurance:respond')
+  handleInsuranceRespond(client: Socket, data: { roomCode: string; accept: boolean }) {
+    const code = (data?.roomCode ?? '').toUpperCase();
+    const userId = client.data.userId as string;
+    const key = `${code}:${userId}`;
+    const pending = this.pendingInsurance.get(key);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    this.pendingInsurance.delete(key);
+    pending.resolve(data.accept);
   }
 
   @SubscribeMessage('run-it-twice:respond')
@@ -1256,6 +1313,41 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
   // ── database persistence ─────────────────────────────────────────────────────
 
+  private wouldTriggerRunout(state: GameState, userId: string, action: PlayerAction, amount?: number): boolean {
+    if (action === 'fold') return false;
+    if (state.communityCards.length >= 5) return false;
+    try {
+      const s = JSON.parse(JSON.stringify(state)) as GameState;
+      s.runItTwiceEnabled = false;
+      const next = processAction(s, userId, action, amount);
+      return state.phase !== 'SHOWDOWN' && next.phase === 'SHOWDOWN' && !!next.winners;
+    } catch { return false; }
+  }
+
+  private async offerInsurance(
+    roomCode: string,
+    userId: string,
+    equity: number,
+    pot: number,
+  ): Promise<boolean> {
+    const { premium, payout } = insurancePremiumAndPayout(equity, pot);
+    const key = `${roomCode}:${userId}`;
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingInsurance.delete(key);
+        resolve(false);
+      }, 10_000);
+      this.pendingInsurance.set(key, { resolve, timer, premium, payout });
+      this.server.to(`user:${userId}`).emit('insurance:offer', {
+        equity: Math.round(equity * 100),
+        premium,
+        payout,
+        pot,
+        timeoutMs: 10_000,
+      });
+    });
+  }
+
   private async grantXP(userId: string, amount: number): Promise<void> {
     try {
       const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { xp: true, level: true } });
@@ -1396,6 +1488,25 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
             await this.grantXP(p.userId, xpAmount);
           })
       );
+      // --- Insurance payouts ---
+      const insurancePays = this.pendingInsurancePayouts.get(state.roomCode);
+      if (insurancePays) {
+        this.pendingInsurancePayouts.delete(state.roomCode);
+        for (const ins of insurancePays) {
+          const lost = !winnerIds.includes(ins.userId);
+          if (lost) {
+            await this.prisma.user.update({ where: { id: ins.userId }, data: { chipBalance: { increment: ins.payout } } });
+            this.server.to(`user:${ins.userId}`).emit('insurance:payout', { amount: ins.payout });
+            const insPlayer = state.players.find(p => p.userId === ins.userId);
+            this.server.to(`room:${state.roomCode}`).emit('chat:message', {
+              username: 'Sistem',
+              message: `🛡 ${insPlayer?.username ?? ins.userId} sigorta ödemesi aldı: +${ins.payout.toLocaleString()} 🪙`,
+              timestamp: new Date().toTimeString().slice(0, 5),
+              isSystem: true,
+            });
+          }
+        }
+      }
     } catch (err) {
       console.error('persistShowdownResult error:', err);
     }

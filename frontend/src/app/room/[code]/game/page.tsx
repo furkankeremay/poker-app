@@ -679,6 +679,9 @@ export default function GamePage() {
   const [achievementToasts, setAchievementToasts] = useState<{ id: string; type: string }[]>([]);
   const [bountyToasts, setBountyToasts] = useState<{ id: string; eliminatedUsername: string; amount: number }[]>([]);
   const [levelUpToast, setLevelUpToast] = useState<{ level: number; xp: number } | null>(null);
+  const [insuranceOffer, setInsuranceOffer] = useState<{ equity: number; premium: number; payout: number; pot: number; timeoutMs: number } | null>(null);
+  const [insuranceCountdown, setInsuranceCountdown] = useState(0);
+  const insuranceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [mutedUsers, setMutedUsers] = useState<Set<string>>(new Set());
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
   const [playerNotes, setPlayerNotes] = useState<Record<string, string>>({});
@@ -1047,6 +1050,29 @@ export default function GamePage() {
     socket.on('level:up', (data: { level: number; xp: number }) => {
       setLevelUpToast(data);
       setTimeout(() => setLevelUpToast(null), 5000);
+    });
+
+    socket.on('insurance:offer', (data: { equity: number; premium: number; payout: number; pot: number; timeoutMs: number }) => {
+      setInsuranceOffer(data);
+      setInsuranceCountdown(Math.ceil(data.timeoutMs / 1000));
+      if (insuranceTimerRef.current) clearInterval(insuranceTimerRef.current);
+      insuranceTimerRef.current = setInterval(() => {
+        setInsuranceCountdown(c => {
+          if (c <= 1) {
+            if (insuranceTimerRef.current) clearInterval(insuranceTimerRef.current);
+            setInsuranceOffer(null);
+            return 0;
+          }
+          return c - 1;
+        });
+      }, 1000);
+    });
+
+    socket.on('insurance:accepted', () => { /* premium already deducted server-side */ });
+    socket.on('insurance:payout', (data: { amount: number }) => {
+      const id = `ins-${Date.now()}`;
+      setBountyToasts(prev => [...prev, { id, eliminatedUsername: '', amount: data.amount }]);
+      setTimeout(() => setBountyToasts(prev => prev.filter(x => x.id !== id)), 5000);
     });
 
     socket.on('rabbit:result', (data: { communityCards?: Card[]; revealedCards?: Card[]; error?: string }) => {
@@ -1462,6 +1488,13 @@ export default function GamePage() {
     if (rabbitUsed) return;
     setRabbitUsed(true);
     socketRef.current?.emit('rabbit:hunt', { roomCode: code });
+  }
+
+  function handleInsuranceRespond(accept: boolean) {
+    if (!insuranceOffer) return;
+    setInsuranceOffer(null);
+    if (insuranceTimerRef.current) clearInterval(insuranceTimerRef.current);
+    socketRef.current?.emit('insurance:respond', { roomCode: code, accept });
   }
 
   function handleRitRespond(accept: boolean) {
@@ -3122,6 +3155,57 @@ export default function GamePage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* ── Insurance offer modal ───────────────────────────────────────────── */}
+      {insuranceOffer && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-[#0d1a10] border-2 border-blue-600/60 rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+            <div className="flex items-center gap-3 mb-4">
+              <span className="text-3xl">🛡</span>
+              <div>
+                <h3 className="text-white font-bold text-lg">Sigorta Teklifi</h3>
+                <p className="text-blue-300 text-sm">Kazanma ihtimalin: %{insuranceOffer.equity}</p>
+              </div>
+              <span className="ml-auto text-slate-400 text-sm font-mono">{insuranceCountdown}s</span>
+            </div>
+            <div className="bg-black/30 rounded-xl p-4 mb-4 space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-slate-400">Sigorta primi</span>
+                <span className="text-red-400 font-bold">-{insuranceOffer.premium.toLocaleString()} 🪙</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-slate-400">Kaybedersen geri alırsın</span>
+                <span className="text-green-400 font-bold">+{insuranceOffer.payout.toLocaleString()} 🪙</span>
+              </div>
+              <div className="border-t border-white/10 pt-2 flex justify-between text-xs text-slate-500">
+                <span>Pot</span>
+                <span>{insuranceOffer.pot.toLocaleString()} 🪙</span>
+              </div>
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => handleInsuranceRespond(true)}
+                className="flex-1 bg-blue-700 hover:bg-blue-600 text-white font-bold py-3 rounded-xl transition-colors"
+              >
+                Kabul Et
+              </button>
+              <button
+                onClick={() => handleInsuranceRespond(false)}
+                className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-3 rounded-xl transition-colors"
+              >
+                Reddet
+              </button>
+            </div>
+            {/* countdown bar */}
+            <div className="mt-3 h-1 bg-white/10 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-blue-500 rounded-full transition-all duration-1000"
+                style={{ width: `${(insuranceCountdown / Math.ceil((insuranceOffer.timeoutMs) / 1000)) * 100}%` }}
+              />
+            </div>
+          </div>
         </div>
       )}
 
