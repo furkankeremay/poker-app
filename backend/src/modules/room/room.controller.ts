@@ -184,6 +184,14 @@ export class RoomController {
     const result = await this.roomService.leave(user.userId, upperCode);
     void this.gameGateway.handlePlayerLeave(upperCode, user.userId);
     this.gameGateway.server?.to(`room:${upperCode}`).emit('player-left', { userId: user.userId });
+    // Notify next in waiting list that a seat is available
+    const nextUserId = await this.roomService.notifyNextInWaitingList(upperCode);
+    if (nextUserId) {
+      this.gameGateway.server?.to(`user:${nextUserId}`).emit('waiting-list:seat-available', {
+        roomCode: upperCode,
+        expiresAt: Date.now() + 30000,
+      });
+    }
     // If no humans remain, clear all bots so the table doesn't run bot-only forever
     const hasHumans = await this.roomService.hasHumanPlayers(upperCode);
     if (!hasHumans) void this.gameGateway.clearBotOnlyTable(upperCode);
@@ -213,6 +221,30 @@ export class RoomController {
     const result = await this.roomService.deleteRoom(code.toUpperCase());
     this.gameGateway.server?.to(`room:${code.toUpperCase()}`).emit('room-deleted', {});
     return result;
+  }
+
+  @Post(':code/waiting-list')
+  async joinWaitingList(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('code') code: string,
+  ) {
+    return this.roomService.joinWaitingList(user.userId, code.toUpperCase());
+  }
+
+  @Delete(':code/waiting-list')
+  async leaveWaitingList(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('code') code: string,
+  ) {
+    return this.roomService.leaveWaitingList(user.userId, code.toUpperCase());
+  }
+
+  @Get(':code/waiting-list')
+  async getWaitingList(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('code') code: string,
+  ) {
+    return this.roomService.getWaitingListInfo(code.toUpperCase(), user.userId);
   }
 
   @Get(':code/player-stats')

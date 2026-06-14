@@ -63,6 +63,7 @@ model User {
   notifications      AppNotification[]
   friendRequestsSent     Friendship[]  @relation("FriendRequests")
   friendRequestsReceived Friendship[]  @relation("FriendReceived")
+  waitingList            WaitingList[]
 }
 
 model PlayerStats {
@@ -93,9 +94,10 @@ model Room {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  host        User         @relation("RoomHost", fields: [hostId], references: [id])
+  host        User          @relation("RoomHost", fields: [hostId], references: [id])
   roomPlayers RoomPlayer[]
   games       Game[]
+  waitingList WaitingList[]
 }
 
 model RoomPlayer {
@@ -248,4 +250,18 @@ model GamePlayer {
   user User @relation(fields: [userId], references: [id])
 
   @@unique([gameId, userId])
+}
+
+model WaitingList {
+  id        String   @id @default(uuid())
+  roomId    String
+  userId    String
+  position  Int
+  createdAt DateTime @default(now())
+
+  room Room @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([roomId, userId])
+  @@index([roomId])
 }

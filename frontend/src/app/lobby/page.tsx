@@ -39,6 +39,7 @@ interface RoomListing {
   playerCount: number;
   hostUsername: string;
   isSeatedHere: boolean;
+  waitingCount?: number;
 }
 
 interface UserStats {
@@ -2118,10 +2119,12 @@ function RoomCard({ room, isAdmin, deleting, onView, onDelete }: {
               'flex-1 py-2 rounded-lg text-sm font-semibold transition-colors',
               room.isSeatedHere
                 ? 'bg-amber-700 hover:bg-amber-600 active:bg-amber-800 text-white'
-                : 'bg-[#1f6feb] hover:bg-[#388bfd] active:bg-[#1f6feb]/80 text-white',
+                : isFull
+                  ? 'bg-slate-800 hover:bg-slate-700 active:bg-slate-800 text-slate-300'
+                  : 'bg-[#1f6feb] hover:bg-[#388bfd] active:bg-[#1f6feb]/80 text-white',
             ].join(' ')}
           >
-            {room.isSeatedHere ? '↩ Masaya Dön' : 'Masayı Aç'}
+            {room.isSeatedHere ? '↩ Masaya Dön' : isFull ? `⏳ Bekleme Listesi${room.waitingCount ? ` (${room.waitingCount})` : ''}` : 'Masayı Aç'}
           </button>
           {isAdmin && (
             <button
@@ -2172,15 +2175,18 @@ function ListRoomRow({ room, isAdmin, deleting, onView, onDelete }: {
             <div key={i} className={`w-1.5 h-1.5 rounded-full ${i < room.playerCount ? (isFull ? 'bg-red-400' : 'bg-green-400') : 'bg-[#30363d]'}`} />
           ))}
         </div>
+        {isFull && (room.waitingCount ?? 0) > 0 && (
+          <p className="text-amber-500 text-[9px] mt-0.5">⏳ {room.waitingCount} bekliyor</p>
+        )}
       </div>
       <div className="text-center text-slate-400 text-xs font-mono">{room.smallBlind}/{room.bigBlind}</div>
       <div className="text-center text-slate-500 text-xs">{(room.bigBlind * 20).toLocaleString()}–{(room.bigBlind * 100).toLocaleString()}</div>
       <div className="flex items-center gap-1.5 pl-2" onClick={e => e.stopPropagation()}>
         <button
           onClick={onView}
-          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${room.isSeatedHere ? 'bg-amber-700 hover:bg-amber-600 text-white' : 'bg-[#1f6feb] hover:bg-[#388bfd] text-white'}`}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${room.isSeatedHere ? 'bg-amber-700 hover:bg-amber-600 text-white' : isFull ? 'bg-slate-800 hover:bg-slate-700 text-slate-300' : 'bg-[#1f6feb] hover:bg-[#388bfd] text-white'}`}
         >
-          {room.isSeatedHere ? '↩ Dön' : 'Gir'}
+          {room.isSeatedHere ? '↩ Dön' : isFull ? '⏳ Liste' : 'Gir'}
         </button>
         {isAdmin && (
           <button

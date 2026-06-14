@@ -766,6 +766,11 @@ function GamePageInner() {
   const [goalInput, setGoalInput] = useState('');
   const [floatingReactions, setFloatingReactions] = useState<{ id: string; userId: string; emoji: string }[]>([]);
   const reactionCooldownRef = useRef(0);
+  const [waitingListPos, setWaitingListPos] = useState<number | null>(null);
+  const [seatAvailablePopup, setSeatAvailablePopup] = useState<{ roomCode: string; expiresAt: number } | null>(null);
+  const seatAvailableTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [seatAvailableSecsLeft, setSeatAvailableSecsLeft] = useState(30);
+  const [joiningFromWaitList, setJoiningFromWaitList] = useState(false);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -831,9 +836,17 @@ function GamePageInner() {
   useEffect(() => {
     if (!token || !code) return;
     api.get<Room>(`/rooms/${code}`)
-      .then(({ data }) => { setRoomMaxPlayers(data.maxPlayers); setRoomId(data.id); })
+      .then(({ data }) => {
+        setRoomMaxPlayers(data.maxPlayers);
+        setRoomId(data.id);
+        if (data.roomPlayers.length >= data.maxPlayers && user) {
+          api.get<{ myPosition: number | null }>(`/rooms/${code}/waiting-list`)
+            .then(r => { if (r.data.myPosition !== null) setWaitingListPos(r.data.myPosition); })
+            .catch(() => {});
+        }
+      })
       .catch(() => {});
-  }, [token, code]);
+  }, [token, code]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── poll room state while in waiting mode ──────────────────────────────────
   useEffect(() => {
@@ -1254,6 +1267,11 @@ function GamePageInner() {
       setTimeout(() => setFloatingReactions(prev => prev.filter(r => r.id !== id)), 2000);
     });
 
+    socket.on('waiting-list:seat-available', (data: { roomCode: string; expiresAt: number }) => {
+      setSeatAvailablePopup(data);
+      setSeatAvailableSecsLeft(Math.ceil((data.expiresAt - Date.now()) / 1000));
+    });
+
     return () => {
       socket.disconnect();
       showdownTimers.current.forEach(clearTimeout);
@@ -1276,6 +1294,24 @@ function GamePageInner() {
     setRaiseInputStr(formatBB(initial, gameState.bigBlind));
     setSelectedPreset(null);
   }, [gameState?.currentBet, gameState?.minRaise, user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── seat-available countdown ──────────────────────────────────────────────
+  useEffect(() => {
+    if (!seatAvailablePopup) {
+      if (seatAvailableTimerRef.current) clearInterval(seatAvailableTimerRef.current);
+      return;
+    }
+    seatAvailableTimerRef.current = setInterval(() => {
+      const secsLeft = Math.ceil((seatAvailablePopup.expiresAt - Date.now()) / 1000);
+      if (secsLeft <= 0) {
+        setSeatAvailablePopup(null);
+        clearInterval(seatAvailableTimerRef.current!);
+      } else {
+        setSeatAvailableSecsLeft(secsLeft);
+      }
+    }, 500);
+    return () => { if (seatAvailableTimerRef.current) clearInterval(seatAvailableTimerRef.current); };
+  }, [seatAvailablePopup]);
 
   // ── auto-fire pending pre-action when it becomes our turn ─────────────────
   useEffect(() => {
@@ -1830,8 +1866,34 @@ function GamePageInner() {
             ) : (
               <>
                 <p className="text-slate-600 text-xs whitespace-nowrap">
-                  {playerCount > 0 ? `${playerCount} oyuncu oturdu — katılmak için boş bir koltuk seçin` : 'Oturmak için boş bir koltuk seçin'}
+                  {isFull
+                    ? `Masa dolu (${playerCount}/${waitingRoom.maxPlayers})`
+                    : playerCount > 0 ? `${playerCount} oyuncu oturdu — katılmak için boş bir koltuk seçin` : 'Oturmak için boş bir koltuk seçin'}
                 </p>
+                {isFull && (
+                  waitingListPos !== null ? (
+                    <div className="flex flex-col items-center gap-1">
+                      <p className="text-amber-400 text-xs font-semibold">⏳ Bekleme listesi #{waitingListPos}</p>
+                      <button
+                        onClick={async () => {
+                          try { await api.delete(`/rooms/${code.toUpperCase()}/waiting-list`); setWaitingListPos(null); }
+                          catch { /* ignore */ }
+                        }}
+                        className="text-slate-500 hover:text-red-400 text-xs underline transition-colors"
+                      >Listeden Çıkar</button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={async () => {
+                        try {
+                          const { data } = await api.post<{ position: number }>(`/rooms/${code.toUpperCase()}/waiting-list`);
+                          setWaitingListPos(data.position);
+                        } catch { /* ignore */ }
+                      }}
+                      className="px-5 py-2 rounded-xl text-sm font-semibold border border-amber-800/50 text-amber-400 hover:bg-amber-950/30 transition-colors"
+                    >⏳ Bekleme Listesine Gir</button>
+                  )
+                )}
                 {isAdmin && !isFull && (
                   <button onClick={handleAddBot} disabled={addingBot}
                     className="px-4 py-2 rounded-xl text-sm font-semibold border border-amber-800/50 text-amber-400 hover:bg-amber-950/30 transition-colors disabled:opacity-50">
@@ -3331,6 +3393,50 @@ function GamePageInner() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* ── Seat-available popup ─────────────────────────────────────────────── */}
+      {seatAvailablePopup && (
+        <div className="fixed z-[70] inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0d1117] border border-amber-700/50 rounded-2xl shadow-2xl w-80 overflow-hidden">
+            <div className="h-1 bg-gradient-to-r from-amber-600 via-yellow-400 to-amber-600" />
+            <div className="px-6 py-5 flex flex-col items-center gap-4 text-center">
+              <div className="w-14 h-14 rounded-full bg-amber-900/30 border border-amber-700/50 flex items-center justify-center text-3xl">⏳</div>
+              <div>
+                <p className="text-white font-bold text-base">Koltuk Müsait!</p>
+                <p className="text-slate-400 text-sm mt-1">
+                  {seatAvailablePopup.roomCode} masasında bir koltuk açıldı.
+                </p>
+                <p className="text-amber-400 text-2xl font-bold mt-2 tabular-nums">{seatAvailableSecsLeft}s</p>
+              </div>
+              <div className="flex gap-3 w-full">
+                <button
+                  disabled={joiningFromWaitList}
+                  onClick={async () => {
+                    setJoiningFromWaitList(true);
+                    try {
+                      await api.delete(`/rooms/${seatAvailablePopup.roomCode}/waiting-list`);
+                      setWaitingListPos(null);
+                      setSeatAvailablePopup(null);
+                      router.push(`/room/${seatAvailablePopup.roomCode}/game`);
+                    } finally { setJoiningFromWaitList(false); }
+                  }}
+                  className="flex-1 py-2.5 rounded-xl text-sm font-bold bg-amber-600 hover:bg-amber-500 text-white transition-colors disabled:opacity-60"
+                >
+                  {joiningFromWaitList ? 'Oturuluyor…' : 'Otur'}
+                </button>
+                <button
+                  onClick={async () => {
+                    try { await api.delete(`/rooms/${seatAvailablePopup.roomCode}/waiting-list`); } catch { /* ignore */ }
+                    setWaitingListPos(null);
+                    setSeatAvailablePopup(null);
+                  }}
+                  className="flex-1 py-2.5 rounded-xl text-sm font-semibold border border-[#30363d] text-slate-400 hover:text-slate-200 hover:border-slate-500 transition-colors"
+                >Reddet</button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

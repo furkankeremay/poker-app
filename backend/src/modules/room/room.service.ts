@@ -244,7 +244,7 @@ export class RoomService {
       id: string; code: string; name: string; status: string;
       gameType: string; speed: string; smallBlind: number; bigBlind: number;
       maxPlayers: number; playerCount: number; hostUsername: string;
-      playerIds: string[];
+      playerIds: string[]; waitingCount: number;
     };
 
     const cached = await this.redisState.getRaw(CACHE_KEY);
@@ -254,6 +254,7 @@ export class RoomService {
         ...r,
         playerIds: undefined,
         isSeatedHere: userId ? r.playerIds.includes(userId) : false,
+        waitingCount: r.waitingCount,
       }));
     }
 
@@ -263,6 +264,7 @@ export class RoomService {
       include: {
         host: { select: { username: true } },
         roomPlayers: { select: { userId: true } },
+        waitingList: { select: { id: true } },
       },
     });
     const base: CachedRoom[] = rooms.map(r => ({
@@ -278,6 +280,7 @@ export class RoomService {
       playerCount: r.roomPlayers.length,
       hostUsername: r.host.username,
       playerIds: r.roomPlayers.map(p => p.userId),
+      waitingCount: r.waitingList.length,
     }));
     await this.redisState.setRaw(CACHE_KEY, JSON.stringify(base), CACHE_TTL);
     return base.map(r => ({
@@ -498,6 +501,86 @@ export class RoomService {
         chipDelta: p.chipDelta,
       })),
     }));
+  }
+
+  async joinWaitingList(userId: string, code: string): Promise<{ position: number; total: number }> {
+    const room = await this.prisma.room.findUnique({
+      where: { code },
+      include: { roomPlayers: true },
+    });
+    if (!room) throw new NotFoundException('Room not found');
+
+    const alreadySeated = room.roomPlayers.some(p => p.userId === userId);
+    if (alreadySeated) throw new BadRequestException('Already seated at this table');
+
+    const existing = await this.prisma.waitingList.findUnique({
+      where: { roomId_userId: { roomId: room.id, userId } },
+    });
+    if (existing) return { position: existing.position, total: await this.prisma.waitingList.count({ where: { roomId: room.id } }) };
+
+    const total = await this.prisma.waitingList.count({ where: { roomId: room.id } });
+    const entry = await this.prisma.waitingList.create({
+      data: { roomId: room.id, userId, position: total + 1 },
+    });
+    return { position: entry.position, total: total + 1 };
+  }
+
+  async leaveWaitingList(userId: string, code: string): Promise<{ success: boolean }> {
+    const room = await this.prisma.room.findUnique({ where: { code } });
+    if (!room) throw new NotFoundException('Room not found');
+
+    const entry = await this.prisma.waitingList.findUnique({
+      where: { roomId_userId: { roomId: room.id, userId } },
+    });
+    if (!entry) return { success: true };
+
+    await this.prisma.waitingList.delete({ where: { id: entry.id } });
+
+    // Re-number remaining entries
+    const remaining = await this.prisma.waitingList.findMany({
+      where: { roomId: room.id },
+      orderBy: { position: 'asc' },
+    });
+    for (let i = 0; i < remaining.length; i++) {
+      await this.prisma.waitingList.update({
+        where: { id: remaining[i].id },
+        data: { position: i + 1 },
+      });
+    }
+
+    return { success: true };
+  }
+
+  async getWaitingListInfo(code: string, userId?: string) {
+    const room = await this.prisma.room.findUnique({ where: { code } });
+    if (!room) throw new NotFoundException('Room not found');
+
+    const list = await this.prisma.waitingList.findMany({
+      where: { roomId: room.id },
+      orderBy: { position: 'asc' },
+      include: { user: { select: { username: true, avatar: true } } },
+    });
+
+    const myPosition = userId ? (list.find(e => e.userId === userId)?.position ?? null) : null;
+
+    return {
+      total: list.length,
+      myPosition,
+      entries: list.map(e => ({ position: e.position, username: e.user.username, avatar: e.user.avatar })),
+    };
+  }
+
+  async notifyNextInWaitingList(roomCode: string): Promise<string | null> {
+    const room = await this.prisma.room.findUnique({ where: { code: roomCode } });
+    if (!room) return null;
+
+    const first = await this.prisma.waitingList.findFirst({
+      where: { roomId: room.id },
+      orderBy: { position: 'asc' },
+    });
+    if (!first) return null;
+
+    return first.userId;
   }
 
   async getMyTables(userId: string) {
