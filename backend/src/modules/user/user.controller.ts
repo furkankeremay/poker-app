@@ -78,4 +78,9 @@ export class UserController {
   ) {
     return this.userService.bonusChips(user.userId, phrase ?? '');
   }
+
+  @Get('balance-history')
+  getBalanceHistory(@CurrentUser() user: AuthenticatedUser) {
+    return this.userService.getBalanceHistory(user.userId);
+  }
 }

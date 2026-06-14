@@ -124,6 +124,86 @@ function CardBack({ small = false }: { small?: boolean }) {
 
 const AVATARS = ['🦁','🐯','🦊','🐺','🦝','🐸','🦅','🐙','🦈','🐲','🎩','👑','🤖','👾','🎭','🃏'];
 
+function BalanceChart({ data }: { data: { date: string; balance: number }[] }) {
+  if (data.length < 2) {
+    return (
+      <div className="bg-[#0d1117] border border-[#1a3320] rounded-xl p-4 flex items-center justify-center h-32">
+        <p className="text-slate-600 text-xs">Grafik için en az 2 günlük veri gerekli</p>
+      </div>
+    );
+  }
+
+  const W = 400, H = 120, PAD = { top: 12, right: 8, bottom: 24, left: 56 };
+  const chartW = W - PAD.left - PAD.right;
+  const chartH = H - PAD.top - PAD.bottom;
+
+  const balances = data.map(d => d.balance);
+  const minB = Math.min(...balances);
+  const maxB = Math.max(...balances);
+  const range = maxB - minB || 1;
+
+  const xScale = (i: number) => PAD.left + (i / (data.length - 1)) * chartW;
+  const yScale = (b: number) => PAD.top + chartH - ((b - minB) / range) * chartH;
+
+  const points = data.map((d, i) => ({ x: xScale(i), y: yScale(d.balance) }));
+  const linePath = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  const areaPath = `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${(PAD.top + chartH).toFixed(1)} L ${points[0].x.toFixed(1)} ${(PAD.top + chartH).toFixed(1)} Z`;
+
+  // X-axis labels: show first, middle, last
+  const labelIndices = [0, Math.floor((data.length - 1) / 2), data.length - 1];
+  const formatDate = (s: string) => {
+    const d = new Date(s);
+    return `${d.getDate()}/${d.getMonth() + 1}`;
+  };
+
+  // Y-axis labels: min, max
+  const formatK = (n: number) => n >= 1000 ? `${(n / 1000).toFixed(0)}k` : `${n}`;
+
+  const changeColor = data[data.length - 1].balance >= data[0].balance ? '#f59e0b' : '#ef4444';
+
+  return (
+    <div className="bg-[#0d1117] border border-[#1a3320] rounded-xl p-3">
+      <div className="flex items-center justify-between mb-2">
+        <p className="text-slate-400 text-xs font-semibold">30 Günlük Çip Geçmişi</p>
+        <div className="text-right">
+          <span className={`text-xs font-mono font-semibold ${changeColor === '#f59e0b' ? 'text-amber-400' : 'text-red-400'}`}>
+            {data[data.length - 1].balance >= data[0].balance ? '+' : ''}
+            {(data[data.length - 1].balance - data[0].balance).toLocaleString()} 🪙
+          </span>
+          <span className="text-slate-600 text-[10px] ml-1">30g</span>
+        </div>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ height: 120 }}>
+        <defs>
+          <linearGradient id="balanceArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={changeColor} stopOpacity="0.3" />
+            <stop offset="100%" stopColor={changeColor} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {/* Grid lines */}
+        {[0, 0.5, 1].map(t => (
+          <line key={t} x1={PAD.left} x2={W - PAD.right} y1={PAD.top + chartH * (1 - t)} y2={PAD.top + chartH * (1 - t)}
+            stroke="#1a3320" strokeWidth="1" />
+        ))}
+        {/* Area fill */}
+        <path d={areaPath} fill="url(#balanceArea)" />
+        {/* Line */}
+        <path d={linePath} fill="none" stroke={changeColor} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        {/* Current value dot */}
+        <circle cx={points[points.length - 1].x} cy={points[points.length - 1].y} r="3" fill={changeColor} />
+        {/* Y-axis labels */}
+        {[{ b: maxB, y: PAD.top }, { b: minB, y: PAD.top + chartH }].map(({ b, y }) => (
+          <text key={b} x={PAD.left - 4} y={y + 4} textAnchor="end" fill="#64748b" fontSize="9">{formatK(b)}</text>
+        ))}
+        {/* X-axis labels */}
+        {labelIndices.map(i => (
+          <text key={i} x={xScale(i)} y={H - 4} textAnchor="middle" fill="#64748b" fontSize="9">{formatDate(data[i].date)}</text>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 export default function ProfilePage() {
   const router = useRouter();
   const { user, token, setAuth } = useAuthStore();
@@ -144,6 +224,7 @@ export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState<'stats' | 'achievements' | 'history' | 'tournaments'>('stats');
   const [tournamentHistory, setTournamentHistory] = useState<TournamentHistoryData | null>(null);
   const [replayHandId, setReplayHandId] = useState<string | null>(null);
+  const [balanceHistory, setBalanceHistory] = useState<{ date: string; balance: number }[]>([]);
   const [referralCopied, setReferralCopied] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
 
@@ -160,6 +241,13 @@ export default function ProfilePage() {
   useEffect(() => {
     if (token) void fetchProfile();
   }, [token, fetchProfile]);
+
+  useEffect(() => {
+    if (!token) return;
+    api.get<{ date: string; balance: number }[]>('/user/balance-history')
+      .then(r => setBalanceHistory(r.data))
+      .catch(() => {});
+  }, [token]);
 
   useEffect(() => {
     if (activeTab === 'tournaments' && token && !tournamentHistory) {
@@ -409,23 +497,26 @@ export default function ProfilePage() {
 
         {/* Stats */}
         {activeTab === 'stats' && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {[
-              { label: 'El Sayısı',    value: profile.stats.handsPlayed.toLocaleString(), sub: 'toplam' },
-              { label: 'Galibiyet',    value: `${profile.stats.winRate}%`, sub: `${profile.stats.winCount} el` },
-              { label: 'Net Kâr/Zarar', value: `${netProfit >= 0 ? '+' : ''}${netProfit.toLocaleString()} 🪙`, sub: netProfit >= 0 ? 'kâr' : 'zarar', positive: netProfit >= 0 },
-              { label: 'Toplam Kazanç', value: `${profile.stats.totalWon.toLocaleString()} 🪙`, sub: 'çip kazandı' },
-              { label: 'En Büyük Pot', value: `${profile.stats.biggestPot.toLocaleString()} 🪙`, sub: 'tek pot' },
-              { label: 'VPIP / PFR',   value: `${profile.stats.vpip}% / ${profile.stats.pfr}%`, sub: 'agresiflik' },
-            ].map(({ label, value, sub, positive }) => (
-              <div key={label} className="bg-[#0d1a10] border border-[#1a3320] rounded-xl p-4">
-                <p className="text-slate-500 text-xs mb-1">{label}</p>
-                <p className={`font-bold text-base truncate ${positive === false ? 'text-red-400' : positive ? 'text-green-400' : 'text-white'}`}>
-                  {value}
-                </p>
-                <p className="text-slate-600 text-xs mt-0.5">{sub}</p>
-              </div>
-            ))}
+          <div className="space-y-4">
+            {balanceHistory.length > 0 && <BalanceChart data={balanceHistory} />}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {[
+                { label: 'El Sayısı',    value: profile.stats.handsPlayed.toLocaleString(), sub: 'toplam' },
+                { label: 'Galibiyet',    value: `${profile.stats.winRate}%`, sub: `${profile.stats.winCount} el` },
+                { label: 'Net Kâr/Zarar', value: `${netProfit >= 0 ? '+' : ''}${netProfit.toLocaleString()} 🪙`, sub: netProfit >= 0 ? 'kâr' : 'zarar', positive: netProfit >= 0 },
+                { label: 'Toplam Kazanç', value: `${profile.stats.totalWon.toLocaleString()} 🪙`, sub: 'çip kazandı' },
+                { label: 'En Büyük Pot', value: `${profile.stats.biggestPot.toLocaleString()} 🪙`, sub: 'tek pot' },
+                { label: 'VPIP / PFR',   value: `${profile.stats.vpip}% / ${profile.stats.pfr}%`, sub: 'agresiflik' },
+              ].map(({ label, value, sub, positive }) => (
+                <div key={label} className="bg-[#0d1a10] border border-[#1a3320] rounded-xl p-4">
+                  <p className="text-slate-500 text-xs mb-1">{label}</p>
+                  <p className={`font-bold text-base truncate ${positive === false ? 'text-red-400' : positive ? 'text-green-400' : 'text-white'}`}>
+                    {value}
+                  </p>
+                  <p className="text-slate-600 text-xs mt-0.5">{sub}</p>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

@@ -1,14 +1,56 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { getLevelFromXP, getXPForNextLevel, XP_DAILY_LOGIN } from './xp.utils';
 
 @Injectable()
-export class UserService {
+export class UserService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificationService: NotificationService,
   ) {}
+
+  onModuleInit() {
+    // Take a snapshot immediately (catches the case where the server restarts after midnight)
+    void this.takeDailySnapshot();
+    // Schedule at midnight
+    const now = new Date();
+    const tomorrow = new Date(now);
+    tomorrow.setHours(24, 0, 0, 0);
+    const msUntilMidnight = tomorrow.getTime() - now.getTime();
+    setTimeout(() => {
+      void this.takeDailySnapshot();
+      setInterval(() => void this.takeDailySnapshot(), 24 * 60 * 60 * 1000);
+    }, msUntilMidnight);
+  }
+
+  async takeDailySnapshot() {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const users = await this.prisma.user.findMany({ select: { id: true, chipBalance: true } });
+    for (const u of users) {
+      await this.prisma.dailyBalance.upsert({
+        where: { userId_date: { userId: u.id, date: today } },
+        update: {},
+        create: { userId: u.id, date: today, balance: u.chipBalance },
+      });
+    }
+  }
+
+  async getBalanceHistory(userId: string) {
+    const since = new Date();
+    since.setDate(since.getDate() - 29);
+    since.setHours(0, 0, 0, 0);
+    const rows = await this.prisma.dailyBalance.findMany({
+      where: { userId, date: { gte: since } },
+      orderBy: { date: 'asc' },
+      select: { date: true, balance: true },
+    });
+    return rows.map(r => ({
+      date: r.date.toISOString().slice(0, 10),
+      balance: r.balance,
+    }));
+  }
 
   async addXP(userId: string, amount: number): Promise<{ xp: number; level: number; leveledUp: boolean }> {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { xp: true, level: true } });

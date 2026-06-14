@@ -64,6 +64,19 @@ model User {
   friendRequestsSent     Friendship[]  @relation("FriendRequests")
   friendRequestsReceived Friendship[]  @relation("FriendReceived")
   waitingList            WaitingList[]
+  dailyBalances          DailyBalance[]
+}
+
+model DailyBalance {
+  id      String   @id @default(uuid())
+  userId  String
+  date    DateTime @db.Date
+  balance Int
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId])
 }
 
 model PlayerStats {
