@@ -129,7 +129,10 @@ export class AuthService {
   }
 
   async updateProfile(userId: string, avatar: string) {
-    if (!AVATARS.includes(avatar)) {
+    const isEmoji = AVATARS.includes(avatar);
+    // Accept base64 PNG/JPEG/WebP data URLs up to ~300KB base64 (~220KB raw)
+    const isCustomImage = /^data:image\/(png|jpeg|webp);base64,/.test(avatar) && avatar.length <= 400_000;
+    if (!isEmoji && !isCustomImage) {
       throw new ConflictException('Invalid avatar');
     }
     const user = await this.prisma.user.update({

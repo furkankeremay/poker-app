@@ -369,7 +369,7 @@ function PlayerSeat({
 
         {/* Avatar bg */}
         <div
-          className={`w-full h-full rounded-full flex items-center justify-center text-2xl leading-none ${player.isAllIn ? 'allin-pulse' : ''}`}
+          className={`w-full h-full rounded-full flex items-center justify-center text-2xl leading-none overflow-hidden ${player.isAllIn ? 'allin-pulse' : ''}`}
           style={{
             background: 'radial-gradient(circle at 38% 32%, #1e293b 0%, #0d1520 100%)',
             border: `2px solid ${ringColor}`,
@@ -377,7 +377,10 @@ function PlayerSeat({
             transition: 'box-shadow 0.3s ease',
           }}
         >
-          {avatar}
+          {avatar.startsWith('data:image')
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img src={avatar} alt="" className="w-full h-full object-cover" />
+            : avatar}
           {/* Action flash overlay — triggers on each new actionBadge */}
           {actionBadge && (
             <div

@@ -139,6 +139,8 @@ export default function ProfilePage() {
   const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [pendingAvatar, setPendingAvatar] = useState('');
   const [savingAvatar, setSavingAvatar] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const uploadInputRef = useRef<HTMLInputElement>(null);
   const [activeTab, setActiveTab] = useState<'stats' | 'achievements' | 'history' | 'tournaments'>('stats');
   const [tournamentHistory, setTournamentHistory] = useState<TournamentHistoryData | null>(null);
   const [replayHandId, setReplayHandId] = useState<string | null>(null);
@@ -189,6 +191,29 @@ export default function ProfilePage() {
       if (user && token) setAuth({ ...user, chipBalance: data.chipBalance }, token);
       setProfile(p => p ? { ...p, chipBalance: data.chipBalance, loginStreak: data.streak, dailyBonusAvailable: false } : p);
     } catch { /* ignore */ } finally { setClaimingBonus(false); }
+  }
+
+  function handleImageFile(file: File) {
+    setUploadError('');
+    if (!file.type.match(/^image\/(jpeg|png|webp)$/)) { setUploadError('Sadece JPG, PNG veya WebP.'); return; }
+    if (file.size > 2 * 1024 * 1024) { setUploadError('Maksimum dosya boyutu 2MB.'); return; }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const src = e.target?.result as string;
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 200; canvas.height = 200;
+        const ctx = canvas.getContext('2d')!;
+        // Center-crop to square then scale to 200×200
+        const size = Math.min(img.width, img.height);
+        const sx = (img.width - size) / 2, sy = (img.height - size) / 2;
+        ctx.drawImage(img, sx, sy, size, size, 0, 0, 200, 200);
+        setPendingAvatar(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
   }
 
   async function handleSaveAvatar() {
@@ -249,10 +274,13 @@ export default function ProfilePage() {
         <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-5 flex items-center gap-5">
           {/* Avatar */}
           <button
-            onClick={() => { setPendingAvatar(profile.avatar); setShowAvatarPicker(true); }}
-            className="relative shrink-0 w-16 h-16 rounded-full bg-[#101e13] border-2 border-green-700/60 flex items-center justify-center text-4xl hover:border-green-500 transition-colors group"
+            onClick={() => { setPendingAvatar(profile.avatar); setShowAvatarPicker(true); setUploadError(''); }}
+            className="relative shrink-0 w-16 h-16 rounded-full bg-[#101e13] border-2 border-green-700/60 flex items-center justify-center text-4xl hover:border-green-500 transition-colors group overflow-hidden"
           >
-            {profile.avatar}
+            {profile.avatar.startsWith('data:image')
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={profile.avatar} alt="avatar" className="w-full h-full object-cover" />
+              : profile.avatar}
             <span className="absolute inset-0 rounded-full bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-xs text-white font-semibold">Değiştir</span>
           </button>
 
@@ -546,12 +574,44 @@ export default function ProfilePage() {
       {/* Avatar picker modal */}
       {showAvatarPicker && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-40"
-          onClick={e => { if (e.target === e.currentTarget) setShowAvatarPicker(false); }}>
+          onClick={e => { if (e.target === e.currentTarget) { setShowAvatarPicker(false); setUploadError(''); } }}>
           <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-5 w-full max-w-sm shadow-2xl">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-white font-bold">Avatar Seç</h3>
-              <button onClick={() => setShowAvatarPicker(false)} className="text-slate-500 hover:text-slate-300 text-xl leading-none">✕</button>
+              <button onClick={() => { setShowAvatarPicker(false); setUploadError(''); }} className="text-slate-500 hover:text-slate-300 text-xl leading-none">✕</button>
             </div>
+
+            {/* Custom image upload */}
+            <div className="mb-4">
+              <input
+                ref={uploadInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={e => { const f = e.target.files?.[0]; if (f) handleImageFile(f); e.target.value = ''; }}
+              />
+              <button
+                onClick={() => uploadInputRef.current?.click()}
+                className="w-full border border-dashed border-slate-600 hover:border-green-600 text-slate-400 hover:text-green-400 rounded-xl py-3 text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+              >
+                📷 Fotoğraf Yükle <span className="text-slate-600 text-xs font-normal">(JPG/PNG/WebP, max 2MB)</span>
+              </button>
+              {uploadError && <p className="text-red-400 text-xs mt-1 text-center">{uploadError}</p>}
+              {pendingAvatar.startsWith('data:image') && (
+                <div className="mt-3 flex justify-center">
+                  <div className="relative">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={pendingAvatar} alt="Önizleme" className="w-20 h-20 rounded-full object-cover border-2 border-green-500" />
+                    <button
+                      onClick={() => setPendingAvatar('')}
+                      className="absolute -top-1 -right-1 w-5 h-5 bg-red-600 rounded-full text-white text-xs flex items-center justify-center"
+                    >✕</button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <p className="text-slate-600 text-xs text-center mb-3">— veya emoji seç —</p>
             <div className="grid grid-cols-4 gap-3">
               {AVATARS.map(av => (
                 <button
