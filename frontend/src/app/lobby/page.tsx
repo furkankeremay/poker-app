@@ -237,6 +237,7 @@ export default function LobbyPage() {
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [tournamentsLoading, setTournamentsLoading] = useState(false);
   const [registeringId, setRegisteringId] = useState<string | null>(null);
+  const [tournamentFilter, setTournamentFilter] = useState<'all' | 'normal' | 'mystery_bounty' | 'sit_and_go' | 'knockout'>('all');
   const [spinGoSlots, setSpinGoSlots] = useState<SpinGoSlot[]>([]);
   const [spinGoLoading, setSpinGoLoading] = useState(false);
   const [joinedSpinGo, setJoinedSpinGo] = useState<{ spinGoId: string; buyIn: number } | null>(null);
@@ -973,8 +974,14 @@ export default function LobbyPage() {
             </div>
           ) : activeTab === 'tournaments' ? (
             (() => {
-              const sitAndGoTournaments = tournaments.filter(t => t.tournamentType === 'sit_and_go');
-              const regularTournaments = tournaments.filter(t => t.tournamentType !== 'sit_and_go');
+              const filteredT = tournamentFilter === 'all'
+                ? tournaments
+                : tournamentFilter === 'normal'
+                  ? tournaments.filter(t => !['mystery_bounty', 'sit_and_go', 'knockout'].includes(t.tournamentType))
+                  : tournaments.filter(t => t.tournamentType === tournamentFilter);
+              const featuredT = [...tournaments]
+                .filter(t => t.status !== 'finished')
+                .sort((a, b) => (b.prizePool || b.registeredCount) - (a.prizePool || a.registeredCount))[0];
               if (tournaments.length === 0 && !tournamentsLoading) {
                 return (
                   <div className="flex flex-col items-center justify-center py-20 text-center">
@@ -984,50 +991,89 @@ export default function LobbyPage() {
                 );
               }
               return (
-                <div className="space-y-6">
-                  {sitAndGoTournaments.length > 0 && (
-                    <div>
-                      <div className="flex items-center gap-2 mb-3">
-                        <span className="text-lg">🃏</span>
-                        <h3 className="text-white font-bold text-base">Sit &amp; Go</h3>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-900/40 border border-blue-700/40 text-blue-300">Dolunca Başlar</span>
+                <div className="space-y-4">
+                  {/* Featured tournament banner */}
+                  {featuredT && (
+                    <div className="relative bg-gradient-to-r from-amber-900/20 via-[#1a1f2e] to-[#0d1117] border border-amber-600/30 rounded-xl p-4 overflow-hidden hover:border-amber-500/50 transition-all">
+                      <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-amber-500/80 to-transparent" />
+                      <div className="absolute right-4 top-4 text-7xl opacity-[0.04] select-none pointer-events-none">🏆</div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-amber-400 text-[10px] font-bold uppercase tracking-wider mb-1">★ Öne Çıkan Turnuva</p>
+                          <p className="text-white font-bold text-base truncate">{featuredT.name}</p>
+                          <p className="text-slate-400 text-xs mt-0.5">{featuredT.gameType === 'omaha' ? 'Pot Limit Omaha' : "Texas Hold'em"} · {featuredT.registeredCount}/{featuredT.maxPlayers} oyuncu</p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          {featuredT.prizePool > 0 ? (
+                            <>
+                              <p className="text-amber-400 font-black text-lg leading-tight">🪙 {featuredT.prizePool.toLocaleString()}</p>
+                              <p className="text-slate-500 text-[10px]">Ödül Havuzu</p>
+                            </>
+                          ) : (
+                            <p className="text-slate-400 text-sm">{featuredT.buyIn > 0 ? `🪙 ${featuredT.buyIn.toLocaleString()} buy-in` : 'Ücretsiz'}</p>
+                          )}
+                        </div>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-                        {sitAndGoTournaments.map(t => (
-                          <TournamentCard
-                            key={t.id}
-                            tournament={t}
-                            registering={registeringId === t.id}
-                            unregistering={unregisteringId === t.id}
-                            onRegister={() => void handleRegister(t.id)}
-                            onUnregister={() => void handleUnregister(t.id)}
-                            onWatch={() => t.roomCode && router.push(`/room/${t.roomCode}/game`)}
-                          />
-                        ))}
+                      <div className="mt-2.5 h-1 rounded-full bg-[#21262d] overflow-hidden">
+                        <div className="h-full rounded-full bg-amber-500/60 transition-all" style={{ width: `${(featuredT.registeredCount / featuredT.maxPlayers) * 100}%` }} />
                       </div>
                     </div>
                   )}
-                  {regularTournaments.length > 0 && (
-                    <div>
-                      {sitAndGoTournaments.length > 0 && (
-                        <div className="flex items-center gap-2 mb-3">
-                          <span className="text-lg">🏆</span>
-                          <h3 className="text-white font-bold text-base">Turnuvalar</h3>
+
+                  {/* Type filter pills */}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {([
+                      ['all', 'Tümü'],
+                      ['normal', 'Normal'],
+                      ['mystery_bounty', '🎁 Mystery Bounty'],
+                      ['sit_and_go', '🃏 Sit & Go'],
+                      ['knockout', '💰 Knockout'],
+                    ] as const).map(([v, label]) => (
+                      <button key={v}
+                        onClick={() => setTournamentFilter(v)}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                          tournamentFilter === v
+                            ? 'bg-[#1f6feb] border-[#1f6feb] text-white'
+                            : 'bg-[#161b22] border-[#30363d] text-slate-400 hover:border-[#8b949e] hover:text-slate-200'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Tournament cards grid */}
+                  {tournamentsLoading && tournaments.length === 0 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                      {Array.from({ length: 3 }, (_, i) => (
+                        <div key={i} className="bg-[#161b22] border border-[#21262d] rounded-xl p-4 animate-pulse space-y-3">
+                          <div className="h-4 bg-slate-700/40 rounded w-2/3" />
+                          <div className="h-3 bg-slate-800/40 rounded w-1/2" />
+                          <div className="grid grid-cols-3 gap-2">
+                            {[0, 1, 2].map(j => <div key={j} className="h-10 bg-slate-700/30 rounded-lg" />)}
+                          </div>
+                          <div className="h-9 bg-slate-700/30 rounded-lg" />
                         </div>
-                      )}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
-                        {regularTournaments.map(t => (
-                          <TournamentCard
-                            key={t.id}
-                            tournament={t}
-                            registering={registeringId === t.id}
-                            unregistering={unregisteringId === t.id}
-                            onRegister={() => void handleRegister(t.id)}
-                            onUnregister={() => void handleUnregister(t.id)}
-                            onWatch={() => t.roomCode && router.push(`/room/${t.roomCode}/game`)}
-                          />
-                        ))}
-                      </div>
+                      ))}
+                    </div>
+                  ) : filteredT.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-16 text-center">
+                      <div className="text-5xl mb-4 opacity-30 select-none">🏆</div>
+                      <p className="text-slate-500 text-sm">Bu kategoride turnuva yok.</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                      {filteredT.map(t => (
+                        <TournamentCard
+                          key={t.id}
+                          tournament={t}
+                          registering={registeringId === t.id}
+                          unregistering={unregisteringId === t.id}
+                          onRegister={() => void handleRegister(t.id)}
+                          onUnregister={() => void handleUnregister(t.id)}
+                          onWatch={() => t.roomCode && router.push(`/room/${t.roomCode}/game`)}
+                        />
+                      ))}
                     </div>
                   )}
                 </div>
@@ -1035,7 +1081,7 @@ export default function LobbyPage() {
             })()
           ) : activeTab === 'achievements' ? (
             <div className="space-y-3">
-              <div className="bg-[#0d1a10] border border-yellow-900/40 rounded-xl p-4">
+              <div className="bg-[#161b22] border border-yellow-900/30 rounded-xl p-4">
                 <div className="flex items-center gap-2 mb-1">
                   <span className="text-xl">🎖</span>
                   <span className="text-white font-bold">Başarımlar</span>
@@ -1055,7 +1101,7 @@ export default function LobbyPage() {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                   {achievements.map(a => (
-                    <div key={a.type} className="bg-[#0d1a10] border border-yellow-800/30 rounded-xl p-4 flex items-start gap-3">
+                    <div key={a.type} className="bg-[#161b22] border border-yellow-800/20 rounded-xl p-4 flex items-start gap-3">
                       <div className="text-3xl leading-none mt-0.5">{a.icon}</div>
                       <div className="flex-1 min-w-0">
                         <p className="text-yellow-200 font-semibold text-sm">{a.label}</p>
@@ -2176,7 +2222,8 @@ function TournamentCard({ tournament: t, registering, unregistering, onRegister,
   onWatch: () => void;
 }) {
   const [countdown, setCountdown] = useState('');
-  const [showPrizes, setShowPrizes] = useState(false);
+  const [lateRegCountdown, setLateRegCountdown] = useState('');
+  const [showDetail, setShowDetail] = useState(false);
 
   useEffect(() => {
     if (!['registering', 'upcoming'].includes(t.status)) { setCountdown(''); return; }
@@ -2193,166 +2240,240 @@ function TournamentCard({ tournament: t, registering, unregistering, onRegister,
     return () => clearInterval(id);
   }, [t.startTime, t.status]);
 
+  useEffect(() => {
+    if (t.status !== 'running' || !t.lateRegEndTime) return;
+    function updateLate() {
+      const diff = new Date(t.lateRegEndTime!).getTime() - Date.now();
+      if (diff <= 0) { setLateRegCountdown(''); return; }
+      const m = Math.floor(diff / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      setLateRegCountdown(`${m}:${String(s).padStart(2, '0')}`);
+    }
+    updateLate();
+    const id = setInterval(updateLate, 1000);
+    return () => clearInterval(id);
+  }, [t.status, t.lateRegEndTime]);
+
   const badge = STATUS_BADGE[t.status] ?? { label: t.status, cls: 'bg-slate-800 border-slate-700 text-slate-400' };
   const canRegister = ['registering', 'upcoming'].includes(t.status) && !t.isRegistered;
   const canUnregister = ['registering', 'upcoming'].includes(t.status) && t.isRegistered;
+  const isLateReg = t.status === 'running' && !!lateRegCountdown;
   const pool = t.prizePool;
+  const fillPct = t.registeredCount / t.maxPlayers;
+
+  const TYPE_BADGE: Record<string, { label: string; cls: string }> = {
+    mystery_bounty: { label: '🎁 Mystery Bounty', cls: 'bg-purple-900/50 border-purple-700/50 text-purple-300' },
+    sit_and_go:     { label: '🃏 Sit & Go',        cls: 'bg-blue-900/50 border-blue-700/50 text-blue-300' },
+    knockout:       { label: '💰 Knockout',         cls: 'bg-red-900/50 border-red-700/50 text-red-300' },
+  };
+  const typeBadge = TYPE_BADGE[t.tournamentType];
 
   return (
-    <div className="bg-[#0d1a10] border border-[#1a3320] rounded-xl p-4 flex flex-col gap-3 hover:border-amber-900/50 transition-colors">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <p className="text-white font-semibold text-sm truncate">{t.name}</p>
-            {t.isRegistered && (
-              <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-900/50 border border-amber-700/50 text-amber-300">
-                Kayıtlı
-              </span>
-            )}
-            {t.tournamentType === 'mystery_bounty' && (
-              <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-purple-900/50 border border-purple-700/50 text-purple-300">
-                🎁 Mystery Bounty
-              </span>
-            )}
-            {t.tournamentType === 'sit_and_go' && (
-              <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-900/50 border border-blue-700/50 text-blue-300">
-                🃏 Sit &amp; Go
-              </span>
-            )}
-            {t.tournamentType === 'knockout' && (
-              <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-red-900/50 border border-red-700/50 text-red-300">
-                💰 Knockout
-              </span>
-            )}
-          </div>
-          <p className="text-slate-500 text-xs mt-0.5">
-            {t.gameType === 'omaha' ? 'Pot Limit Omaha' : "Texas Hold'em"}
-            {t.rebuyAllowed && <span className="ml-1.5 text-[10px] text-purple-400/70">Rebuy</span>}
-          </p>
-        </div>
-        <div className="flex flex-col items-end gap-1 shrink-0">
-          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badge.cls}`}>
-            {badge.label}
-          </span>
-          <span className={[
-            'text-[10px] font-semibold px-2 py-0.5 rounded-full border',
-            t.gameType === 'omaha'
-              ? 'bg-purple-900/40 border-purple-700/40 text-purple-300'
-              : 'bg-green-900/30 border-green-700/30 text-green-400',
-          ].join(' ')}>
-            {t.gameType === 'omaha' ? 'Omaha' : "Hold'em"}
-          </span>
-        </div>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <Stat label="Buy-in"    value={t.buyIn > 0 ? `🪙 ${t.buyIn.toLocaleString()}` : 'Ücretsiz'} />
-        <Stat label="Oyuncular" value={`${t.registeredCount}/${t.maxPlayers}`} />
-        <Stat label="Ödül Havuzu" value={pool > 0 ? `🪙 ${pool.toLocaleString()}` : '—'} />
-      </div>
-
-      {/* Countdown / Sit & Go fill indicator */}
-      {['registering', 'upcoming'].includes(t.status) && (
-        t.tournamentType === 'sit_and_go' ? (
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Oyuncular</span>
-              <span className="font-semibold text-white">{t.registeredCount}/{t.maxPlayers} oyuncu</span>
+    <>
+      <div className="relative bg-[#0d1117] border border-[#21262d] rounded-xl flex flex-col overflow-hidden transition-all duration-200 hover:border-amber-600/40 hover:shadow-[0_0_16px_rgba(212,160,23,0.06)] group">
+        <div className="h-0.5 w-full bg-gradient-to-r from-transparent via-amber-500/0 to-transparent group-hover:via-amber-500/60 transition-all duration-300" />
+        <div className="p-4 flex flex-col gap-3">
+          {/* Header */}
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
+                {t.isRegistered && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-900/50 border border-amber-700/50 text-amber-300">✓ Kayıtlı</span>
+                )}
+                {typeBadge && (
+                  <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${typeBadge.cls}`}>{typeBadge.label}</span>
+                )}
+                {t.rebuyAllowed && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-violet-900/50 border border-violet-700/50 text-violet-300">Re-buy</span>
+                )}
+              </div>
+              <p className="text-white font-semibold text-sm truncate group-hover:text-amber-100 transition-colors">{t.name}</p>
+              <p className="text-slate-500 text-xs mt-0.5">{t.gameType === 'omaha' ? 'Pot Limit Omaha' : "Texas Hold'em"}</p>
             </div>
-            <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-blue-500 transition-all duration-500"
-                style={{ width: `${Math.round((t.registeredCount / t.maxPlayers) * 100)}%` }}
-              />
+            <div className="flex flex-col items-end gap-1 shrink-0">
+              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badge.cls}`}>{badge.label}</span>
+              {isLateReg && (
+                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-orange-900/50 border border-orange-700/50 text-orange-300 animate-pulse">
+                  ⏳ Geç Kayıt {lateRegCountdown}
+                </span>
+              )}
             </div>
-            <p className="text-center text-blue-400/70 text-[10px]">Tüm koltuğlar dolduğunda başlar</p>
           </div>
-        ) : countdown ? (
-          <div className="text-center text-amber-400/80 text-xs font-mono">
-            ⏱ Başlangıç: {countdown}
+
+          {/* Stats */}
+          <div className="grid grid-cols-3 gap-2 text-center">
+            {[
+              { label: 'Buy-in', value: t.buyIn > 0 ? `🪙 ${t.buyIn.toLocaleString()}` : 'Ücretsiz' },
+              { label: 'Oyuncular', value: `${t.registeredCount}/${t.maxPlayers}` },
+              { label: 'Ödül Havuzu', value: pool > 0 ? `🪙 ${pool.toLocaleString()}` : '—' },
+            ].map(({ label, value }) => (
+              <div key={label} className="bg-[#161b22] rounded-lg px-2 py-1.5">
+                <p className="text-slate-600 text-[10px] mb-0.5">{label}</p>
+                <p className="text-slate-300 text-xs font-medium truncate">{value}</p>
+              </div>
+            ))}
           </div>
-        ) : null
-      )}
 
-      {/* Late reg badge */}
-      {t.status === 'running' && t.lateRegEndTime && new Date(t.lateRegEndTime) > new Date() && (
-        <div className="text-center text-yellow-400/70 text-xs">
-          Geç kayıt açık — {(() => {
-            const diff = new Date(t.lateRegEndTime!).getTime() - Date.now();
-            const m = Math.floor(diff / 60000);
-            const s = Math.floor((diff % 60000) / 1000);
-            return `${m}:${String(s).padStart(2, '0')}`;
-          })()}
-        </div>
-      )}
+          {/* Fill bar */}
+          <div className="h-1 rounded-full bg-[#21262d] overflow-hidden">
+            <div className="h-full rounded-full transition-all duration-300"
+              style={{ width: `${fillPct * 100}%`, background: fillPct >= 1 ? '#ef4444' : fillPct > 0.7 ? '#f59e0b' : '#22c55e' }}
+            />
+          </div>
 
-      {/* Prize structure toggle */}
-      {t.prizePercentages && t.prizePercentages.length > 0 && (
-        <div>
-          <button
-            onClick={() => setShowPrizes(v => !v)}
-            className="text-xs text-slate-500 hover:text-slate-300 transition-colors"
-          >
-            {showPrizes ? '▲' : '▼'} Ödül Yapısı
-          </button>
-          {showPrizes && (
-            <div className="mt-2 space-y-1">
-              {t.prizePercentages.map((pct, i) => {
-                const amount = pool > 0 ? Math.floor(pool * pct) : null;
-                return (
-                  <div key={i} className="flex items-center justify-between text-xs px-2">
-                    <span className="text-slate-400">
-                      {PLACE_MEDALS[i] ?? `${i + 1}.`} {i + 1}. sıra
-                    </span>
-                    <span className="text-amber-400/90 font-mono">
-                      {(pct * 100).toFixed(0)}%
-                      {amount !== null && <span className="text-slate-500 ml-1">({amount.toLocaleString()})</span>}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+          {/* Sit & Go fill indicator OR countdown */}
+          {['registering', 'upcoming'].includes(t.status) && (
+            t.tournamentType === 'sit_and_go' ? (
+              <p className="text-center text-blue-400/70 text-[10px]">🃏 Tüm koltuğlar dolduğunda başlar</p>
+            ) : countdown ? (
+              <div className="text-center text-amber-400/70 text-xs font-mono">⏱ {countdown}</div>
+            ) : null
           )}
+
+          {/* Actions */}
+          <div className="flex gap-2">
+            <button
+              onClick={() => setShowDetail(true)}
+              className="px-3 py-2 rounded-lg text-xs text-slate-400 hover:text-slate-200 border border-[#30363d] hover:border-[#8b949e] bg-[#161b22] transition-colors"
+            >
+              Detay
+            </button>
+            {canRegister && (
+              <button onClick={onRegister} disabled={registering}
+                className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-amber-700 hover:bg-amber-600 disabled:bg-amber-900/40 disabled:cursor-not-allowed text-white"
+              >
+                {registering ? 'Kaydediliyor…' : t.buyIn > 0 ? `Kayıt Ol — 🪙 ${t.buyIn.toLocaleString()}` : 'Kayıt Ol'}
+              </button>
+            )}
+            {canUnregister && (
+              <button onClick={onUnregister} disabled={unregistering}
+                className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-[#21262d] hover:bg-[#30363d] disabled:opacity-50 text-white"
+              >
+                {unregistering ? 'İptal…' : 'Kayıttan Çık'}
+              </button>
+            )}
+            {(t.status === 'running' || isLateReg) && t.roomCode && (
+              <button onClick={onWatch}
+                className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-[#1f6feb] hover:bg-[#388bfd] text-white"
+              >
+                {t.isRegistered ? 'Masaya Dön' : 'İzle'}
+              </button>
+            )}
+            {isLateReg && !t.isRegistered && (
+              <button onClick={onRegister} disabled={registering}
+                className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-orange-700 hover:bg-orange-600 text-white"
+              >
+                {registering ? 'Kaydediliyor…' : 'Geç Kayıt'}
+              </button>
+            )}
+            {t.status === 'finished' && (
+              <div className="flex-1 py-2 rounded-lg text-sm font-semibold text-center text-slate-600 bg-[#161b22]">Bitti</div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Detail modal */}
+      {showDetail && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={() => setShowDetail(false)}>
+          <div className="bg-[#161b22] border border-[#21262d] rounded-2xl w-full max-w-md shadow-2xl flex flex-col gap-0 overflow-hidden" onClick={e => e.stopPropagation()}>
+            {/* Modal header */}
+            <div className="relative bg-gradient-to-r from-amber-900/20 to-[#161b22] border-b border-[#21262d] px-5 py-4">
+              <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-amber-500/60 to-transparent" />
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-white font-bold text-base truncate">{t.name}</p>
+                  <p className="text-slate-400 text-sm mt-0.5">{t.gameType === 'omaha' ? 'Pot Limit Omaha' : "Texas Hold'em"}</p>
+                </div>
+                <button onClick={() => setShowDetail(false)} className="text-slate-500 hover:text-slate-300 transition-colors text-xl leading-none mt-0.5">×</button>
+              </div>
+              <div className="flex items-center gap-2 mt-2 flex-wrap">
+                <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badge.cls}`}>{badge.label}</span>
+                {typeBadge && <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full border ${typeBadge.cls}`}>{typeBadge.label}</span>}
+                {isLateReg && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-orange-900/50 border border-orange-700/50 text-orange-300">⏳ Geç Kayıt {lateRegCountdown}</span>}
+              </div>
+            </div>
+
+            {/* Modal body */}
+            <div className="p-5 space-y-4">
+              {/* Info grid */}
+              <div className="grid grid-cols-2 gap-3">
+                {[
+                  { label: 'Buy-in', value: t.buyIn > 0 ? `🪙 ${t.buyIn.toLocaleString()}` : 'Ücretsiz' },
+                  { label: 'Oyuncular', value: `${t.registeredCount} / ${t.maxPlayers}` },
+                  { label: 'Başlangıç Çip', value: t.startingChips.toLocaleString() },
+                  { label: 'Ödül Havuzu', value: pool > 0 ? `🪙 ${pool.toLocaleString()}` : '—' },
+                  { label: 'Başlangıç', value: new Date(t.startTime).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) },
+                  { label: 'Re-buy', value: t.rebuyAllowed ? `✓ ${t.rebuyCount}x / ${t.rebuyChips.toLocaleString()} çip` : 'Yok' },
+                ].map(({ label, value }) => (
+                  <div key={label} className="bg-[#0d1117] rounded-xl px-3 py-2.5">
+                    <p className="text-slate-600 text-[10px] font-semibold uppercase tracking-wide mb-0.5">{label}</p>
+                    <p className="text-slate-200 text-sm font-medium">{value}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Fill bar */}
+              <div>
+                <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+                  <span>Doluluk</span>
+                  <span>{t.registeredCount}/{t.maxPlayers}</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-[#21262d] overflow-hidden">
+                  <div className="h-full rounded-full transition-all" style={{ width: `${fillPct * 100}%`, background: fillPct >= 1 ? '#ef4444' : '#f59e0b' }} />
+                </div>
+              </div>
+
+              {/* Prize structure */}
+              {t.prizePercentages && t.prizePercentages.length > 0 && (
+                <div>
+                  <p className="text-slate-400 text-xs font-semibold uppercase tracking-wide mb-2">Ödül Yapısı</p>
+                  <div className="bg-[#0d1117] rounded-xl overflow-hidden">
+                    {t.prizePercentages.map((pct, i) => {
+                      const amount = pool > 0 ? Math.floor(pool * pct) : null;
+                      return (
+                        <div key={i} className="flex items-center justify-between px-3 py-2 border-b border-[#21262d] last:border-b-0">
+                          <span className="text-slate-400 text-sm">{PLACE_MEDALS[i] ?? `${i + 1}.`} {i + 1}. sıra</span>
+                          <span className="text-amber-400 font-mono text-sm">
+                            {(pct * 100).toFixed(0)}%
+                            {amount !== null && <span className="text-slate-500 ml-1.5 text-xs">({amount.toLocaleString()})</span>}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Action */}
+              <div className="flex gap-2">
+                {canRegister && (
+                  <button onClick={() => { onRegister(); setShowDetail(false); }} disabled={registering}
+                    className="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-amber-700 hover:bg-amber-600 text-white transition-colors disabled:opacity-50"
+                  >
+                    {registering ? 'Kaydediliyor…' : t.buyIn > 0 ? `Kayıt Ol — 🪙 ${t.buyIn.toLocaleString()}` : 'Kayıt Ol'}
+                  </button>
+                )}
+                {canUnregister && (
+                  <button onClick={() => { onUnregister(); setShowDetail(false); }} disabled={unregistering}
+                    className="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-[#21262d] hover:bg-[#30363d] text-white transition-colors disabled:opacity-50"
+                  >
+                    {unregistering ? 'İptal…' : 'Kayıttan Çık'}
+                  </button>
+                )}
+                {t.status === 'running' && t.roomCode && (
+                  <button onClick={() => { onWatch(); setShowDetail(false); }}
+                    className="flex-1 py-2.5 rounded-xl text-sm font-semibold bg-[#1f6feb] hover:bg-[#388bfd] text-white transition-colors"
+                  >
+                    {t.isRegistered ? 'Masaya Dön' : 'İzle'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
       )}
-
-      {/* Action buttons */}
-      <div className="flex gap-2">
-        {canRegister && (
-          <button
-            onClick={onRegister}
-            disabled={registering}
-            className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-amber-700 hover:bg-amber-600 active:bg-amber-800 disabled:bg-amber-900/40 disabled:cursor-not-allowed text-white"
-          >
-            {registering ? 'Kaydediliyor…' : t.buyIn > 0 ? `Kayıt Ol — 🪙 ${t.buyIn.toLocaleString()}` : 'Kayıt Ol'}
-          </button>
-        )}
-        {canUnregister && (
-          <button
-            onClick={onUnregister}
-            disabled={unregistering}
-            className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-slate-700 hover:bg-slate-600 active:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed text-white"
-          >
-            {unregistering ? 'İptal ediliyor…' : 'Kayıttan Çık'}
-          </button>
-        )}
-        {t.status === 'running' && t.roomCode && (
-          <button
-            onClick={onWatch}
-            className="flex-1 py-2 rounded-lg text-sm font-semibold transition-colors bg-green-800 hover:bg-green-700 active:bg-green-900 text-white"
-          >
-            {t.isRegistered ? 'Masaya Dön' : 'İzle'}
-          </button>
-        )}
-        {t.status === 'finished' && (
-          <div className="flex-1 py-2 rounded-lg text-sm font-semibold text-center text-slate-500 bg-[#060d08]">
-            Turnuva Bitti
-          </div>
-        )}
-      </div>
-    </div>
+    </>
   );
 }
 
