@@ -833,6 +833,10 @@ function GamePageInner() {
   const [sitOutAtBB,      setSitOutAtBB]      = useState(false);
   const prevHandNumberRef = useRef<number>(-1);
   const [cardSweeping, setCardSweeping] = useState(false);
+  const [showShuffleDeck, setShowShuffleDeck] = useState(false);
+  const [dealerBtnPos, setDealerBtnPos] = useState<{ left: string; top: string } | null>(null);
+  const [blindFlashIds, setBlindFlashIds] = useState<Set<string>>(new Set());
+  const prevDealerIndexRef = useRef<number>(-1);
   const [handHistoryOpen, setHandHistoryOpen] = useState(false);
   const [handHistory,     setHandHistory]     = useState<HandHistoryEntry[]>([]);
   const [playerHud,       setPlayerHud]       = useState<Record<string, PlayerHudStats>>({});
@@ -1144,8 +1148,10 @@ function GamePageInner() {
         setActionBadges({});
         badgeTimers.current.forEach(t => clearTimeout(t));
         badgeTimers.current = new Map();
-        // Shuffle sound before deal
+        // Shuffle sound + visual deck animation
         sounds.newHandShuffle();
+        setShowShuffleDeck(true);
+        setTimeout(() => setShowShuffleDeck(false), 700);
         // Hole-card flip sequence — 2 cards for Hold'em, 4 for Omaha
         const isOmaha = state.gameType === 'omaha';
         setHoleFlipCount(0);
@@ -2275,6 +2281,40 @@ function GamePageInner() {
   });
   seatPosMapRef.current = newMap;
 
+  // Update floating dealer button position (CSS transition does the slide)
+  if (dealerDisplayPos >= 0 && dealerDisplayPos < seatPositions.length) {
+    const [dl, dt] = seatPositions[dealerDisplayPos];
+    const newDealerPos = { left: `${dl}%`, top: `${dt}%` };
+    if (!dealerBtnPos || dealerBtnPos.left !== newDealerPos.left || dealerBtnPos.top !== newDealerPos.top) {
+      setTimeout(() => setDealerBtnPos(newDealerPos), 0);
+    }
+  }
+
+  // Blind posting: chip fly from SB/BB to center on new hand (PREFLOP, hand changed)
+  if (gameState.phase === 'PREFLOP' && gameState.handNumber !== prevDealerIndexRef.current) {
+    prevDealerIndexRef.current = gameState.handNumber;
+    if (sbPlayer) {
+      const pos = seatPosMapRef.current.get(sbPlayer.userId);
+      if (pos) {
+        setTimeout(() => {
+          addChipFlights(pos, [50, 50], 1);
+          setBlindFlashIds(prev => { const n = new Set(prev); n.add(sbPlayer.userId); return n; });
+          setTimeout(() => setBlindFlashIds(prev => { const n = new Set(prev); n.delete(sbPlayer.userId); return n; }), 600);
+        }, 300);
+      }
+    }
+    if (bbPlayer) {
+      const pos = seatPosMapRef.current.get(bbPlayer.userId);
+      if (pos) {
+        setTimeout(() => {
+          addChipFlights(pos, [50, 50], 2);
+          setBlindFlashIds(prev => { const n = new Set(prev); n.add(bbPlayer.userId); return n; });
+          setTimeout(() => setBlindFlashIds(prev => { const n = new Set(prev); n.delete(bbPlayer.userId); return n; }), 600);
+        }, 600);
+      }
+    }
+  }
+
   const canCheck = myPlayer && myPlayer.currentBet === gameState.currentBet;
   const callAmount = myPlayer ? gameState.currentBet - myPlayer.currentBet : 0;
   const minRaiseTarget = gameState.currentBet + gameState.minRaise;
@@ -2945,6 +2985,36 @@ function GamePageInner() {
           {/* Table edge ambient glow overlay */}
           <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] table-edge-glow" />
 
+          {/* Floating dealer button — slides between seat positions via CSS transition */}
+          {dealerBtnPos && (
+            <div className="dealer-btn-float" style={{ left: dealerBtnPos.left, top: dealerBtnPos.top }}>D</div>
+          )}
+
+          {/* Shuffle deck visual — brief fan animation at start of new hand */}
+          {showShuffleDeck && (
+            <div className="absolute pointer-events-none z-20" style={{ left: '50%', top: '44%', transform: 'translate(-50%, -50%)' }}>
+              {[...Array(5)].map((_, i) => (
+                <div
+                  key={i}
+                  className="shuffle-deck"
+                  style={{
+                    position: 'absolute',
+                    width: 22,
+                    height: 32,
+                    borderRadius: 3,
+                    border: '1px solid rgba(255,255,255,0.35)',
+                    background: 'linear-gradient(145deg,#0f172a 0%,#1e293b 100%)',
+                    boxShadow: '0 2px 6px rgba(0,0,0,0.7)',
+                    left: 0,
+                    top: 0,
+                    transformOrigin: '50% 100%',
+                    animationDelay: `${i * 0.06}s`,
+                  }}
+                />
+              ))}
+            </div>
+          )}
+
           {/* Center info */}
           <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] flex flex-col items-center justify-center gap-1.5 pointer-events-none">
 
@@ -3115,6 +3185,11 @@ function GamePageInner() {
                 className="absolute"
                 style={{ left: `${left}%`, top: `${adjustedTop}%`, transform: 'translate(-50%, -50%)' }}
               >
+                {/* Blind post flash ring */}
+                {blindFlashIds.has(player.userId) && (
+                  <div className="blind-post-flash absolute inset-0 pointer-events-none z-30"
+                    style={{ border: '3px solid rgba(59,130,246,0.85)', borderRadius: '50%', boxShadow: '0 0 18px 4px rgba(59,130,246,0.5)' }} />
+                )}
                 {/* Local player is ~1.4× larger than others */}
                 <div className={isLocalPlayer ? 'scale-[1.05] sm:scale-[1.4] origin-center' : 'scale-75 sm:scale-100 origin-center'}>
                   <PlayerSeat

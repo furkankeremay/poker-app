@@ -261,6 +261,49 @@ body {
 }
 .deal-card-in { animation: dealSlideIn 0.3s cubic-bezier(0.34,1.2,0.64,1) both; }
 
+/* Floating dealer button — slides between seat positions */
+.dealer-btn-float {
+  position: absolute;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #fff 0%, #d4d4d4 100%);
+  border: 1.5px solid #333;
+  color: #000;
+  font-size: 8px; font-weight: 900;
+  display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+  z-index: 20;
+  transform: translate(-50%, -50%);
+  transition: left 0.55s cubic-bezier(0.34,1.1,0.64,1), top 0.55s cubic-bezier(0.34,1.1,0.64,1);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.8);
+}
+
+/* Shuffle deck visual */
+@keyframes shuffleFan {
+  0%   { transform: translate(-50%,-50%) rotate(0deg)   scale(1);    opacity: 0; }
+  15%  { opacity: 1; }
+  40%  { transform: translate(-50%,-50%) rotate(-12deg) scale(1.05); }
+  70%  { transform: translate(-50%,-50%) rotate(12deg)  scale(1.05); }
+  90%  { transform: translate(-50%,-50%) rotate(0deg)   scale(1);    opacity: 0.8; }
+  100% { transform: translate(-50%,-50%) rotate(0deg)   scale(0.6);  opacity: 0; }
+}
+.shuffle-deck { animation: shuffleFan 0.65s cubic-bezier(0.4,0,0.2,1) both; }
+
+/* Blind posting flash on SB/BB seats */
+@keyframes blindPost {
+  0%   { transform: scale(1);    box-shadow: 0 0 0   0  rgba(59,130,246,0);   }
+  30%  { transform: scale(1.12); box-shadow: 0 0 16px 6px rgba(59,130,246,0.7); }
+  100% { transform: scale(1);    box-shadow: 0 0 0   0  rgba(59,130,246,0);   }
+}
+.blind-post-flash { animation: blindPost 0.55s ease-out forwards; border-radius: 50%; }
+
+/* Card collect: cards fly toward center of table */
+@keyframes cardCollect {
+  0%   { opacity: 1; transform: translate(0,0) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(var(--cx), var(--cy)) scale(0.3) rotate(var(--cr)); }
+}
+.card-collect { animation: cardCollect 0.5s cubic-bezier(0.4,0,1,1) forwards; }
+
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus {
