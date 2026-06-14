@@ -557,23 +557,21 @@ const GhostSeat = memo(function GhostSeat({ onClick }: { onClick?: () => void } 
     return (
       <button
         onClick={onClick}
-        className="group flex flex-col items-center gap-1.5 cursor-pointer transition-all duration-200 opacity-55 hover:opacity-100"
+        className="group flex flex-col items-center gap-1 cursor-pointer transition-all duration-200"
       >
         <div
-          className="w-13 h-13 rounded-full border-2 border-dashed border-green-600/50 group-hover:border-green-400 flex items-center justify-center transition-all duration-200 group-hover:bg-green-900/20"
-          style={{ boxShadow: '0 0 0 0 transparent' }}
+          className="w-14 h-14 rounded-full border border-dashed border-green-700/30 group-hover:border-green-500/60 flex items-center justify-center transition-all duration-200 group-hover:bg-green-900/10"
         >
-          <span className="text-green-700 group-hover:text-green-300 text-xl font-bold leading-none transition-colors">+</span>
+          <span className="text-green-700/40 group-hover:text-green-400/70 text-2xl font-light leading-none transition-colors">+</span>
         </div>
-        <span className="text-[9px] font-medium text-green-700 group-hover:text-green-400 transition-colors whitespace-nowrap">Otur</span>
       </button>
     );
   }
   return (
-    <div className="pointer-events-none">
+    <div className="pointer-events-none w-14 h-14">
       <div
-        className="empty-seat-glow w-13 h-13 rounded-full border border-slate-600/25"
-        style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.025) 0%, transparent 70%)' }}
+        className="empty-seat-glow w-full h-full rounded-full border border-slate-600/15"
+        style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.015) 0%, transparent 70%)' }}
       />
     </div>
   );
@@ -2305,33 +2303,36 @@ function GamePageInner() {
           >
           {/* Table outer shadow */}
           <div
+            className="absolute left-[2%] right-[2%] top-[1%] bottom-[1%] rounded-[50%]"
+            style={{
+              background: 'linear-gradient(145deg, #3a2208 0%, #1a0c04 50%, #2e1808 100%)',
+              boxShadow: '0 0 120px rgba(0,0,0,0.98), 0 20px 80px rgba(0,0,0,0.9), 0 0 0 2px rgba(0,0,0,0.5)',
+            }}
+          />
+          {/* Gold/brass rail */}
+          <div
             className="absolute left-[3%] right-[3%] top-[2%] bottom-[2%] rounded-[50%]"
             style={{
-              background: 'linear-gradient(145deg, #4a2810 0%, #2a1608 50%, #3e2210 100%)',
-              boxShadow: '0 0 100px rgba(0,0,0,0.95), 0 10px 60px rgba(0,0,0,0.8)',
+              background: 'linear-gradient(150deg, #f0d060 0%, #c9922a 12%, #f5d050 28%, #a86010 48%, #e8b830 65%, #b87020 80%, #8B6914 100%)',
+              boxShadow: '0 0 30px rgba(180,120,20,0.4), inset 0 2px 0 rgba(255,255,255,0.35), inset 0 -2px 0 rgba(0,0,0,0.5), 0 6px 24px rgba(0,0,0,0.8)',
             }}
           />
-          {/* Gold / brass rim */}
+          {/* Inner dark cushion/padding */}
           <div
-            className="absolute left-[4%] right-[4%] top-[3%] bottom-[3%] rounded-[50%]"
+            className="absolute left-[4.5%] right-[4.5%] top-[3.5%] bottom-[3.5%] rounded-[50%]"
             style={{
-              background: 'linear-gradient(150deg, #e8c84a 0%, #c9922a 18%, #f5d860 35%, #b87010 55%, #e8c030 72%, #c08020 88%, #a06010 100%)',
-              boxShadow: '0 0 22px rgba(212,168,40,0.35), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(0,0,0,0.35)',
+              background: 'linear-gradient(145deg, #2a1208 0%, #150804 55%, #1e1006 100%)',
+              boxShadow: 'inset 0 4px 20px rgba(0,0,0,0.8), inset 0 -2px 8px rgba(0,0,0,0.5)'
             }}
-          />
-          {/* Inner dark cushion edge */}
-          <div
-            className="absolute left-[5.5%] right-[5.5%] top-[4.5%] bottom-[4.5%] rounded-[50%]"
-            style={{ background: 'linear-gradient(145deg, #3a1e08 0%, #1e0e04 55%, #2e1808 100%)' }}
           />
           {/* Felt oval */}
           <div
-            className="absolute left-[6.5%] right-[6.5%] top-[5.5%] bottom-[5.5%] rounded-[50%]"
+            className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] felt-texture"
             style={{ background: theme.felt, boxShadow: theme.feltShadow }}
           />
 
           {/* Center info */}
-          <div className="absolute left-[6.5%] right-[6.5%] top-[5.5%] bottom-[5.5%] rounded-[50%] flex flex-col items-center justify-center gap-1.5 pointer-events-none">
+          <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] flex flex-col items-center justify-center gap-1.5 pointer-events-none">
 
             {/* Game type watermark */}
             <span className="text-[9px] sm:text-[11px] text-green-900/50 font-medium tracking-widest uppercase select-none mb-0.5">
