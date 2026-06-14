@@ -52,6 +52,62 @@ export class UserService implements OnModuleInit {
     }));
   }
 
+  async getPlayerOfDay() {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const todayRows = await this.prisma.dailyBalance.findMany({
+      where: { date: { gte: today } },
+      select: { userId: true, balance: true },
+    });
+    const yesterdayRows = await this.prisma.dailyBalance.findMany({
+      where: { date: { gte: yesterday, lt: today } },
+      select: { userId: true, balance: true },
+    });
+    const yMap = new Map(yesterdayRows.map(r => [r.userId, r.balance]));
+    let best: { userId: string; gain: number } | null = null;
+    for (const r of todayRows) {
+      const gain = r.balance - (yMap.get(r.userId) ?? r.balance);
+      if (!best || gain > best.gain) best = { userId: r.userId, gain };
+    }
+    if (!best || best.gain <= 0) {
+      const top = await this.prisma.user.findFirst({
+        where: { username: { not: { startsWith: 'Bot_' } } },
+        orderBy: { chipBalance: 'desc' },
+        select: { id: true, username: true, avatar: true, chipBalance: true, level: true },
+      });
+      if (!top) return null;
+      return { userId: top.id, username: top.username, avatar: top.avatar, chipBalance: top.chipBalance, level: top.level, gain: 0 };
+    }
+    const u = await this.prisma.user.findUnique({
+      where: { id: best.userId },
+      select: { id: true, username: true, avatar: true, chipBalance: true, level: true },
+    });
+    if (!u) return null;
+    return { userId: u.id, username: u.username, avatar: u.avatar, chipBalance: u.chipBalance, level: u.level, gain: best.gain };
+  }
+
+  async getBigHands() {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const hands = await this.prisma.handHistory.findMany({
+      where: { pot: { gte: 5000 }, createdAt: { gte: since } },
+      orderBy: { pot: 'desc' },
+      take: 8,
+      select: { id: true, roomCode: true, handNumber: true, pot: true, winnerNames: true, communityCards: true, createdAt: true, bigBlind: true },
+    });
+    return hands.map(h => ({
+      id: h.id,
+      roomCode: h.roomCode,
+      handNumber: h.handNumber,
+      pot: h.pot,
+      winnerNames: JSON.parse(h.winnerNames) as string[],
+      communityCards: JSON.parse(h.communityCards) as { rank: string; suit: string }[],
+      createdAt: h.createdAt,
+      bigBlind: h.bigBlind,
+    }));
+  }
+
   async addXP(userId: string, amount: number): Promise<{ xp: number; level: number; leveledUp: boolean }> {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { xp: true, level: true } });
     if (!user) return { xp: 0, level: 1, leveledUp: false };

@@ -83,4 +83,14 @@ export class UserController {
   getBalanceHistory(@CurrentUser() user: AuthenticatedUser) {
     return this.userService.getBalanceHistory(user.userId);
   }
+
+  @Get('social/player-of-day')
+  getPlayerOfDay() {
+    return this.userService.getPlayerOfDay();
+  }
+
+  @Get('social/big-hands')
+  getBigHands() {
+    return this.userService.getBigHands();
+  }
 }

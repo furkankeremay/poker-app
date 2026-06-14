@@ -289,6 +289,15 @@ export default function LobbyPage() {
   const [friendSearching, setFriendSearching] = useState(false);
   const [friendTab, setFriendTab] = useState<'list' | 'requests' | 'search'>('list');
 
+  // Social features
+  const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(new Set());
+  const [lobbyChat, setLobbyChat] = useState<{ userId: string; username: string; avatar: string; message: string; timestamp: string }[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [playerOfDay, setPlayerOfDay] = useState<{ userId: string; username: string; avatar: string; chipBalance: number; level: number; gain: number } | null>(null);
+  const [bigHands, setBigHands] = useState<{ id: string; roomCode: string; pot: number; winnerNames: string[]; communityCards: { rank: string; suit: string }[]; bigBlind: number }[]>([]);
+  const [showLobbyChat, setShowLobbyChat] = useState(false);
+  const lobbyChatEndRef = useRef<HTMLDivElement | null>(null);
+
   const refreshTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const spinGoSocketRef = useRef<Socket | null>(null);
   const notifRef = useRef<HTMLDivElement | null>(null);
@@ -344,6 +353,15 @@ export default function LobbyPage() {
         setSpinGoReveal(null);
         router.push(`/room/${data.roomCode}/game`);
       }, 2500);
+    });
+
+    socket.on('lobby:online-users', (users: { userId: string }[]) => {
+      setOnlineUserIds(new Set(users.map(u => u.userId)));
+    });
+
+    socket.on('lobby:chat', (msg: { userId: string; username: string; avatar: string; message: string; timestamp: string }) => {
+      setLobbyChat(prev => [...prev.slice(-99), msg]);
+      setTimeout(() => lobbyChatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
     });
 
     return () => { socket.disconnect(); spinGoSocketRef.current = null; };
@@ -450,6 +468,13 @@ export default function LobbyPage() {
     fetchAchievements();
     void fetchNotifications();
     void fetchFriends();
+    // Social features
+    api.get<{ userId: string; username: string; avatar: string; chipBalance: number; level: number; gain: number } | null>('/user/social/player-of-day')
+      .then(({ data }) => setPlayerOfDay(data))
+      .catch(() => {});
+    api.get<{ id: string; roomCode: string; pot: number; winnerNames: string[]; communityCards: { rank: string; suit: string }[]; bigBlind: number }[]>('/user/social/big-hands')
+      .then(({ data }) => setBigHands(data))
+      .catch(() => {});
     // Check daily bonus availability on mount
     api.get<{ available: boolean; streak: number }>('/user/daily-bonus')
       .then(({ data }) => {
@@ -497,6 +522,22 @@ export default function LobbyPage() {
       setSavingAvatar(false);
       if (!error) closeModal();
     }
+  }
+
+  function sendLobbyChat() {
+    const msg = chatInput.trim();
+    if (!msg || !spinGoSocketRef.current) return;
+    spinGoSocketRef.current.emit('lobby:chat', { message: msg });
+    setChatInput('');
+  }
+
+  function renderChatMessage(text: string) {
+    const parts = text.split(/(@\w+)/g);
+    return parts.map((p, i) =>
+      p.startsWith('@')
+        ? <span key={i} className="text-yellow-300 font-semibold">{p}</span>
+        : <span key={i}>{p}</span>
+    );
   }
 
   async function handleCreate(e: React.FormEvent) {
@@ -1486,7 +1527,12 @@ export default function LobbyPage() {
                   <p className="text-slate-600 text-xs text-center py-3">Henüz arkadaş yok</p>
                 ) : friends.map(f => (
                   <div key={f.id} className="flex items-center gap-2 py-1">
-                    <span className="text-lg leading-none shrink-0">{f.avatar}</span>
+                    <div className="relative shrink-0">
+                      <span className="text-lg leading-none">{f.avatar}</span>
+                      {onlineUserIds.has(f.id) && (
+                        <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-green-500 border-2 border-[#0d1a10]" />
+                      )}
+                    </div>
                     <span className="text-slate-200 text-xs truncate flex-1">{f.username}</span>
                     <button
                       onClick={async () => {
@@ -1574,6 +1620,90 @@ export default function LobbyPage() {
                     );
                   })}
                 </div>
+              </div>
+            )}
+          </div>
+
+          {/* Player of the Day */}
+          {playerOfDay && (
+            <div className="mt-4 border-t border-[#21262d] pt-4">
+              <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-2">Günün Oyuncusu</p>
+              <div className="flex items-center gap-2 p-2 rounded-xl" style={{ background: 'rgba(212,168,67,0.08)', border: '1px solid rgba(212,168,67,0.2)' }}>
+                <span className="text-xl shrink-0">{playerOfDay.avatar}</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-yellow-300 text-xs font-bold truncate">{playerOfDay.username}</p>
+                  <p className="text-slate-400 text-[10px]">{playerOfDay.chipBalance.toLocaleString()} çip</p>
+                </div>
+                {playerOfDay.gain > 0 && (
+                  <span className="text-green-400 text-[10px] font-bold shrink-0">+{playerOfDay.gain.toLocaleString()}</span>
+                )}
+                <span className="text-yellow-400 text-sm shrink-0">👑</span>
+              </div>
+            </div>
+          )}
+
+          {/* Big Hands Feed */}
+          {bigHands.length > 0 && (
+            <div className="mt-4 border-t border-[#21262d] pt-4">
+              <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-2">Büyük Eller</p>
+              <div className="flex flex-col gap-1.5 max-h-32 overflow-y-auto">
+                {bigHands.map(h => (
+                  <div key={h.id} className="flex items-center gap-2 text-[10px] p-1.5 rounded-lg" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
+                    <span className="text-amber-400 font-bold shrink-0">{h.pot.toLocaleString()}</span>
+                    <span className="text-slate-500 shrink-0">çip</span>
+                    <span className="text-slate-300 truncate flex-1">{h.winnerNames[0]}</span>
+                    <span className="text-slate-600 shrink-0">{h.roomCode}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Global Lobby Chat */}
+          <div className="mt-4 border-t border-[#21262d] pt-4">
+            <button
+              onClick={() => setShowLobbyChat(v => !v)}
+              className="flex items-center gap-1.5 text-slate-400 hover:text-slate-200 transition-colors text-xs font-semibold w-full"
+            >
+              <span>💬 Lobi Sohbeti</span>
+              {lobbyChat.length > 0 && (
+                <span className="ml-auto bg-slate-700 rounded-full px-1.5 py-0 text-[9px]">{lobbyChat.length}</span>
+              )}
+              <span className="ml-auto text-slate-600 text-[10px]">{showLobbyChat ? '▲' : '▼'}</span>
+            </button>
+            {showLobbyChat && (
+              <div className="mt-2 flex flex-col gap-1">
+                <div className="flex flex-col gap-0.5 max-h-36 overflow-y-auto pr-0.5">
+                  {lobbyChat.length === 0 ? (
+                    <p className="text-slate-600 text-[10px] text-center py-2">Henüz mesaj yok</p>
+                  ) : lobbyChat.map((msg, i) => (
+                    <div key={i} className="text-[10px] leading-snug">
+                      <span className="text-slate-500">{msg.timestamp} </span>
+                      <span className="text-emerald-400 font-semibold">{msg.avatar} {msg.username}</span>
+                      <span className="text-slate-600">: </span>
+                      <span className="text-slate-300">{renderChatMessage(msg.message)}</span>
+                    </div>
+                  ))}
+                  <div ref={lobbyChatEndRef} />
+                </div>
+                <form
+                  onSubmit={e => { e.preventDefault(); sendLobbyChat(); }}
+                  className="flex gap-1 mt-1"
+                >
+                  <input
+                    value={chatInput}
+                    onChange={e => setChatInput(e.target.value)}
+                    placeholder="Mesaj yaz..."
+                    maxLength={300}
+                    className="flex-1 bg-[#161b22] border border-white/10 rounded-lg px-2 py-1 text-[10px] text-slate-200 placeholder-slate-600 focus:outline-none focus:border-emerald-700/60"
+                  />
+                  <button
+                    type="submit"
+                    className="bg-emerald-800/60 hover:bg-emerald-700/70 text-emerald-300 rounded-lg px-2 py-1 text-[10px] font-bold transition-colors"
+                  >
+                    Gönder
+                  </button>
+                </form>
               </div>
             )}
           </div>

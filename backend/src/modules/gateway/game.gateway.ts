@@ -111,6 +111,8 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   }>();
   // roomCode → insurance payouts to apply after showdown
   private readonly pendingInsurancePayouts = new Map<string, { userId: string; premium: number; payout: number }[]>();
+  // Online lobby users: userId → { username, avatar }
+  private readonly lobbyOnlineUsers = new Map<string, { username: string; avatar: string }>();
 
   constructor(
     private readonly jwtService: JwtService,
@@ -132,9 +134,10 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     const token = client.handshake.auth?.token as string | undefined;
     if (!token) { client.disconnect(); return; }
     try {
-      const payload = this.jwtService.verify<{ sub: string; username: string }>(token);
+      const payload = this.jwtService.verify<{ sub: string; username: string; avatar?: string }>(token);
       client.data.userId = payload.sub as string;
       client.data.username = payload.username as string;
+      client.data.avatar = (payload.avatar as string | undefined) ?? '🦁';
       // Cancel any pending disconnect-removal for this user
       const pending = this.disconnectRemovalTimers.get(payload.sub as string);
       if (pending) { clearTimeout(pending); this.disconnectRemovalTimers.delete(payload.sub as string); }
@@ -146,13 +149,49 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   @SubscribeMessage('lobby:join')
   async handleLobbyJoin(client: Socket) {
     const userId = client.data.userId as string | undefined;
-    if (userId) await client.join(`user:${userId}`);
+    const username = client.data.username as string | undefined;
+    if (!userId) return;
+    await client.join(`user:${userId}`);
+    await client.join('lobby:global');
+    // Look up avatar from DB if needed
+    let avatar = client.data.avatar as string | undefined;
+    if (!avatar || avatar === '🦁') {
+      try {
+        const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { avatar: true } });
+        if (u?.avatar) avatar = u.avatar;
+      } catch { /* non-critical */ }
+    }
+    this.lobbyOnlineUsers.set(userId, { username: username ?? '', avatar: avatar ?? '🦁' });
+    this.server.to('lobby:global').emit('lobby:online-users', Array.from(this.lobbyOnlineUsers.entries()).map(([id, u]) => ({ userId: id, ...u })));
+  }
+
+  @SubscribeMessage('lobby:chat')
+  handleLobbyChat(client: Socket, data: { message: string }) {
+    const userId = client.data.userId as string | undefined;
+    const username = client.data.username as string | undefined;
+    if (!userId || !username) return;
+    const raw = (typeof data?.message === 'string' ? data.message : '').trim().slice(0, 300);
+    if (!raw) return;
+    const payload = {
+      userId,
+      username,
+      avatar: this.lobbyOnlineUsers.get(userId)?.avatar ?? '🦁',
+      message: raw,
+      timestamp: new Date().toTimeString().slice(0, 5),
+    };
+    this.server.to('lobby:global').emit('lobby:chat', payload);
   }
 
   handleDisconnect(client: Socket) {
     const roomCode = client.data.roomCode as string | undefined;
     const userId = client.data.userId as string | undefined;
-    if (!roomCode || !userId) return;
+    if (!userId) return;
+    // Remove from online lobby users
+    if (this.lobbyOnlineUsers.has(userId)) {
+      this.lobbyOnlineUsers.delete(userId);
+      this.server.to('lobby:global').emit('lobby:online-users', Array.from(this.lobbyOnlineUsers.entries()).map(([id, u]) => ({ userId: id, ...u })));
+    }
+    if (!roomCode) return;
     // 10 s grace period — fold hand if still disconnected
     setTimeout(() => void this.foldOnDisconnect(roomCode, userId), 10_000);
     // 2 min grace period — remove from table entirely if still disconnected

@@ -763,6 +763,7 @@ function GamePageInner() {
   const [elimData,        setElimData]        = useState<{ position: number; totalPlayers: number } | null>(null);
   const [addonAvail,      setAddonAvail]      = useState<{ tournamentId: string; addonChips: number } | null>(null);
   const [addonTaking,     setAddonTaking]     = useState(false);
+  const [handShared,      setHandShared]      = useState(false);
   const [tournamentOver,  setTournamentOver]  = useState<{ winner: { username: string }; payouts: { userId: string; amount: number; place: number; username?: string }[] } | null>(null);
   // Prevents server/client HTML mismatch: localStorage is unavailable on the server,
   // so the Zustand store starts with token=null. We show a neutral loading screen
@@ -2738,6 +2739,22 @@ function GamePageInner() {
                 </span>
                 {firstWinner.handDescription !== 'Won uncontested' && (
                   <span className="text-slate-400 text-[10px] italic">{firstWinner.handDescription}</span>
+                )}
+                {showdown?.winners.some(w => w.userId === user?.id) && (
+                  <button
+                    onClick={() => {
+                      const myWin = showdown!.winners.find(w => w.userId === user!.id)!;
+                      const text = `🃏 ${myWin.handDescription !== 'Won uncontested' ? `${myWin.handDescription} ile` : ''} ${myWin.amount.toLocaleString()} çip kazandım! (${code}) #91Poker`;
+                      void navigator.clipboard.writeText(text).then(() => {
+                        setHandShared(true);
+                        setTimeout(() => setHandShared(false), 2500);
+                      });
+                    }}
+                    className="mt-1 text-[9px] px-2 py-0.5 rounded-full font-semibold transition-colors"
+                    style={{ background: handShared ? 'rgba(34,197,94,0.2)' : 'rgba(255,255,255,0.08)', color: handShared ? '#86efac' : '#94a3b8', border: '1px solid rgba(255,255,255,0.1)' }}
+                  >
+                    {handShared ? '✓ Kopyalandı!' : '↗ Paylaş'}
+                  </button>
                 )}
               </div>
             )}
