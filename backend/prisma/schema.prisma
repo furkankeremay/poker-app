@@ -159,9 +159,12 @@ model Tournament {
   registeredCount Int       @default(0)
   startTime       DateTime
   lateRegEndTime  DateTime?
-  rebuyAllowed    Boolean   @default(false)
-  rebuyChips      Int       @default(0)
-  rebuyCount      Int       @default(0)
+  rebuyAllowed      Boolean   @default(false)
+  rebuyChips        Int       @default(0)
+  rebuyCount        Int       @default(0)
+  rebuyDeadlineHand Int       @default(0)
+  addonAllowed      Boolean   @default(false)
+  addonChips        Int       @default(0)
   roomCode        String?
   prizePool       Int       @default(0)
   blindStartTime  DateTime?
@@ -180,6 +183,7 @@ model TournamentPlayer {
   prizeWon       Int       @default(0)
   rebuyCount     Int       @default(0)
   bountyValue    Int       @default(0)
+  addonTaken     Boolean   @default(false)
 
   tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
   user       User       @relation(fields: [userId], references: [id])

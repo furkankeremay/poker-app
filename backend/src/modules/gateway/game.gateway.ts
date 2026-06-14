@@ -708,6 +708,21 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
         });
       }
 
+      // Notify when rebuy deadline is crossed and add-on is available
+      const deadline = updated.tournamentRebuyDeadlineHand ?? 0;
+      if (
+        updated.tournamentAddonAllowed &&
+        deadline > 0 &&
+        updated.handNumber > deadline &&
+        !updated.tournamentAddonNotified
+      ) {
+        updated.tournamentAddonNotified = true;
+        this.server.to(`room:${code}`).emit('tournament:addon-available', {
+          tournamentId: state.tournamentId,
+          addonChips: updated.tournamentAddonChips ?? 0,
+        });
+      }
+
       // Detect newly-eliminated players (were active last hand, now chips=0)
       const justEliminated = state.players.filter(
         p => p.isActive && !updated.players.find(u => u.userId === p.userId)?.isActive,
@@ -860,8 +875,11 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     spinGoPrizePool?: number,
     speed?: string,
     tournamentBounties?: Record<string, number>,
+    tournamentRebuyDeadlineHand?: number,
+    tournamentAddonAllowed?: boolean,
+    tournamentAddonChips?: number,
   ): Promise<void> {
-    const state = initGame(players, smallBlind, bigBlind, gameId, roomCode, gameType, tournamentId, tournamentStart, isSpinGo, spinGoMultiplier, spinGoPrizePool, speed);
+    const state = initGame(players, smallBlind, bigBlind, gameId, roomCode, gameType, tournamentId, tournamentStart, isSpinGo, spinGoMultiplier, spinGoPrizePool, speed, tournamentRebuyDeadlineHand, tournamentAddonAllowed, tournamentAddonChips);
     if (tournamentBounties) state.tournamentBounties = tournamentBounties;
     // Enrich player levels for display (non-critical, best-effort)
     try {

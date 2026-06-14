@@ -52,6 +52,10 @@ export interface GameState {
   gameType: string;
   tournamentId?: string;
   tournamentStart?: number;
+  tournamentRebuyDeadlineHand?: number;
+  tournamentAddonAllowed?: boolean;
+  tournamentAddonChips?: number;
+  tournamentAddonNotified?: boolean;
   speed?: string;
   isSpinGo?: boolean;
   spinGoMultiplier?: number;
@@ -90,6 +94,9 @@ export function initGame(
   spinGoMultiplier?: number,
   spinGoPrizePool?: number,
   speed?: string,
+  tournamentRebuyDeadlineHand?: number,
+  tournamentAddonAllowed?: boolean,
+  tournamentAddonChips?: number,
 ): GameState {
   return {
     gameId,
@@ -101,6 +108,9 @@ export function initGame(
     isSpinGo,
     spinGoMultiplier,
     spinGoPrizePool,
+    tournamentRebuyDeadlineHand,
+    tournamentAddonAllowed,
+    tournamentAddonChips,
     phase: 'WAITING',
     players: [...players]
       .sort((a, b) => a.seatNumber - b.seatNumber)

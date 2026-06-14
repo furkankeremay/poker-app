@@ -81,4 +81,24 @@ export class CreateTournamentDto {
   @Max(10)
   @Type(() => Number)
   rebuyCount?: number;
+
+  /** Hand number after which rebuys close (0 = no deadline) */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  @Type(() => Number)
+  rebuyDeadlineHand?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  addonAllowed?: boolean;
+
+  /** Chips granted by add-on purchase */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100_000)
+  @Type(() => Number)
+  addonChips?: number;
 }

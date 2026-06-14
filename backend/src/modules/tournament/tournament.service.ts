@@ -106,9 +106,12 @@ export class TournamentService implements OnModuleInit {
         minPlayers: isSitAndGo ? dto.maxPlayers : (dto.minPlayers ?? 2),
         startTime,
         lateRegEndTime: null,
-        rebuyAllowed: false,
-        rebuyChips: 0,
-        rebuyCount: 0,
+        rebuyAllowed: dto.rebuyAllowed ?? false,
+        rebuyChips: dto.rebuyChips ?? 0,
+        rebuyCount: dto.rebuyCount ?? 0,
+        rebuyDeadlineHand: dto.rebuyDeadlineHand ?? 0,
+        addonAllowed: dto.addonAllowed ?? false,
+        addonChips: dto.addonChips ?? 0,
       },
     });
   }
@@ -139,6 +142,9 @@ export class TournamentService implements OnModuleInit {
       prizePool: t.prizePool,
       isRegistered: t.players.some(p => p.userId === userId),
       prizePercentages: getPrizePercentages(Math.max(t.registeredCount, t.minPlayers), t.tournamentType),
+      rebuyDeadlineHand: t.rebuyDeadlineHand,
+      addonAllowed: t.addonAllowed,
+      addonChips: t.addonChips,
     }));
   }
 
@@ -286,6 +292,45 @@ export class TournamentService implements OnModuleInit {
     return { success: true, chips: t.rebuyChips };
   }
 
+  async addon(tournamentId: string, userId: string) {
+    const t = await this.prisma.tournament.findUnique({ where: { id: tournamentId } });
+    if (!t) throw new NotFoundException('Turnuva bulunamadı');
+    if (!t.addonAllowed) throw new BadRequestException('Bu turnuvada add-on yok');
+    if (t.status !== 'running') throw new BadRequestException('Turnuva henüz başlamadı veya bitti');
+
+    const tp = await this.prisma.tournamentPlayer.findUnique({
+      where: { tournamentId_userId: { tournamentId, userId } },
+    });
+    if (!tp) throw new NotFoundException('Bu turnuvaya kayıtlı değilsiniz');
+    if (tp.addonTaken) throw new BadRequestException('Add-on zaten alındı');
+    if (tp.status === 'eliminated') throw new BadRequestException('Elenmiş oyuncular add-on alamaz');
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { chipBalance: true } });
+    if (!user) throw new NotFoundException('Kullanıcı bulunamadı');
+    if (user.chipBalance < t.buyIn) throw new BadRequestException('Yetersiz çip bakiyesi');
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { chipBalance: { decrement: t.buyIn } },
+      }),
+      this.prisma.tournamentPlayer.update({
+        where: { tournamentId_userId: { tournamentId, userId } },
+        data: { addonTaken: true, currentChips: { increment: t.addonChips } },
+      }),
+      this.prisma.tournament.update({
+        where: { id: tournamentId },
+        data: { prizePool: { increment: t.buyIn } },
+      }),
+    ]);
+
+    if (t.roomCode) {
+      await this.gateway.addTournamentRebuyChips(t.roomCode, userId, t.addonChips);
+    }
+
+    return { success: true, chips: t.addonChips };
+  }
+
   // ── Start logic ───────────────────────────────────────────────────────────────
 
   async checkAndStart() {
@@ -393,6 +438,9 @@ export class TournamentService implements OnModuleInit {
       undefined,
       undefined,
       tournamentBounties,
+      t.rebuyDeadlineHand || undefined,
+      t.addonAllowed || undefined,
+      t.addonChips || undefined,
     );
   }
 

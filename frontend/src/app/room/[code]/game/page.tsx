@@ -732,6 +732,8 @@ function GamePageInner() {
   const [blindCountdown,  setBlindCountdown]  = useState('');
   const [blindUpNotif,    setBlindUpNotif]    = useState<{ level: number; smallBlind: number; bigBlind: number } | null>(null);
   const [elimData,        setElimData]        = useState<{ position: number; totalPlayers: number } | null>(null);
+  const [addonAvail,      setAddonAvail]      = useState<{ tournamentId: string; addonChips: number } | null>(null);
+  const [addonTaking,     setAddonTaking]     = useState(false);
   const [tournamentOver,  setTournamentOver]  = useState<{ winner: { username: string }; payouts: { userId: string; amount: number; place: number; username?: string }[] } | null>(null);
   // Prevents server/client HTML mismatch: localStorage is unavailable on the server,
   // so the Zustand store starts with token=null. We show a neutral loading screen
@@ -1259,6 +1261,10 @@ function GamePageInner() {
     socket.on('tournament:blind-up', (data: { level: number; smallBlind: number; bigBlind: number }) => {
       setBlindUpNotif(data);
       setTimeout(() => setBlindUpNotif(null), 5000);
+    });
+
+    socket.on('tournament:addon-available', (data: { tournamentId: string; addonChips: number }) => {
+      setAddonAvail(data);
     });
 
     socket.on('game:error', ({ message }: { message: string }) => {
@@ -2356,6 +2362,36 @@ function GamePageInner() {
         );
       })()}
 
+      {/* ── Add-on available banner ─────────────────────────────────────── */}
+      {addonAvail && (
+        <div className="flex-none bg-violet-950 border-b border-violet-700 flex items-center justify-between px-4 py-2 gap-3">
+          <div className="text-violet-200 text-xs">
+            <span className="font-bold">🎁 Add-on Mevcut!</span>
+            <span className="text-violet-400 ml-1">{addonAvail.addonChips > 0 ? `+${addonAvail.addonChips.toLocaleString()} çip` : 'Ekstra çip satın al'}</span>
+          </div>
+          <div className="flex gap-1.5 shrink-0">
+            <button
+              disabled={addonTaking}
+              onClick={async () => {
+                setAddonTaking(true);
+                try {
+                  await api.post(`/tournaments/${addonAvail.tournamentId}/addon`);
+                  setAddonAvail(null);
+                } catch (err: unknown) {
+                  const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+                  setError(msg ?? 'Add-on başarısız');
+                  setTimeout(() => setError(''), 3000);
+                } finally { setAddonTaking(false); }
+              }}
+              className="text-xs font-semibold px-3 py-1 rounded bg-violet-600 hover:bg-violet-500 text-white disabled:opacity-50 transition-colors"
+            >
+              {addonTaking ? '…' : 'Al'}
+            </button>
+            <button onClick={() => setAddonAvail(null)} className="text-violet-500 hover:text-violet-300 text-sm px-1">✕</button>
+          </div>
+        </div>
+      )}
+
       {/* ── Error banner ───────────────────────────────────────────────────── */}
       {error && (
         <div className="flex-none bg-red-950 border-b border-red-800 text-red-300 text-sm text-center py-2 px-4">
@@ -2376,12 +2412,31 @@ function GamePageInner() {
                 {elimData.totalPlayers} oyuncu arasından{' '}
                 <span className="text-amber-400 font-bold text-base">{elimData.position}. sıra</span>
               </p>
-              <button
-                onClick={() => router.push('/lobby')}
-                className="bg-amber-700 hover:bg-amber-600 text-white font-semibold px-6 py-2.5 rounded-lg transition-colors"
-              >
-                Lobiye Dön
-              </button>
+              <div className="flex flex-col gap-2 w-full">
+                <button
+                  onClick={async () => {
+                    try {
+                      await api.post(`/tournaments/${gameState.tournamentId}/rebuy`);
+                      setElimData(null);
+                    } catch (err: unknown) {
+                      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+                      if (msg !== 'Sadece elenen oyuncular rebuy yapabilir') {
+                        setError(msg ?? 'Rebuy başarısız');
+                        setTimeout(() => setError(''), 3000);
+                      }
+                    }
+                  }}
+                  className="bg-violet-700 hover:bg-violet-600 text-white font-semibold px-6 py-2.5 rounded-lg transition-colors"
+                >
+                  🔄 Rebuy Yap
+                </button>
+                <button
+                  onClick={() => router.push('/lobby')}
+                  className="bg-slate-700 hover:bg-slate-600 text-white font-semibold px-6 py-2.5 rounded-lg transition-colors"
+                >
+                  Lobiye Dön
+                </button>
+              </div>
             </div>
           </div>
         )}

@@ -102,6 +102,9 @@ interface Tournament {
   rebuyAllowed: boolean;
   rebuyChips: number;
   rebuyCount: number;
+  rebuyDeadlineHand?: number;
+  addonAllowed?: boolean;
+  addonChips?: number;
   roomCode?: string;
   prizePool: number;
   isRegistered: boolean;
@@ -180,6 +183,9 @@ interface CreateTournamentForm {
   rebuyAllowed: boolean;
   rebuyChips: number;
   rebuyCount: number;
+  rebuyDeadlineHand: number;
+  addonAllowed: boolean;
+  addonChips: number;
 }
 
 const DEFAULT_CREATE: CreateForm = {
@@ -210,6 +216,9 @@ const DEFAULT_TOURNAMENT: CreateTournamentForm = {
   rebuyAllowed: false,
   rebuyChips: 2500,
   rebuyCount: 1,
+  rebuyDeadlineHand: 20,
+  addonAllowed: false,
+  addonChips: 2500,
 };
 
 function extractErrMsg(err: unknown): string {
@@ -1907,6 +1916,32 @@ export default function LobbyPage() {
                             min={0} max={10}
                             className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-2 py-2 text-slate-100 text-sm focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors" />
                         </div>
+                        <div className="space-y-1 col-span-2">
+                          <label className="block text-xs text-slate-400">Rebuy Bitiş Eli (0=sınırsız)</label>
+                          <input type="number" value={tournamentForm.rebuyDeadlineHand}
+                            onChange={(e) => setTournamentForm(f => ({ ...f, rebuyDeadlineHand: +e.target.value }))}
+                            min={0} max={100} placeholder="20"
+                            className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-2 py-2 text-slate-100 text-sm focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors" />
+                        </div>
+                        <div className="col-span-2 pt-1 border-t border-[#1a3320] space-y-1">
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input type="checkbox"
+                              checked={tournamentForm.addonAllowed}
+                              onChange={(e) => setTournamentForm(f => ({ ...f, addonAllowed: e.target.checked }))}
+                              className="w-3.5 h-3.5 accent-amber-500"
+                            />
+                            <span className="text-xs text-slate-300">Add-on İzin Ver (rebuy bitince bir kez)</span>
+                          </label>
+                          {tournamentForm.addonAllowed && (
+                            <div className="space-y-1">
+                              <label className="block text-xs text-slate-400">Add-on Çipi</label>
+                              <input type="number" value={tournamentForm.addonChips}
+                                onChange={(e) => setTournamentForm(f => ({ ...f, addonChips: +e.target.value }))}
+                                min={100} max={100000}
+                                className="w-full bg-[#101e13] border border-[#1a3320] rounded-lg px-2 py-2 text-slate-100 text-sm focus:outline-none focus:border-amber-600 focus:ring-1 focus:ring-amber-600 transition-colors" />
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -2560,7 +2595,8 @@ function TournamentCard({ tournament: t, registering, unregistering, onRegister,
                   { label: 'Başlangıç Çip', value: t.startingChips.toLocaleString() },
                   { label: 'Ödül Havuzu', value: pool > 0 ? `🪙 ${pool.toLocaleString()}` : '—' },
                   { label: 'Başlangıç', value: new Date(t.startTime).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) },
-                  { label: 'Re-buy', value: t.rebuyAllowed ? `✓ ${t.rebuyCount}x / ${t.rebuyChips.toLocaleString()} çip` : 'Yok' },
+                  { label: 'Re-buy', value: t.rebuyAllowed ? `✓ ${t.rebuyCount}x / ${t.rebuyChips.toLocaleString()} çip${t.rebuyDeadlineHand ? ` (el ${t.rebuyDeadlineHand}'e kadar)` : ''}` : 'Yok' },
+                  ...(t.addonAllowed ? [{ label: 'Add-on', value: `✓ ${(t.addonChips ?? 0).toLocaleString()} çip` }] : []),
                 ].map(({ label, value }) => (
                   <div key={label} className="bg-[#0d1117] rounded-xl px-3 py-2.5">
                     <p className="text-slate-600 text-[10px] font-semibold uppercase tracking-wide mb-0.5">{label}</p>

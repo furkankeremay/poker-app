@@ -42,6 +42,11 @@ export class TournamentController {
     return this.tournamentService.rebuy(id, user.userId);
   }
 
+  @Post(':id/addon')
+  addon(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.tournamentService.addon(id, user.userId);
+  }
+
   @Get(':id/bracket')
   getBracket(@Param('id') id: string) {
     return this.tournamentService.getBracket(id);
