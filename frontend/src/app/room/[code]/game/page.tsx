@@ -844,6 +844,14 @@ function GamePageInner() {
   const seatAvailableTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [seatAvailableSecsLeft, setSeatAvailableSecsLeft] = useState(30);
   const [joiningFromWaitList, setJoiningFromWaitList] = useState(false);
+  const [showMuckOption, setShowMuckOption] = useState<{
+    roomCode: string;
+    holeCards: Card[];
+    type: 'uncontested' | 'contested';
+    timeoutMs: number;
+    countdown: number;
+  } | null>(null);
+  const showMuckTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const prevIsMyTurnRef = useRef(false);
 
@@ -1356,6 +1364,22 @@ function GamePageInner() {
       setSeatAvailableSecsLeft(Math.ceil((data.expiresAt - Date.now()) / 1000));
     });
 
+    socket.on('showdown:show-option', (data: { roomCode: string; holeCards: Card[]; type: 'uncontested' | 'contested'; timeoutMs: number }) => {
+      if (showMuckTimerRef.current) clearInterval(showMuckTimerRef.current);
+      setShowMuckOption({ ...data, countdown: Math.ceil(data.timeoutMs / 1000) });
+      showMuckTimerRef.current = setInterval(() => {
+        setShowMuckOption(prev => {
+          if (!prev) { clearInterval(showMuckTimerRef.current!); return null; }
+          if (prev.countdown <= 1) { clearInterval(showMuckTimerRef.current!); return null; }
+          return { ...prev, countdown: prev.countdown - 1 };
+        });
+      }, 1000);
+    });
+
+    socket.on('showdown:card-reveal', (data: { userId: string; holeCards: Card[]; mucked: boolean }) => {
+      setShowdown(s => s ? { ...s, revealedCards: { ...s.revealedCards, [data.userId]: data.holeCards } } : s);
+    });
+
     return () => {
       socket.disconnect();
       showdownTimers.current.forEach(clearTimeout);
@@ -1547,6 +1571,19 @@ function GamePageInner() {
     timerRafRef.current = requestAnimationFrame(tick);
     return () => { if (timerRafRef.current) cancelAnimationFrame(timerRafRef.current); };
   }, [gameState?.currentPlayerIndex, gameState?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── show/muck handlers ────────────────────────────────────────────────────
+  const handleShowReveal = useCallback((cardIndex?: number) => {
+    if (showMuckTimerRef.current) clearInterval(showMuckTimerRef.current);
+    socketRef.current?.emit('showdown:reveal', { roomCode: code, cardIndex });
+    setShowMuckOption(null);
+  }, [code]);
+
+  const handleShowMuck = useCallback(() => {
+    if (showMuckTimerRef.current) clearInterval(showMuckTimerRef.current);
+    socketRef.current?.emit('showdown:muck', { roomCode: code });
+    setShowMuckOption(null);
+  }, [code]);
 
   // ── actions ────────────────────────────────────────────────────────────────
   const sendAction = useCallback((action: string, amount?: number) => {
@@ -2622,6 +2659,71 @@ function GamePageInner() {
                 </div>
               )}
               <p className="text-slate-500 text-xs mt-3">{ritCountdown}s</p>
+            </div>
+          </div>
+        )}
+
+        {/* Show / Muck panel */}
+        {showMuckOption && (
+          <div className="absolute inset-0 z-50 flex items-center justify-center pointer-events-none">
+            <div className="pointer-events-auto bg-[#0d1520]/95 border border-yellow-600/60 rounded-2xl p-5 max-w-xs w-full mx-4 shadow-2xl" style={{ backdropFilter: 'blur(8px)' }}>
+              <div className="text-center mb-3">
+                <div className="text-2xl mb-1">🃏</div>
+                <h3 className="text-white font-bold text-sm">
+                  {showMuckOption.type === 'uncontested' ? 'Kartlarını Göster?' : 'Kartlarını Göster mi?'}
+                </h3>
+                <p className="text-slate-400 text-xs mt-0.5">
+                  {showMuckOption.type === 'uncontested'
+                    ? 'Rakipler fold yaptı. İstersen kartlarını gösterebilirsin.'
+                    : 'Tek bir kart da gösterebilirsin.'}
+                </p>
+              </div>
+
+              {/* Card display — each card clickable for single-card reveal */}
+              <div className="flex gap-2 justify-center mb-4">
+                {showMuckOption.holeCards.map((card, i) => (
+                  <button
+                    key={i}
+                    onClick={() => handleShowReveal(i)}
+                    title="Sadece bu kartı göster"
+                    className="rounded-lg hover:ring-2 hover:ring-yellow-400 transition-all active:scale-95"
+                    style={{ padding: 0, background: 'none', border: 'none', cursor: 'pointer' }}
+                  >
+                    <CardFace card={card} size="md" />
+                  </button>
+                ))}
+              </div>
+              <p className="text-center text-yellow-500/70 text-xs mb-3">Tek kart için üzerine tıkla</p>
+
+              {/* Buttons */}
+              <div className="flex gap-2">
+                <button
+                  onClick={() => handleShowReveal()}
+                  className="flex-1 bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-sm transition-colors"
+                >
+                  Göster
+                </button>
+                <button
+                  onClick={handleShowMuck}
+                  className="flex-1 bg-slate-700 hover:bg-slate-600 active:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-sm transition-colors"
+                >
+                  Kapat
+                </button>
+              </div>
+
+              {/* Countdown bar */}
+              <div className="mt-3">
+                <div className="flex justify-between text-xs text-slate-500 mb-1">
+                  <span>Otomatik kapat</span>
+                  <span className={showMuckOption.countdown <= 3 ? 'text-red-400 font-bold' : 'text-slate-400'}>{showMuckOption.countdown}s</span>
+                </div>
+                <div className="w-full bg-slate-800 rounded-full h-1">
+                  <div
+                    className="bg-yellow-500 h-1 rounded-full transition-all duration-1000"
+                    style={{ width: `${(showMuckOption.countdown / Math.ceil(showMuckOption.timeoutMs / 1000)) * 100}%` }}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         )}

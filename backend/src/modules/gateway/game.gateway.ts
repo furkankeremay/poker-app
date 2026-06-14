@@ -113,6 +113,8 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   private readonly pendingInsurancePayouts = new Map<string, { userId: string; premium: number; payout: number }[]>();
   // Online lobby users: userId → { username, avatar }
   private readonly lobbyOnlineUsers = new Map<string, { username: string; avatar: string }>();
+  // Show/muck pending timers: `roomCode:userId` → timer
+  private readonly showMuckTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(
     private readonly jwtService: JwtService,
@@ -354,8 +356,10 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       } else if (next.phase === 'SHOWDOWN') {
         this.clearHumanTimeout(code);
         await this.persistShowdownResult(next);
-        this.server.to(`room:${code}`).emit('game:showdown', this.buildShowdownPayload(next));
-        this.scheduleNextHand(code);
+        const isUncontested = next.winners?.[0]?.handDescription === 'Won uncontested';
+        this.server.to(`room:${code}`).emit('game:showdown', this.buildShowdownPayload(next, false));
+        this.emitShowMuckOptions(code, next);
+        this.scheduleNextHand(code, isUncontested ? 10_000 : 8_000);
       } else {
         this.scheduleBotAction(code, this.getBotDelay(prevPhase, next.phase, 1400));
         this.scheduleNextPlayerTimeout(code, next);
@@ -564,6 +568,34 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       board2: both ? next.runItTwiceBoard2 : undefined,
     });
     this.scheduleNextHand(code);
+  }
+
+  @SubscribeMessage('showdown:reveal')
+  async handleShowdownReveal(client: Socket, data: { roomCode: string; cardIndex?: number }) {
+    const code = (data?.roomCode ?? '').toUpperCase();
+    const userId = client.data.userId as string;
+    const key = `${code}:${userId}`;
+    const t = this.showMuckTimers.get(key);
+    if (t) { clearTimeout(t); this.showMuckTimers.delete(key); }
+    const state = await this.redisState.getGameState(code);
+    if (!state) return;
+    const player = state.players.find(p => p.userId === userId);
+    if (!player?.holeCards?.length) return;
+    const holeCards =
+      data.cardIndex !== undefined && data.cardIndex >= 0 && data.cardIndex < player.holeCards.length
+        ? [player.holeCards[data.cardIndex]]
+        : player.holeCards;
+    this.server.to(`room:${code}`).emit('showdown:card-reveal', { userId, holeCards, mucked: false });
+  }
+
+  @SubscribeMessage('showdown:muck')
+  async handleShowdownMuck(client: Socket, data: { roomCode: string }) {
+    const code = (data?.roomCode ?? '').toUpperCase();
+    const userId = client.data.userId as string;
+    const key = `${code}:${userId}`;
+    const t = this.showMuckTimers.get(key);
+    if (t) { clearTimeout(t); this.showMuckTimers.delete(key); }
+    this.server.to(`room:${code}`).emit('showdown:card-reveal', { userId, holeCards: [], mucked: true });
   }
 
   @SubscribeMessage('tournament:watch')
@@ -1706,13 +1738,54 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     };
   }
 
-  private buildShowdownPayload(state: GameState) {
+  private buildShowdownPayload(state: GameState, includeAllCards = true) {
+    const winnerIds = new Set((state.winners ?? []).map(w => w.userId));
     return {
       winners: state.winners,
       players: state.players
         .filter(p => p.isActive && !p.isFolded)
-        .map(p => ({ userId: p.userId, username: p.username, holeCards: p.holeCards })),
+        .map(p => ({
+          userId: p.userId,
+          username: p.username,
+          // For show/muck: only reveal winner cards immediately; losers reveal optionally
+          holeCards: (includeAllCards || winnerIds.has(p.userId)) ? p.holeCards : [],
+        })),
     };
+  }
+
+  private emitShowMuckOptions(code: string, state: GameState): void {
+    if (!state.winners?.length) return;
+    const winnerIds = new Set(state.winners.map(w => w.userId));
+    const isUncontested = state.winners[0]?.handDescription === 'Won uncontested';
+    const activePlayers = state.players.filter(p => p.isActive && !p.isFolded);
+
+    if (isUncontested) {
+      // Only the winner gets show-option (everyone else folded)
+      const winner = activePlayers.find(p => winnerIds.has(p.userId));
+      if (winner && winner.holeCards.length && !this.botService.isBot(winner.username)) {
+        this.sendShowOption(code, winner.userId, winner.holeCards, 'uncontested');
+      }
+    } else {
+      // Contested showdown: losers get show-option
+      activePlayers
+        .filter(p => !winnerIds.has(p.userId) && p.holeCards.length && !this.botService.isBot(p.username))
+        .forEach(p => this.sendShowOption(code, p.userId, p.holeCards, 'contested'));
+    }
+  }
+
+  private sendShowOption(code: string, userId: string, holeCards: import('../game/deck').Card[], type: 'uncontested' | 'contested'): void {
+    const key = `${code}:${userId}`;
+    const existing = this.showMuckTimers.get(key);
+    if (existing) clearTimeout(existing);
+    this.server.to(`user:${userId}`).emit('showdown:show-option', { roomCode: code, holeCards, type, timeoutMs: 8000 });
+    const t = setTimeout(() => {
+      this.showMuckTimers.delete(key);
+      // Auto-muck: broadcast that this player mucked (no reveal)
+      if (type === 'contested') {
+        this.server.to(`room:${code}`).emit('showdown:card-reveal', { userId, holeCards: [], mucked: true });
+      }
+    }, 8000);
+    this.showMuckTimers.set(key, t);
   }
 
   // Called by TournamentService.rebuy() — restores a player's chips in the live game state
