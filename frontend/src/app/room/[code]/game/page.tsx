@@ -1835,10 +1835,8 @@ function GamePageInner() {
           </div>
           <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1 min-h-0">
             {chatMessages.map(msg => msg.isSystem ? (
-              <div key={msg.id} className="flex items-center gap-1 bg-slate-900/40 border border-slate-800/40 rounded-md px-2 py-1 my-0.5">
-                <span className="text-slate-500 text-[9px]">⚙</span>
-                <p className="text-slate-400 italic text-[10px] flex-1">{msg.message}</p>
-                <span className="text-slate-600 text-[8px]">{msg.timestamp}</span>
+              <div key={msg.id} className="flex items-center justify-center py-1 my-0.5">
+                <span className="text-slate-500 italic text-[10px] text-center">{msg.message}</span>
               </div>
             ) : (
               <div key={msg.id} className="text-[11px] leading-snug wrap-break-word">
@@ -2949,11 +2947,38 @@ function GamePageInner() {
       {/* Chat toggle */}
       <button
         onClick={() => setChatOpen(o => !o)}
-        className="fixed z-40 bottom-5 left-5 w-11 h-11 flex items-center justify-center rounded-full bg-[#0d1a10] border border-[#1a3320] text-xl shadow-2xl hover:border-green-700 hover:bg-[#101e13] transition-colors"
+        className="fixed z-40 bottom-5 left-5 w-11 h-11 flex items-center justify-center rounded-full shadow-2xl transition-all"
+        style={{
+          background: chatOpen ? 'rgba(22,163,74,0.9)' : 'rgba(13,26,16,0.9)',
+          border: chatOpen ? '1px solid rgba(34,197,94,0.5)' : '1px solid rgba(26,51,32,0.8)',
+          backdropFilter: 'blur(8px)',
+        }}
         title={chatOpen ? 'Sohbeti kapat' : 'Sohbeti aç'}
       >
         💬
       </button>
+
+      {/* Emote bar */}
+      {myPlayer && (
+        <div className="fixed z-40 bottom-5 left-[68px] flex items-center">
+          <div className="flex gap-1 bg-black/70 border border-white/8 rounded-full px-2 py-1.5 backdrop-blur-sm shadow-xl">
+            {['😎','🤔','😂','😮','💀','🔥','👏','🤑'].map(emoji => (
+              <button
+                key={emoji}
+                onClick={() => {
+                  if (Date.now() - reactionCooldownRef.current < 2000) return;
+                  reactionCooldownRef.current = Date.now();
+                  socketRef.current?.emit('game:chat', { roomCode: code, message: emoji });
+                }}
+                className="text-base hover:scale-125 active:scale-90 transition-transform leading-none"
+                title={emoji}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Straddle toggle — shown during showdown/countdown, not in tournaments */}
       {myPlayer && isShowdownActive && !gameState.tournamentId && (
@@ -2962,7 +2987,7 @@ function GamePageInner() {
             setStraddleOn(o => !o);
             socketRef.current?.emit('game:straddle', { roomCode: code });
           }}
-          className={`fixed z-40 bottom-5 left-[136px] h-11 px-3 flex items-center rounded-full text-xs font-bold shadow-2xl border transition-colors ${
+          className={`fixed z-40 bottom-5 left-[396px] h-11 px-3 flex items-center rounded-full text-xs font-bold shadow-2xl border transition-colors ${
             straddleOn
               ? 'bg-cyan-800 border-cyan-600 text-white'
               : 'bg-[#0d1a10] border-[#1a3320] text-slate-500 hover:border-cyan-800 hover:text-cyan-400'
@@ -2978,7 +3003,7 @@ function GamePageInner() {
         <button
           onClick={handleToggleSitOut}
           disabled={sitOutLoading}
-          className={`fixed z-40 bottom-5 left-[72px] h-11 px-4 flex items-center rounded-full text-xs font-bold shadow-2xl border transition-colors disabled:opacity-50 ${
+          className={`fixed z-40 bottom-5 left-[340px] h-11 px-4 flex items-center rounded-full text-xs font-bold shadow-2xl border transition-colors disabled:opacity-50 ${
             isSittingOut
               ? 'bg-green-700 border-green-600 text-white hover:bg-green-600'
               : 'bg-[#0d1a10] border-[#1a3320] text-slate-300 hover:border-amber-700/60 hover:bg-[#101e13]'
@@ -3556,10 +3581,8 @@ function GamePageInner() {
             .map(msg => {
               const isGif = /https?:\/\/\S+\.gif(\?[^\s]*)?$/i.test(msg.message);
               if (msg.isSystem) return (
-                <div key={msg.id} className="flex items-center gap-1 bg-slate-900/40 border border-slate-800/40 rounded-md px-2 py-1 my-0.5">
-                  <span className="text-slate-500 text-[9px]">⚙</span>
-                  <p className="text-slate-400 italic text-[10px] flex-1">{msg.message}</p>
-                  <span className="text-slate-600 text-[8px]">{msg.timestamp}</span>
+                <div key={msg.id} className="flex items-center justify-center py-1 my-0.5">
+                  <span className="text-slate-500 italic text-[10px] text-center">{msg.message}</span>
                 </div>
               );
               if (msg.isDM) return (
@@ -3626,7 +3649,7 @@ function GamePageInner() {
 
         {/* Quick emoji reactions */}
         <div className="flex-none flex justify-around px-2 py-1.5 border-t border-[#1a3320]">
-          {['👍', '❤️', '😂', '😮', '😢', '😡'].map(emoji => (
+          {['👍', '❤️', '😂', '😮', '💀', '🔥', '👏', '🤑'].map(emoji => (
             <button
               key={emoji}
               onClick={() => {
