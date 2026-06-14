@@ -754,6 +754,8 @@ function GamePageInner() {
   const [chatOpen,        setChatOpen]        = useState(false);
   const [muted,           setMuted]           = useState(false);
   const [soundVolume,     setSoundVolume]     = useState(0.7);
+  const [effectsVolume,   setEffectsVolume]   = useState(0.8);
+  const [uiVolume,        setUiVolume]        = useState(0.7);
   const [gameSoundsOn,    setGameSoundsOn]    = useState(true);
   const [voiceCuesOn,     setVoiceCuesOn]     = useState(true);
   const [musicOn,         setMusicOn]         = useState(false);
@@ -860,6 +862,8 @@ function GamePageInner() {
     setMounted(true);
     setMuted(sounds.isMuted);
     setSoundVolume(sounds.volume);
+    setEffectsVolume(sounds.effectsVolume);
+    setUiVolume(sounds.uiVolume);
     setGameSoundsOn(sounds.gameSoundsOn);
     setVoiceCuesOn(sounds.voiceCuesOn);
     setMusicOn(sounds.musicOn);
@@ -1012,6 +1016,7 @@ function GamePageInner() {
                 setPotPulseKey(k => k + 1);
                 if (action === 'allin') sounds.allIn();
                 else if (action === 'raise') sounds.raise();
+                else if (action === 'call') sounds.call();
                 else sounds.chipBet(chipCount);
               }, 60);
             }
@@ -1070,6 +1075,8 @@ function GamePageInner() {
         setActionBadges({});
         badgeTimers.current.forEach(t => clearTimeout(t));
         badgeTimers.current = new Map();
+        // Shuffle sound before deal
+        sounds.newHandShuffle();
         // Hole-card flip sequence — 2 cards for Hold'em, 4 for Omaha
         const isOmaha = state.gameType === 'omaha';
         setHoleFlipCount(0);
@@ -1183,6 +1190,7 @@ function GamePageInner() {
     socket.on('achievement:unlocked', ({ types }: { types: string[] }) => {
       const newToasts = types.map(type => ({ id: `${type}-${Date.now()}`, type }));
       setAchievementToasts(prev => [...prev, ...newToasts]);
+      sounds.achievementUnlock();
       newToasts.forEach(t => {
         setTimeout(() => {
           setAchievementToasts(prev => prev.filter(x => x.id !== t.id));
@@ -1268,6 +1276,7 @@ function GamePageInner() {
 
     socket.on('tournament:eliminated', (data: { position: number; totalPlayers: number }) => {
       setElimData(data);
+      sounds.tournamentElimination();
     });
 
     socket.on('tournament:over', (data: { winner: { userId: string; username: string }; payouts: { userId: string; amount: number; place: number }[] }) => {
@@ -1485,8 +1494,8 @@ function GamePageInner() {
     );
   }, [gameState?.communityCards.length, gameState?.handNumber]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── your-turn sound + timer warning ─────────────────────────────────────
-  const turnWarnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // ── your-turn sound + per-second timer warning ticks ────────────────────
+  const turnWarnTimerRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => {
     if (!gameState || !user) return;
     const myIdx = gameState.players.findIndex(p => p.userId === user.id);
@@ -1495,11 +1504,26 @@ function GamePageInner() {
     const totalMs = speedTimeouts[gameState.speed ?? 'normal'] ?? 30_000;
     if (nowMyTurn && !prevIsMyTurnRef.current) {
       sounds.yourTurn();
-      if (turnWarnTimerRef.current) clearTimeout(turnWarnTimerRef.current);
-      turnWarnTimerRef.current = setTimeout(() => sounds.timerWarning(), totalMs * 0.67);
+      turnWarnTimerRef.current.forEach(clearTimeout);
+      turnWarnTimerRef.current = [];
+      // Schedule one tick per second for last 5 seconds
+      for (let s = 5; s >= 1; s--) {
+        const delay = totalMs - s * 1000;
+        if (delay > 0) {
+          turnWarnTimerRef.current.push(setTimeout(() => sounds.timerWarning(), delay));
+        }
+      }
+      // Schedule faster critical ticks for last 2 seconds (every 500ms)
+      for (let i = 0; i < 4; i++) {
+        const delay = totalMs - 2000 + i * 500;
+        if (delay > 0) {
+          turnWarnTimerRef.current.push(setTimeout(() => sounds.timerCritical(), delay));
+        }
+      }
     }
     if (!nowMyTurn) {
-      if (turnWarnTimerRef.current) { clearTimeout(turnWarnTimerRef.current); turnWarnTimerRef.current = null; }
+      turnWarnTimerRef.current.forEach(clearTimeout);
+      turnWarnTimerRef.current = [];
     }
     prevIsMyTurnRef.current = nowMyTurn;
   }, [gameState?.currentPlayerIndex, gameState?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2290,21 +2314,40 @@ function GamePageInner() {
                   </button>
                   {showSoundPanel && (
                     <div className="px-2 py-2 bg-black/20 rounded-lg space-y-2.5">
-                      {/* Volume slider */}
+                      {/* Master volume */}
                       <div>
                         <div className="flex items-center justify-between text-[10px] text-slate-500 mb-1">
-                          <span>Ses Seviyesi</span>
+                          <span>Ana Ses</span>
                           <span>{Math.round(soundVolume * 100)}%</span>
                         </div>
-                        <input
-                          type="range" min="0" max="100" step="5"
+                        <input type="range" min="0" max="100" step="5"
                           value={Math.round(soundVolume * 100)}
-                          onChange={e => {
-                            const v = parseInt(e.target.value) / 100;
-                            sounds.setVolume(v);
-                            setSoundVolume(v);
-                          }}
+                          onChange={e => { const v = parseInt(e.target.value) / 100; sounds.setVolume(v); setSoundVolume(v); }}
                           className="w-full h-1 accent-emerald-400 cursor-pointer"
+                        />
+                      </div>
+                      {/* Effects volume */}
+                      <div>
+                        <div className="flex items-center justify-between text-[10px] text-slate-500 mb-1">
+                          <span>🎲 Efektler</span>
+                          <span>{Math.round(effectsVolume * 100)}%</span>
+                        </div>
+                        <input type="range" min="0" max="100" step="5"
+                          value={Math.round(effectsVolume * 100)}
+                          onChange={e => { const v = parseInt(e.target.value) / 100; sounds.setEffectsVolume(v); setEffectsVolume(v); }}
+                          className="w-full h-1 accent-amber-400 cursor-pointer"
+                        />
+                      </div>
+                      {/* UI sounds volume */}
+                      <div>
+                        <div className="flex items-center justify-between text-[10px] text-slate-500 mb-1">
+                          <span>🔔 Bildirimler</span>
+                          <span>{Math.round(uiVolume * 100)}%</span>
+                        </div>
+                        <input type="range" min="0" max="100" step="5"
+                          value={Math.round(uiVolume * 100)}
+                          onChange={e => { const v = parseInt(e.target.value) / 100; sounds.setUiVolume(v); setUiVolume(v); }}
+                          className="w-full h-1 accent-blue-400 cursor-pointer"
                         />
                       </div>
                       {/* Toggles */}
