@@ -526,6 +526,16 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     this.scheduleNextHand(code);
   }
 
+  @SubscribeMessage('tournament:watch')
+  async handleTournamentWatch(client: Socket, data: { tournamentId: string }) {
+    if (data?.tournamentId) await client.join(`tournament:${data.tournamentId}`);
+  }
+
+  @SubscribeMessage('tournament:unwatch')
+  async handleTournamentUnwatch(client: Socket, data: { tournamentId: string }) {
+    if (data?.tournamentId) await client.leave(`tournament:${data.tournamentId}`);
+  }
+
   @SubscribeMessage('game:next-hand')
   async handleNextHand(client: Socket, data: { roomCode: string }) {
     const code = (data?.roomCode ?? '').toUpperCase();
@@ -747,6 +757,10 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
               });
             }
           }
+        }
+        // Broadcast bracket update to lobby watchers
+        if (state.tournamentId) {
+          this.server.to(`tournament:${state.tournamentId}`).emit('tournament:bracket-update', { tournamentId: state.tournamentId });
         }
       }
     }

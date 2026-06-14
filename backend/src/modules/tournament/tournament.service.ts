@@ -549,6 +549,39 @@ export class TournamentService implements OnModuleInit {
     }));
   }
 
+  async getBracket(tournamentId: string) {
+    const t = await this.prisma.tournament.findUnique({
+      where: { id: tournamentId },
+      include: {
+        players: {
+          include: { user: { select: { id: true, username: true, avatar: true } } },
+        },
+      },
+    });
+    if (!t) throw new NotFoundException('Turnuva bulunamadı');
+
+    const prizePercentages = getPrizePercentages(t.registeredCount, t.tournamentType);
+
+    return {
+      tournamentId: t.id,
+      name: t.name,
+      status: t.status,
+      prizePool: t.prizePool,
+      maxPlayers: t.maxPlayers,
+      registeredCount: t.registeredCount,
+      prizePercentages,
+      players: t.players.map(p => ({
+        userId: p.userId,
+        username: p.user.username,
+        avatar: p.user.avatar ?? '🦁',
+        status: p.status,
+        currentChips: p.currentChips,
+        finishPosition: p.finishPosition,
+        prizeWon: p.prizeWon,
+      })),
+    };
+  }
+
   // ── Helpers ──────────────────────────────────────────────────────────────────
 
   private async generateUniqueRoomCode(): Promise<string> {

@@ -1073,6 +1073,7 @@ export default function LobbyPage() {
                           onRegister={() => void handleRegister(t.id)}
                           onUnregister={() => void handleUnregister(t.id)}
                           onWatch={() => t.roomCode && router.push(`/room/${t.roomCode}/game`)}
+                          socket={spinGoSocketRef.current}
                         />
                       ))}
                     </div>
@@ -2219,15 +2220,147 @@ const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
 };
 const PLACE_MEDALS = ['🥇', '🥈', '🥉'];
 
-function TournamentCard({ tournament: t, registering, unregistering, onRegister, onUnregister, onWatch }: {
+interface BracketPlayer {
+  userId: string;
+  username: string;
+  avatar: string;
+  status: string;
+  currentChips: number;
+  finishPosition: number | null;
+  prizeWon: number;
+}
+interface BracketData {
+  tournamentId: string;
+  name: string;
+  status: string;
+  prizePool: number;
+  maxPlayers: number;
+  registeredCount: number;
+  prizePercentages: number[];
+  players: BracketPlayer[];
+}
+
+function TournamentBracket({ tournamentId, socket }: { tournamentId: string; socket: Socket | null }) {
+  const [bracket, setBracket] = useState<BracketData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const fetchBracket = useCallback(async () => {
+    try {
+      const { data } = await api.get<BracketData>(`/tournaments/${tournamentId}/bracket`);
+      setBracket(data);
+    } catch { /* ignore */ } finally { setLoading(false); }
+  }, [tournamentId]);
+
+  useEffect(() => {
+    void fetchBracket();
+  }, [fetchBracket]);
+
+  useEffect(() => {
+    if (!socket) return;
+    socket.emit('tournament:watch', { tournamentId });
+    const handler = (d: { tournamentId: string }) => {
+      if (d.tournamentId === tournamentId) void fetchBracket();
+    };
+    socket.on('tournament:bracket-update', handler);
+    socket.on('tournament:over', () => void fetchBracket());
+    return () => {
+      socket.off('tournament:bracket-update', handler);
+      socket.off('tournament:over');
+      socket.emit('tournament:unwatch', { tournamentId });
+    };
+  }, [socket, tournamentId, fetchBracket]);
+
+  if (loading) return <div className="py-6 text-center text-slate-500 text-sm">Yükleniyor…</div>;
+  if (!bracket) return <div className="py-6 text-center text-slate-500 text-sm">Bracket yüklenemedi.</div>;
+
+  const active = bracket.players
+    .filter(p => p.status === 'active')
+    .sort((a, b) => b.currentChips - a.currentChips);
+  const eliminated = bracket.players
+    .filter(p => p.status === 'eliminated')
+    .sort((a, b) => (a.finishPosition ?? 99) - (b.finishPosition ?? 99));
+
+  const totalPlayers = bracket.registeredCount;
+  const prizeForPosition = (pos: number) => {
+    const pct = bracket.prizePercentages[pos - 1] ?? 0;
+    return pct > 0 ? Math.floor(bracket.prizePool * pct) : 0;
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Active players */}
+      {active.length > 0 && (
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-green-500/70 mb-2">Devam Ediyor ({active.length} oyuncu)</p>
+          <div className="flex flex-col gap-1.5">
+            {active.map((p, i) => (
+              <div key={p.userId} className="flex items-center gap-2.5 bg-green-900/10 border border-green-800/30 rounded-lg px-3 py-2">
+                <span className="text-base w-6 text-center">{p.avatar}</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-green-200 text-sm font-medium truncate">{p.username}</p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-amber-400 text-xs font-mono font-semibold">{p.currentChips.toLocaleString()} çip</p>
+                  {i === 0 && <p className="text-green-500/70 text-[9px]">Chip Lideri</p>}
+                </div>
+                <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse shrink-0" />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Bracket tree for eliminated */}
+      {eliminated.length > 0 && (
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500 mb-2">Elenenler</p>
+          <div className="relative flex flex-col gap-0">
+            {eliminated.map((p, idx) => {
+              const pos = p.finishPosition ?? (totalPlayers - idx);
+              const prize = p.prizeWon > 0 ? p.prizeWon : prizeForPosition(pos);
+              const medal = pos === 1 ? '🥇' : pos === 2 ? '🥈' : pos === 3 ? '🥉' : null;
+              const isChamp = pos === 1;
+              return (
+                <div key={p.userId} className="relative flex items-stretch">
+                  {/* Bracket line */}
+                  <div className="flex flex-col items-center w-6 shrink-0 mr-1">
+                    {idx > 0 && <div className="w-px flex-1 bg-slate-700/50" />}
+                    <div className={`w-2.5 h-2.5 rounded-full border-2 shrink-0 my-1 ${isChamp ? 'border-amber-400 bg-amber-400/20' : 'border-slate-600 bg-slate-800'}`} />
+                    {idx < eliminated.length - 1 && <div className="w-px flex-1 bg-slate-700/50" />}
+                  </div>
+                  <div className={`flex-1 flex items-center gap-2 rounded-lg px-2.5 py-1.5 mb-1 ${isChamp ? 'bg-amber-900/20 border border-amber-700/30' : 'bg-slate-800/30 border border-slate-700/20'}`}>
+                    <span className="text-sm w-5 text-center shrink-0">{medal ?? `${pos}.`}</span>
+                    <span className="text-base shrink-0">{p.avatar}</span>
+                    <p className={`flex-1 text-sm truncate ${isChamp ? 'text-amber-200 font-semibold' : 'text-slate-400'}`}>{p.username}</p>
+                    {prize > 0 && (
+                      <span className={`text-xs font-mono shrink-0 ${isChamp ? 'text-amber-400' : 'text-slate-500'}`}>🪙 {prize.toLocaleString()}</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {bracket.status === 'running' && active.length === 0 && (
+        <p className="text-center text-slate-500 text-xs py-4">Turnuva tamamlandı</p>
+      )}
+    </div>
+  );
+}
+
+function TournamentCard({ tournament: t, registering, unregistering, onRegister, onUnregister, onWatch, socket }: {
   tournament: Tournament;
   registering: boolean;
   unregistering: boolean;
   onRegister: () => void;
   onUnregister: () => void;
   onWatch: () => void;
+  socket: Socket | null;
 }) {
   const [countdown, setCountdown] = useState('');
+  const [detailTab, setDetailTab] = useState<'info' | 'bracket'>('info');
   const [lateRegCountdown, setLateRegCountdown] = useState('');
   const [showDetail, setShowDetail] = useState(false);
 
@@ -2339,7 +2472,7 @@ function TournamentCard({ tournament: t, registering, unregistering, onRegister,
           {/* Actions */}
           <div className="flex gap-2">
             <button
-              onClick={() => setShowDetail(true)}
+              onClick={() => { setShowDetail(true); setDetailTab('info'); }}
               className="px-3 py-2 rounded-lg text-xs text-slate-400 hover:text-slate-200 border border-[#30363d] hover:border-[#8b949e] bg-[#161b22] transition-colors"
             >
               Detay
@@ -2400,8 +2533,25 @@ function TournamentCard({ tournament: t, registering, unregistering, onRegister,
               </div>
             </div>
 
+            {/* Tab bar — show Bracket tab for small running/finished tournaments */}
+            {['running', 'finished'].includes(t.status) && t.maxPlayers <= 8 && (
+              <div className="flex border-b border-[#21262d]">
+                {(['info', 'bracket'] as const).map(tab => (
+                  <button key={tab} onClick={() => setDetailTab(tab)}
+                    className={`flex-1 py-2.5 text-xs font-semibold transition-colors ${detailTab === tab ? 'text-amber-400 border-b-2 border-amber-500' : 'text-slate-500 hover:text-slate-300'}`}
+                  >
+                    {tab === 'info' ? '📋 Detaylar' : '🏆 Bracket'}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* Modal body */}
-            <div className="p-5 space-y-4">
+            <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+              {detailTab === 'bracket' && ['running', 'finished'].includes(t.status) && t.maxPlayers <= 8 ? (
+                <TournamentBracket tournamentId={t.id} socket={socket} />
+              ) : (
+                <>
               {/* Info grid */}
               <div className="grid grid-cols-2 gap-3">
                 {[
@@ -2475,6 +2625,8 @@ function TournamentCard({ tournament: t, registering, unregistering, onRegister,
                   </button>
                 )}
               </div>
+                </>
+              )}
             </div>
           </div>
         </div>
