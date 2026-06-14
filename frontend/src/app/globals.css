@@ -304,6 +304,27 @@ body {
 }
 .card-collect { animation: cardCollect 0.5s cubic-bezier(0.4,0,1,1) forwards; }
 
+/* GGPoker slider: white 16px thumb, 4px orange-filled track */
+.gg-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.5), 0 0 0 2px rgba(230,81,0,0.4);
+  cursor: pointer;
+  margin-top: -6px;
+}
+.gg-slider::-moz-range-thumb {
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.5), 0 0 0 2px rgba(230,81,0,0.4);
+  cursor: pointer;
+  border: none;
+}
+.gg-slider::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; }
+.gg-slider::-moz-range-track { height: 4px; border-radius: 2px; }
+
 input:-webkit-autofill,
 input:-webkit-autofill:hover,
 input:-webkit-autofill:focus {

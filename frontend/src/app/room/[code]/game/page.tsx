@@ -827,6 +827,7 @@ function GamePageInner() {
   const [roomId,          setRoomId]          = useState<string | null>(null);
   const [kickingBotId,    setKickingBotId]    = useState<string | null>(null);
   const [raiseInputStr,   setRaiseInputStr]   = useState('');
+  const [activePctLabel,  setActivePctLabel]  = useState<string | null>(null);
   const [pendingAction,   setPendingAction]   = useState<'fold' | 'call' | null>(null);
   const [preCheck,        setPreCheck]        = useState(false);
   const [sitOutNextHand,  setSitOutNextHand]  = useState(false);
@@ -3302,10 +3303,11 @@ function GamePageInner() {
           ? ((clampedRaise - minRaiseTarget) / (maxRaiseTarget - minRaiseTarget)) * 100
           : 0;
 
-        function applyChips(chips: number) {
+        function applyChips(chips: number, label?: string) {
           const c = Math.max(minRaiseTarget, Math.min(chips, maxRaiseTarget));
           setRaiseAmount(c);
           setRaiseInputStr(formatBB(c, gameState!.bigBlind));
+          setActivePctLabel(label ?? null);
         }
 
         const potPcts = isOmahaTable
@@ -3326,25 +3328,27 @@ function GamePageInner() {
 
         return (
           <div
-            className="fixed z-40 bottom-0 left-0 right-0 sm:bottom-4 sm:left-1/2 sm:-translate-x-1/2 sm:w-[480px] action-panel-enter"
+            className="fixed z-40 bottom-0 left-0 right-0 sm:bottom-4 sm:left-1/2 sm:-translate-x-1/2 sm:w-[500px] action-panel-enter"
             style={{ maxWidth: '100vw' }}
           >
             <div
-              className="mx-2 sm:mx-0 sm:mb-0 rounded-2xl overflow-hidden border shadow-2xl action-panel-mobile"
+              className="mx-2 sm:mx-0 sm:mb-0 overflow-hidden shadow-2xl action-panel-mobile"
               style={{
-                background: 'linear-gradient(180deg, rgba(6,10,20,0.97) 0%, rgba(4,8,16,0.99) 100%)',
-                borderColor: timebankActive?.userId === user?.id ? 'rgba(234,179,8,0.45)' : 'rgba(255,255,255,0.08)',
-                backdropFilter: 'blur(16px)',
+                background: 'rgba(0,0,0,0.75)',
+                backdropFilter: 'blur(10px)',
+                borderRadius: 12,
+                border: timebankActive?.userId === user?.id ? '1px solid rgba(234,179,8,0.45)' : '1px solid rgba(255,255,255,0.06)',
                 transition: 'border-color 0.3s ease',
+                padding: 12,
               }}
             >
-              {/* Timebank gold bar — shown when timebank is active for me */}
+              {/* Timebank gold bar */}
               {timebankActive !== null && timebankActive.userId === user?.id && (() => {
                 const tb = timebankActive;
                 return (
-                  <div className="relative h-1.5 bg-yellow-950/60">
+                  <div className="relative h-1.5 bg-yellow-950/60 rounded-full mb-2 overflow-hidden">
                     <div
-                      className="absolute inset-y-0 left-0 bg-yellow-400"
+                      className="absolute inset-y-0 left-0 bg-yellow-400 rounded-full"
                       style={{
                         width: `${(tb.countdown / Math.ceil(tb.msRemaining / 1000)) * 100}%`,
                         transition: 'width 1s linear',
@@ -3357,29 +3361,46 @@ function GamePageInner() {
                   </div>
                 );
               })()}
+
               {/* Raise controls */}
               {canRaise && (
-                <div className="px-3 pt-3 pb-2 space-y-2 border-b border-white/5">
+                <div className="space-y-2 mb-2">
                   {/* Pot-sizing chips + BB input */}
                   <div className="flex items-center gap-1.5">
-                    {potPcts.map(({ label, chips }) => (
-                      <button
-                        key={label}
-                        onClick={() => applyChips(chips)}
-                        className="flex-1 h-7 text-[11px] font-bold rounded-lg transition-all active:scale-95"
-                        style={{
-                          background: label === 'MAX' ? 'rgba(127,29,29,0.3)' : label === 'POT' ? 'rgba(126,34,206,0.3)' : 'rgba(255,255,255,0.07)',
-                          border: `1px solid ${label === 'MAX' ? 'rgba(185,28,28,0.45)' : label === 'POT' ? 'rgba(167,139,250,0.45)' : 'rgba(255,255,255,0.1)'}`,
-                          color: label === 'MAX' ? '#fca5a5' : label === 'POT' ? '#c4b5fd' : '#94a3b8',
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                    {potPcts.map(({ label, chips }) => {
+                      const isActive = activePctLabel === label;
+                      return (
+                        <button
+                          key={label}
+                          onClick={() => applyChips(chips, label)}
+                          className="flex-1 transition-all active:scale-95"
+                          style={{
+                            height: 28,
+                            fontSize: 12,
+                            fontWeight: 500,
+                            borderRadius: 4,
+                            background: isActive ? 'rgba(255,165,0,0.3)' : 'rgba(255,255,255,0.08)',
+                            border: `1px solid ${isActive ? 'rgba(255,165,0,0.7)' : 'rgba(255,255,255,0.15)'}`,
+                            color: isActive ? '#fbbf24' : '#e2e8f0',
+                            padding: '0 8px',
+                          }}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
                     <div className="w-px h-5 bg-white/10 mx-0.5 flex-none" />
+                    {/* Manual BB input */}
                     <div
-                      className="flex items-center gap-1 rounded-lg px-2 py-1 flex-none"
-                      style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)' }}
+                      className="flex items-center gap-1 flex-none"
+                      style={{
+                        background: 'rgba(0,0,0,0.4)',
+                        border: '1px solid rgba(255,255,255,0.2)',
+                        borderRadius: 4,
+                        height: 32,
+                        padding: '0 8px',
+                        transition: 'border-color 0.2s',
+                      }}
                     >
                       <input
                         type="number"
@@ -3389,15 +3410,19 @@ function GamePageInner() {
                         value={raiseInputStr}
                         onChange={e => {
                           setRaiseInputStr(e.target.value);
+                          setActivePctLabel(null);
                           const chips = Math.round(parseFloat(e.target.value) * gameState.bigBlind);
                           if (!isNaN(chips)) setRaiseAmount(Math.max(minRaiseTarget, Math.min(chips, maxRaiseTarget)));
                         }}
-                        className="w-14 text-center bg-transparent text-yellow-300 font-bold text-sm outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        onFocus={e => { (e.target.closest('div') as HTMLDivElement | null)?.style && ((e.target.closest('div') as HTMLDivElement).style.borderColor = 'rgba(230,81,0,0.8)'); }}
+                        onBlur={e => { (e.target.closest('div') as HTMLDivElement | null)?.style && ((e.target.closest('div') as HTMLDivElement).style.borderColor = 'rgba(255,255,255,0.2)'); }}
+                        className="w-14 text-center bg-transparent text-white font-bold text-sm outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       />
-                      <span className="text-yellow-600/80 text-[10px] font-semibold flex-none">BB</span>
+                      <span className="text-slate-400 text-[10px] font-semibold flex-none">BB</span>
                     </div>
                   </div>
-                  {/* Slider */}
+
+                  {/* Slider — 4px track, orange fill, white thumb */}
                   <input
                     type="range"
                     min={minRaiseTarget}
@@ -3405,45 +3430,46 @@ function GamePageInner() {
                     step={Math.max(1, gameState.bigBlind)}
                     value={clampedRaise}
                     onChange={e => applyChips(+e.target.value)}
-                    className="w-full h-1.5 cursor-pointer rounded-full appearance-none"
+                    className="gg-slider w-full cursor-pointer appearance-none"
                     style={{
-                      background: `linear-gradient(to right, #f97316 0%, #f97316 ${sliderPct}%, rgba(255,255,255,0.12) ${sliderPct}%, rgba(255,255,255,0.12) 100%)`,
-                      accentColor: '#f97316',
+                      height: 4,
+                      borderRadius: 2,
+                      background: `linear-gradient(to right, #E65100 0%, #E65100 ${sliderPct}%, rgba(255,255,255,0.1) ${sliderPct}%, rgba(255,255,255,0.1) 100%)`,
                     }}
                   />
                 </div>
               )}
 
               {/* Main action buttons */}
-              <div className="flex gap-2 p-2">
-                {/* Fold */}
+              <div className="flex gap-2">
+                {/* Fold — flat dark navy */}
                 <button
                   onClick={() => sendAction('fold')}
-                  className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none touch-target game-action-btn"
+                  className="flex items-center justify-center rounded-lg font-semibold text-[15px] transition-colors active:scale-95 select-none touch-target game-action-btn"
                   style={{
+                    flex: '0 0 150px',
                     height: 52,
-                    background: 'linear-gradient(180deg, rgba(127,29,29,0.95) 0%, rgba(90,15,15,0.98) 100%)',
-                    border: '1px solid rgba(185,28,28,0.45)',
-                    boxShadow: '0 2px 14px rgba(127,29,29,0.35)',
-                    color: '#fca5a5',
+                    background: '#1a1a2e',
+                    border: '1px solid #333355',
+                    color: '#ffffff',
                   }}
+                  onMouseEnter={e => (e.currentTarget.style.background = '#252540')}
+                  onMouseLeave={e => (e.currentTarget.style.background = '#1a1a2e')}
                 >
                   {t('fold')}
                 </button>
 
-                {/* Timebank button — only before activation */}
+                {/* Timebank button */}
                 {!timebankActive && (
                   <button
                     onClick={() => socketRef.current?.emit('timebank:activate', { roomCode: code })}
                     title="Timebank kullan"
-                    className="flex flex-col items-center justify-center rounded-xl font-bold text-xs transition-all active:scale-95 select-none touch-target"
+                    className="flex flex-col items-center justify-center rounded-lg font-bold text-xs transition-all active:scale-95 select-none touch-target flex-none"
                     style={{
                       width: 44,
                       height: 52,
-                      flexShrink: 0,
-                      background: 'linear-gradient(180deg, rgba(120,80,0,0.85) 0%, rgba(80,50,0,0.95) 100%)',
+                      background: 'rgba(120,80,0,0.7)',
                       border: '1px solid rgba(234,179,8,0.5)',
-                      boxShadow: '0 2px 10px rgba(180,130,0,0.3)',
                       color: '#fde047',
                     }}
                   >
@@ -3452,55 +3478,61 @@ function GamePageInner() {
                   </button>
                 )}
 
-                {/* Check or Call */}
+                {/* Check or Call — deep blue gradient */}
                 {canCheck ? (
                   <button
                     onClick={() => sendAction('check')}
-                    className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none touch-target game-action-btn"
+                    className="flex-1 flex items-center justify-center rounded-lg font-bold text-[15px] transition-all active:scale-95 select-none touch-target game-action-btn"
                     style={{
                       height: 52,
-                      background: 'linear-gradient(180deg, rgba(30,61,102,0.95) 0%, rgba(15,40,70,0.98) 100%)',
-                      border: '1px solid rgba(59,130,246,0.4)',
-                      boxShadow: '0 2px 14px rgba(30,61,102,0.35)',
-                      color: '#93c5fd',
+                      background: 'linear-gradient(180deg, #1565C0 0%, #0D47A1 100%)',
+                      border: 'none',
+                      boxShadow: '0 2px 8px rgba(21,101,192,0.4)',
+                      color: '#ffffff',
                     }}
+                    onMouseEnter={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #1976D2 0%, #1565C0 100%)')}
+                    onMouseLeave={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #1565C0 0%, #0D47A1 100%)')}
                   >
                     {t('check')}
                   </button>
                 ) : (
                   <button
                     onClick={() => sendAction('call')}
-                    className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none touch-target game-action-btn"
+                    className="flex-1 flex flex-col items-center justify-center rounded-lg font-bold transition-all active:scale-95 select-none touch-target game-action-btn"
                     style={{
                       height: 52,
-                      background: 'linear-gradient(180deg, rgba(30,61,102,0.95) 0%, rgba(15,40,70,0.98) 100%)',
-                      border: '1px solid rgba(59,130,246,0.4)',
-                      boxShadow: '0 2px 14px rgba(30,61,102,0.35)',
-                      color: '#93c5fd',
+                      background: 'linear-gradient(180deg, #1565C0 0%, #0D47A1 100%)',
+                      border: 'none',
+                      boxShadow: '0 2px 8px rgba(21,101,192,0.4)',
+                      color: '#ffffff',
                     }}
+                    onMouseEnter={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #1976D2 0%, #1565C0 100%)')}
+                    onMouseLeave={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #1565C0 0%, #0D47A1 100%)')}
                   >
-                    <span className="block text-[10px] text-blue-400 font-semibold leading-none mb-0.5">{t('call')}</span>
-                    {formatBB(callAmount, gameState.bigBlind)} BB
+                    <span style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.1 }}>{t('call')} {formatBB(callAmount, gameState.bigBlind)} BB</span>
+                    <span style={{ fontSize: 11, fontWeight: 400, opacity: 0.75 }}>{callAmount} chips</span>
                   </button>
                 )}
 
-                {/* Raise or Bet */}
+                {/* Raise or Bet — deep orange gradient */}
                 {canRaise && (
                   <button
                     onClick={() => sendAction('raise', clampedRaise)}
-                    className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none touch-target game-action-btn"
+                    className="flex-1 flex flex-col items-center justify-center rounded-lg font-bold transition-all active:scale-95 select-none touch-target game-action-btn"
                     style={{
                       height: 52,
-                      background: 'linear-gradient(180deg, rgba(194,65,12,0.95) 0%, rgba(140,40,8,0.98) 100%)',
-                      border: '1px solid rgba(234,88,12,0.45)',
-                      boxShadow: '0 2px 14px rgba(194,65,12,0.35)',
-                      color: '#fed7aa',
+                      background: 'linear-gradient(180deg, #E65100 0%, #BF360C 100%)',
+                      border: 'none',
+                      boxShadow: '0 2px 8px rgba(230,81,0,0.4)',
+                      color: '#ffffff',
                     }}
+                    onMouseEnter={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #F4511E 0%, #E65100 100%)')}
+                    onMouseLeave={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #E65100 0%, #BF360C 100%)')}
                   >
-                    <span className="block text-[10px] text-orange-300 font-semibold leading-none mb-0.5">
-                      {gameState.currentBet > 0 ? 'Raise' : 'Bet'}
+                    <span style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.1 }}>
+                      {gameState.currentBet > 0 ? 'Raise' : 'Bet'} {formatBB(clampedRaise, gameState.bigBlind)} BB
                     </span>
-                    {formatBB(clampedRaise, gameState.bigBlind)} BB
+                    <span style={{ fontSize: 11, fontWeight: 400, opacity: 0.75 }}>{clampedRaise} chips</span>
                   </button>
                 )}
               </div>
@@ -3593,50 +3625,54 @@ function GamePageInner() {
       {/* ── Pre-action panel ────────────────────────────────────────────────── */}
       {showPreActionPanel && (
         <div
-          className="fixed z-30 bottom-3 right-3 sm:right-5 rounded-2xl p-2.5 shadow-xl"
-          style={{ background: 'rgba(6,10,20,0.88)', border: '1px solid rgba(255,255,255,0.07)', backdropFilter: 'blur(12px)' }}
+          className="fixed z-30 bottom-3 right-3 sm:right-5 shadow-xl"
+          style={{
+            background: 'rgba(0,0,0,0.75)',
+            backdropFilter: 'blur(10px)',
+            border: '1px solid rgba(255,255,255,0.07)',
+            borderRadius: 12,
+            padding: '10px 12px',
+          }}
         >
-          <p className="text-center text-slate-600 text-[9px] mb-2 font-medium tracking-widest uppercase">Ön Aksiyon</p>
+          <p className="text-center text-slate-500 text-[9px] mb-2 font-medium tracking-widest uppercase">Ön Aksiyon</p>
           <div className="flex flex-col gap-1.5">
-            {/* Sit out next hand */}
-            {(() => {
-              const on = sitOutNextHand;
-              return (
-                <button onClick={() => setSitOutNextHand(o => !o)}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
-                  style={{ background: on ? 'rgba(92,57,12,0.75)' : 'rgba(92,57,12,0.18)', border: `1px solid ${on ? 'rgba(180,120,20,0.65)' : 'rgba(180,120,20,0.25)'}`, color: on ? '#fcd34d' : '#d97706' }}>
-                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all" style={{ borderColor: on ? '#f59e0b' : 'rgba(245,158,11,0.4)', background: on ? '#f59e0b' : 'transparent' }}>
-                    {on && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
-                  </div>
-                  Sonraki Elde Oturma
-                </button>
-              );
-            })()}
-            {/* Sit out at BB */}
-            {(() => {
-              const on = sitOutAtBB;
-              return (
-                <button onClick={() => setSitOutAtBB(o => !o)}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
-                  style={{ background: on ? 'rgba(92,57,12,0.75)' : 'rgba(92,57,12,0.18)', border: `1px solid ${on ? 'rgba(180,120,20,0.65)' : 'rgba(180,120,20,0.25)'}`, color: on ? '#fcd34d' : '#d97706' }}>
-                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all" style={{ borderColor: on ? '#f59e0b' : 'rgba(245,158,11,0.4)', background: on ? '#f59e0b' : 'transparent' }}>
-                    {on && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
-                  </div>
-                  BB&apos;de Oturma
-                </button>
-              );
-            })()}
+            {/* helper for pre-action checkbox rows */}
+            {([
+              { label: 'Sonraki Elde Oturma', on: sitOutNextHand, toggle: () => setSitOutNextHand(o => !o) },
+              { label: "BB'de Oturma",        on: sitOutAtBB,      toggle: () => setSitOutAtBB(o => !o) },
+            ] as { label: string; on: boolean; toggle: () => void }[]).map(({ label, on, toggle }) => (
+              <button key={label} onClick={toggle}
+                className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium transition-all text-left select-none"
+                style={{
+                  background: on ? 'rgba(230,81,0,0.18)' : 'rgba(255,255,255,0.04)',
+                  border: `1px solid ${on ? 'rgba(230,81,0,0.55)' : 'rgba(255,255,255,0.1)'}`,
+                  borderRadius: 6,
+                  color: on ? '#fb923c' : '#cbd5e1',
+                }}>
+                <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all"
+                  style={{ borderColor: on ? '#E65100' : 'rgba(255,255,255,0.25)', background: on ? '#E65100' : 'transparent' }}>
+                  {on && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
+                </div>
+                {label}
+              </button>
+            ))}
             {/* Auto-check (when no bet) */}
             {!preActionHasBet && (() => {
               const on = preCheck;
               return (
                 <button onClick={() => { setPreCheck(o => !o); setPendingAction(null); }}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
-                  style={{ background: on ? 'rgba(5,46,22,0.75)' : 'rgba(5,46,22,0.18)', border: `1px solid ${on ? 'rgba(34,197,94,0.65)' : 'rgba(34,197,94,0.25)'}`, color: on ? '#86efac' : '#4ade80' }}>
-                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all" style={{ borderColor: on ? '#22c55e' : 'rgba(34,197,94,0.4)', background: on ? '#22c55e' : 'transparent' }}>
+                  className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium transition-all text-left select-none"
+                  style={{
+                    background: on ? 'rgba(230,81,0,0.18)' : 'rgba(255,255,255,0.04)',
+                    border: `1px solid ${on ? 'rgba(230,81,0,0.55)' : 'rgba(255,255,255,0.1)'}`,
+                    borderRadius: 6,
+                    color: on ? '#fb923c' : '#cbd5e1',
+                  }}>
+                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all"
+                    style={{ borderColor: on ? '#E65100' : 'rgba(255,255,255,0.25)', background: on ? '#E65100' : 'transparent' }}>
                     {on && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
                   </div>
-                  Otomatik Pas
+                  Check / Fold
                 </button>
               );
             })()}
@@ -3645,21 +3681,33 @@ function GamePageInner() {
               <>
                 <button
                   onClick={() => { setPendingAction(prev => prev === 'fold' ? null : 'fold'); setPreCheck(false); }}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
-                  style={{ background: pendingAction === 'fold' ? 'rgba(127,29,29,0.75)' : 'rgba(127,29,29,0.18)', border: `1px solid ${pendingAction === 'fold' ? 'rgba(185,28,28,0.65)' : 'rgba(185,28,28,0.25)'}`, color: pendingAction === 'fold' ? '#fca5a5' : '#f87171' }}>
-                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all" style={{ borderColor: pendingAction === 'fold' ? '#ef4444' : 'rgba(239,68,68,0.4)', background: pendingAction === 'fold' ? '#ef4444' : 'transparent' }}>
+                  className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium transition-all text-left select-none"
+                  style={{
+                    background: pendingAction === 'fold' ? 'rgba(230,81,0,0.18)' : 'rgba(255,255,255,0.04)',
+                    border: `1px solid ${pendingAction === 'fold' ? 'rgba(230,81,0,0.55)' : 'rgba(255,255,255,0.1)'}`,
+                    borderRadius: 6,
+                    color: pendingAction === 'fold' ? '#fb923c' : '#cbd5e1',
+                  }}>
+                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all"
+                    style={{ borderColor: pendingAction === 'fold' ? '#E65100' : 'rgba(255,255,255,0.25)', background: pendingAction === 'fold' ? '#E65100' : 'transparent' }}>
                     {pendingAction === 'fold' && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
                   </div>
-                  Otomatik Fold
+                  Fold
                 </button>
                 <button
                   onClick={() => { setPendingAction(prev => prev === 'call' ? null : 'call'); setPreCheck(false); }}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
-                  style={{ background: pendingAction === 'call' ? 'rgba(30,61,102,0.75)' : 'rgba(30,61,102,0.18)', border: `1px solid ${pendingAction === 'call' ? 'rgba(59,130,246,0.65)' : 'rgba(59,130,246,0.25)'}`, color: pendingAction === 'call' ? '#93c5fd' : '#60a5fa' }}>
-                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all" style={{ borderColor: pendingAction === 'call' ? '#3b82f6' : 'rgba(59,130,246,0.4)', background: pendingAction === 'call' ? '#3b82f6' : 'transparent' }}>
+                  className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium transition-all text-left select-none"
+                  style={{
+                    background: pendingAction === 'call' ? 'rgba(230,81,0,0.18)' : 'rgba(255,255,255,0.04)',
+                    border: `1px solid ${pendingAction === 'call' ? 'rgba(230,81,0,0.55)' : 'rgba(255,255,255,0.1)'}`,
+                    borderRadius: 6,
+                    color: pendingAction === 'call' ? '#fb923c' : '#cbd5e1',
+                  }}>
+                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all"
+                    style={{ borderColor: pendingAction === 'call' ? '#E65100' : 'rgba(255,255,255,0.25)', background: pendingAction === 'call' ? '#E65100' : 'transparent' }}>
                     {pendingAction === 'call' && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
                   </div>
-                  Otomatik Call ({formatBB(callAmount, gameState.bigBlind)} BB)
+                  Call Any ({formatBB(callAmount, gameState.bigBlind)} BB)
                 </button>
               </>
             )}
