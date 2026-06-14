@@ -703,6 +703,9 @@ export default function GamePage() {
   const themeRef = useRef<HTMLDivElement | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const [evOpen, setEvOpen] = useState(false);
+  const [showStrengthMeter, setShowStrengthMeter] = useState(() => {
+    try { return localStorage.getItem('poker-strength-meter') !== 'off'; } catch { return true; }
+  });
   const sessionStartRef = useRef<number>(0);
   const sessionStartChipsRef = useRef<number>(0);
   const sessionHandsRef = useRef<number>(0);
@@ -2071,6 +2074,12 @@ export default function GamePage() {
                     {muted ? '🔇' : '🔊'} {muted ? 'Sesi Aç' : 'Sesi Kapat'}
                   </button>
                   <button
+                    onClick={() => { const next = !showStrengthMeter; setShowStrengthMeter(next); try { localStorage.setItem('poker-strength-meter', next ? 'on' : 'off'); } catch {} }}
+                    className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-white/5 transition-colors text-left w-full"
+                  >
+                    {showStrengthMeter ? '📊' : '📊'} El Gücü {showStrengthMeter ? 'Açık' : 'Kapalı'}
+                  </button>
+                  <button
                     onClick={() => { setHandHistoryOpen(o => !o); setThemeOpen(false); if (!handHistoryOpen) void fetchHandHistory(); }}
                     className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-white/5 transition-colors text-left w-full sm:hidden"
                   >
@@ -3235,6 +3244,70 @@ export default function GamePage() {
           ))}
         </div>
       )}
+
+      {/* ── Hand strength meter ─────────────────────────────────────────────── */}
+      {showStrengthMeter && myCards.length > 0 && gameState && gameState.phase !== 'SHOWDOWN' && gameState.phase !== 'WAITING' && (() => {
+        const rankVal: Record<string, number> = { A:14,K:13,Q:12,J:11,T:10,'9':9,'8':8,'7':7,'6':6,'5':5,'4':4,'3':3,'2':2 };
+        const r1 = rankVal[myCards[0]?.rank ?? '2'] ?? 2;
+        const r2 = rankVal[myCards[1]?.rank ?? '2'] ?? 2;
+        const suited = myCards.length >= 2 && myCards[0]?.suit === myCards[1]?.suit;
+        const paired = myCards.length >= 2 && myCards[0]?.rank === myCards[1]?.rank;
+        const hi = Math.max(r1, r2), lo = Math.min(r1, r2);
+        const cc = gameState.communityCards;
+        let strength = 0; // 0-100
+
+        if (cc.length === 0) {
+          // Pre-flop Sklansky-ish
+          if (paired) strength = hi >= 14 ? 95 : hi >= 12 ? 85 : hi >= 10 ? 72 : hi >= 7 ? 60 : 50;
+          else if (hi === 14 && lo >= 13) strength = suited ? 82 : 78;
+          else if (hi === 14 && lo >= 10) strength = suited ? 72 : 65;
+          else if (hi === 14) strength = suited ? 58 : 50;
+          else if (hi >= 13 && lo >= 10) strength = suited ? 68 : 60;
+          else if (hi - lo <= 1 && hi >= 10) strength = suited ? 65 : 55;
+          else if (hi - lo <= 2 && suited) strength = 50;
+          else if (hi >= 12) strength = suited ? 45 : 38;
+          else strength = Math.max(10, 30 + (hi - 7) * 2 + (suited ? 5 : 0) + (hi - lo <= 2 ? 5 : 0));
+        } else {
+          // Post-flop: rough rank-based + pair bonus
+          const allCards = [...myCards, ...cc];
+          const ranks = allCards.map(c => rankVal[c.rank] ?? 2);
+          const suits = allCards.map(c => c.suit);
+          const rankCounts: Record<number, number> = {};
+          ranks.forEach(r => { rankCounts[r] = (rankCounts[r] ?? 0) + 1; });
+          const counts = Object.values(rankCounts).sort((a, b) => b - a);
+          const suitCounts: Record<string, number> = {};
+          suits.forEach(s => { suitCounts[s] = (suitCounts[s] ?? 0) + 1; });
+          const hasFlushDraw = Object.values(suitCounts).some(c => c >= 4);
+          const hasFlush = Object.values(suitCounts).some(c => c >= 5);
+          const maxCount = counts[0] ?? 0;
+          const secondCount = counts[1] ?? 0;
+          if (maxCount === 4) strength = 95;
+          else if (maxCount === 3 && secondCount >= 2) strength = 90;
+          else if (hasFlush) strength = 82;
+          else if (maxCount === 3) strength = 72;
+          else if (maxCount === 2 && secondCount === 2) strength = 62;
+          else if (maxCount === 2) {
+            const pairRank = parseInt(Object.keys(rankCounts).find(k => rankCounts[parseInt(k)] === 2) ?? '0');
+            strength = 40 + (pairRank - 2) * 2;
+          } else {
+            strength = 20 + (hi - 7) * 2 + (hasFlushDraw ? 10 : 0);
+          }
+        }
+        strength = Math.min(100, Math.max(5, strength));
+        const label = strength >= 80 ? 'Canavar' : strength >= 60 ? 'Çok Güçlü' : strength >= 40 ? 'Güçlü' : strength >= 25 ? 'Orta' : 'Zayıf';
+        const barColor = strength >= 65 ? '#22c55e' : strength >= 40 ? '#eab308' : strength >= 20 ? '#f97316' : '#ef4444';
+        return (
+          <div className="fixed bottom-[7.5rem] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-0.5 pointer-events-none w-36 sm:w-44">
+            <div className="flex justify-between w-full px-0.5">
+              <span className="text-[9px] text-slate-500 font-medium">El Gücü</span>
+              <span className="text-[9px] font-bold" style={{ color: barColor }}>{label}</span>
+            </div>
+            <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+              <div className="h-full rounded-full transition-all duration-500" style={{ width: `${strength}%`, background: barColor }} />
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── EV Calculator overlay ───────────────────────────────────────────── */}
       {evOpen && gameState && myPlayer && myCards.length > 0 && (() => {
