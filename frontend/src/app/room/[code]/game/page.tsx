@@ -1729,10 +1729,10 @@ function GamePageInner() {
     }
 
     return (
-      <div className="h-screen overflow-hidden game-bg flex flex-col select-none">
+      <div className="game-page overflow-hidden game-bg game-table-touch flex flex-col select-none">
 
         {/* Header */}
-        <header className="flex-none bg-black/60 border-b border-white/5 backdrop-blur-sm px-3 sm:px-4 py-2 flex items-center justify-between text-sm">
+        <header className="flex-none safe-top game-header-mobile bg-black/60 border-b border-white/5 backdrop-blur-sm px-3 sm:px-4 py-2 flex items-center justify-between text-sm">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button onClick={() => router.push('/lobby')} className="text-slate-500 hover:text-slate-300 shrink-0">←</button>
             <span className="text-white font-semibold truncate max-w-32 sm:max-w-none">{waitingRoom.name}</span>
@@ -2082,10 +2082,10 @@ function GamePageInner() {
   const showPotOdds = showActionPanel && callAmount > 0;
 
   return (
-    <div className="h-screen overflow-hidden game-bg flex flex-col select-none">
+    <div className="game-page overflow-hidden game-bg game-table-touch flex flex-col select-none">
 
       {/* ── Header ──────────────────────────────────────────────────────────── */}
-      <header className="flex-none bg-black/70 border-b border-white/5 backdrop-blur-sm px-2 sm:px-4 py-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm">
+      <header className="flex-none safe-top game-header-mobile bg-black/70 border-b border-white/5 backdrop-blur-sm px-2 sm:px-4 py-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm">
 
         {/* Left group: back + room code + speed */}
         <div className="flex items-center gap-2 min-w-0">
@@ -2772,7 +2772,7 @@ function GamePageInner() {
             style={{ maxWidth: '100vw' }}
           >
             <div
-              className="mx-2 mb-2 sm:mx-0 sm:mb-0 rounded-2xl overflow-hidden border shadow-2xl"
+              className="mx-2 sm:mx-0 sm:mb-0 rounded-2xl overflow-hidden border shadow-2xl action-panel-mobile"
               style={{
                 background: 'linear-gradient(180deg, rgba(6,10,20,0.97) 0%, rgba(4,8,16,0.99) 100%)',
                 borderColor: 'rgba(255,255,255,0.08)',
@@ -2841,7 +2841,7 @@ function GamePageInner() {
                 {/* Fold */}
                 <button
                   onClick={() => sendAction('fold')}
-                  className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
+                  className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none touch-target game-action-btn"
                   style={{
                     height: 52,
                     background: 'linear-gradient(180deg, rgba(127,29,29,0.95) 0%, rgba(90,15,15,0.98) 100%)',
@@ -2857,7 +2857,7 @@ function GamePageInner() {
                 {canCheck ? (
                   <button
                     onClick={() => sendAction('check')}
-                    className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
+                    className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none touch-target game-action-btn"
                     style={{
                       height: 52,
                       background: 'linear-gradient(180deg, rgba(30,61,102,0.95) 0%, rgba(15,40,70,0.98) 100%)',
@@ -2871,7 +2871,7 @@ function GamePageInner() {
                 ) : (
                   <button
                     onClick={() => sendAction('call')}
-                    className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
+                    className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none touch-target game-action-btn"
                     style={{
                       height: 52,
                       background: 'linear-gradient(180deg, rgba(30,61,102,0.95) 0%, rgba(15,40,70,0.98) 100%)',
@@ -2889,7 +2889,7 @@ function GamePageInner() {
                 {canRaise && (
                   <button
                     onClick={() => sendAction('raise', clampedRaise)}
-                    className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
+                    className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none touch-target game-action-btn"
                     style={{
                       height: 52,
                       background: 'linear-gradient(180deg, rgba(194,65,12,0.95) 0%, rgba(140,40,8,0.98) 100%)',

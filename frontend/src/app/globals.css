@@ -197,6 +197,53 @@ input:-webkit-autofill:focus {
   transition: background-color 5000s ease-in-out 0s;
 }
 
+/* ─── Mobile game table ─────────────────────────────────────────────────── */
+
+/* Prevent iOS Safari from zooming inputs */
+@media (max-width: 640px) {
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Use dvh (dynamic viewport height) on mobile to handle browser chrome */
+.game-page {
+  height: 100dvh;
+}
+
+/* Safe-area insets for notch / home indicator */
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Action panel: sits above home bar on iOS */
+.action-panel-mobile {
+  padding-bottom: max(8px, env(safe-area-inset-bottom, 8px));
+}
+
+/* Ensure min 48px tap targets on touch devices */
+@media (hover: none) and (pointer: coarse) {
+  .touch-target {
+    min-height: 48px;
+    min-width: 48px;
+  }
+}
+
+/* Landscape mobile: compact layout */
+@media (max-height: 500px) and (orientation: landscape) {
+  .game-header-mobile { padding-top: 4px; padding-bottom: 4px; }
+  .game-action-btn { height: 44px !important; }
+}
+
+/* Disable text selection on touch */
+.game-table-touch { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+/* Prevent double-tap zoom on game action buttons */
+.touch-target { touch-action: manipulation; }
+
 /* ─── 91 Poker brand palette ─────────────────────────────────────────────── */
 :root {
   --brand-gold:       #D4AF37;
