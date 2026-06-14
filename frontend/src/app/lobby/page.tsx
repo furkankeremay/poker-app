@@ -1166,7 +1166,11 @@ export default function LobbyPage() {
                     </div>
                   )}
 
-                  {filtered.length === 0 && !roomsLoading ? (
+                  {roomsLoading && rooms.length === 0 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                      {Array.from({ length: 6 }, (_, i) => <RoomCardSkeleton key={i} />)}
+                    </div>
+                  ) : filtered.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-20 text-center">
                       <div className="text-5xl mb-4 opacity-30 select-none">♠ ♥ ♦ ♣</div>
                       <p className="text-slate-500 text-sm">
@@ -1844,6 +1848,29 @@ export default function LobbyPage() {
 
       {/* ── Spin & Go Multiplier Reveal Overlay ── */}
       {spinGoReveal && <SpinGoRevealOverlay reveal={spinGoReveal} />}
+    </div>
+  );
+}
+
+function RoomCardSkeleton() {
+  return (
+    <div className="bg-[#0d1a10] border border-[#1a3320] rounded-xl p-4 flex flex-col gap-3 animate-pulse">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="h-4 bg-slate-700/50 rounded w-3/4 mb-1.5" />
+          <div className="h-3 bg-slate-800/50 rounded w-1/3" />
+        </div>
+        <div className="h-5 bg-slate-700/50 rounded-full w-16 shrink-0" />
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {[0, 1, 2].map(i => (
+          <div key={i} className="flex flex-col items-center gap-1">
+            <div className="h-3 bg-slate-800/50 rounded w-full" />
+            <div className="h-4 bg-slate-700/50 rounded w-2/3" />
+          </div>
+        ))}
+      </div>
+      <div className="h-9 bg-slate-700/30 rounded-lg" />
     </div>
   );
 }

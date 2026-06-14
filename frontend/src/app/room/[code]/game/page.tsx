@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
@@ -11,6 +11,7 @@ import type { Card, PublicGameState, PublicPlayer, ShowdownData, WinnerInfo } fr
 import type { Room } from '@/types/room';
 import { sounds } from '@/lib/sounds';
 import { TABLE_THEMES, getStoredThemeId, storeThemeId, type TableThemeId } from '@/lib/tableTheme';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 // ─── types ────────────────────────────────────────────────────────────────────
 
@@ -147,7 +148,7 @@ interface ChatMessage {
 
 // ─── sub-components ───────────────────────────────────────────────────────────
 
-function CardFace({ card, size = 'md', glowWinner }: { card: Card; size?: 'sm' | 'md' | 'lg'; glowWinner?: boolean }) {
+const CardFace = memo(function CardFace({ card, size = 'md', glowWinner }: { card: Card; size?: 'sm' | 'md' | 'lg'; glowWinner?: boolean }) {
   const rank = RANK_DISPLAY[card.rank] ?? card.rank;
   const suit = SUIT_CHAR[card.suit];
   const color = SUIT_COLOR[card.suit] ?? '#1f2937';
@@ -187,9 +188,9 @@ function CardFace({ card, size = 'md', glowWinner }: { card: Card; size?: 'sm' |
       </div>
     </div>
   );
-}
+});
 
-function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
+const CardBack = memo(function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   const cfg = {
     sm: { w: 36, h: 54,  r: 5, inset: 3  },
     md: { w: 56, h: 84,  r: 7, inset: 4  },
@@ -226,10 +227,10 @@ function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
       )}
     </div>
   );
-}
+});
 
 // Community card slot — 3-D flip animation reusing CardFace / CardBack
-function FlipCard({ dc, size, glowWinner, dealAnim }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg'; glowWinner?: boolean; dealAnim?: boolean }) {
+const FlipCard = memo(function FlipCard({ dc, size, glowWinner, dealAnim }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg'; glowWinner?: boolean; dealAnim?: boolean }) {
   const cfg = size === 'sm' ? { w: 36, h: 54 } : size === 'md' ? { w: 56, h: 84 } : { w: 70, h: 100 };
   return (
     <div style={{ width: cfg.w, height: cfg.h, perspective: 800, flexShrink: 0 }} className={`relative select-none ${dealAnim ? 'deal-card-in' : ''}`}>
@@ -252,9 +253,9 @@ function FlipCard({ dc, size, glowWinner, dealAnim }: { dc: DisplayCard; size: '
       </div>
     </div>
   );
-}
+});
 
-function PlayerSeat({
+const PlayerSeat = memo(function PlayerSeat({
   player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, bigBlind, isSB, isBB, timerPct, bountyValue,
 }: {
   player: PublicPlayer;
@@ -527,9 +528,9 @@ function PlayerSeat({
       {isSittingOut && !isFolded && <span className="text-amber-400 text-[8px] font-semibold bg-amber-950/70 border border-amber-700/50 rounded-full px-1.5 py-px">Away</span>}
     </div>
   );
-}
+});
 
-function ActionBadge({ badge }: { badge: { action: string; amount?: number; id: number } }) {
+const ActionBadge = memo(function ActionBadge({ badge }: { badge: { action: string; amount?: number; id: number } }) {
   const { action, amount } = badge;
   let label: string;
   let cls: string;
@@ -549,9 +550,9 @@ function ActionBadge({ badge }: { badge: { action: string; amount?: number; id: 
       {label}
     </div>
   );
-}
+});
 
-function GhostSeat({ onClick }: { onClick?: () => void } = {}) {
+const GhostSeat = memo(function GhostSeat({ onClick }: { onClick?: () => void } = {}) {
   if (onClick) {
     return (
       <button
@@ -576,10 +577,10 @@ function GhostSeat({ onClick }: { onClick?: () => void } = {}) {
       />
     </div>
   );
-}
+});
 
 // Flying chip coin rendered inside the table container
-function ChipFlightEl({ flight }: { flight: ChipFlight }) {
+const ChipFlightEl = memo(function ChipFlightEl({ flight }: { flight: ChipFlight }) {
   const dx = flight.endX - flight.startX;
   const dy = flight.endY - flight.startY;
   return (
@@ -600,11 +601,11 @@ function ChipFlightEl({ flight }: { flight: ChipFlight }) {
       🪙
     </div>
   );
-}
+});
 
 // ─── main page ────────────────────────────────────────────────────────────────
 
-export default function GamePage() {
+function GamePageInner() {
   const params = useParams();
   const code = (typeof params.code === 'string' ? params.code : '').toUpperCase();
   const router = useRouter();
@@ -3695,5 +3696,13 @@ export default function GamePage() {
       )}
 
     </div>
+  );
+}
+
+export default function GamePage() {
+  return (
+    <ErrorBoundary>
+      <GamePageInner />
+    </ErrorBoundary>
   );
 }

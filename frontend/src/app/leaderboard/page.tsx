@@ -100,8 +100,21 @@ export default function LeaderboardPage() {
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-20">
-            <div className="w-8 h-8 border-2 border-green-600 border-t-transparent rounded-full animate-spin" />
+          <div className="space-y-2">
+            {Array.from({ length: 10 }, (_, i) => (
+              <div key={i} className="flex items-center gap-3 rounded-xl px-4 py-3 border border-[#1a3320] bg-[#0d1a10] animate-pulse">
+                <div className="w-8 h-6 bg-slate-700/50 rounded shrink-0" />
+                <div className="w-8 h-8 bg-slate-700/50 rounded-full shrink-0" />
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <div className="h-3.5 bg-slate-700/50 rounded w-1/3" />
+                  <div className="h-2.5 bg-slate-800/50 rounded w-1/4" />
+                </div>
+                <div className="text-right space-y-1">
+                  <div className="h-3.5 bg-slate-700/50 rounded w-20" />
+                  <div className="h-2.5 bg-slate-800/50 rounded w-14 ml-auto" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : (
           <div className="space-y-2">

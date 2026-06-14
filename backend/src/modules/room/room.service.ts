@@ -30,7 +30,7 @@ export class RoomService {
 
   async create(userId: string, dto: CreateRoomDto) {
     const code = await this.generateUniqueCode();
-    return this.prisma.room.create({
+    const room = await this.prisma.room.create({
       data: {
         code,
         name: dto.name,
@@ -43,6 +43,8 @@ export class RoomService {
       },
       include: ROOM_INCLUDE,
     });
+    void this.invalidateRoomsCache();
+    return room;
   }
 
   async sit(userId: string, code: string, buyIn: number) {
@@ -92,6 +94,8 @@ export class RoomService {
         },
       }),
     ]);
+
+    void this.invalidateRoomsCache();
 
     if (midGame) {
       return { room: await this.findByCode(code), game: null, midGame: true };
@@ -157,6 +161,7 @@ export class RoomService {
       this.prisma.roomPlayer.delete({ where: { id: seat.id } }),
     ]);
 
+    void this.invalidateRoomsCache();
     return { success: true };
   }
 
@@ -181,6 +186,7 @@ export class RoomService {
       this.prisma.room.delete({ where: { code } }),
     ]);
 
+    void this.invalidateRoomsCache();
     return { success: true };
   }
 
@@ -231,6 +237,26 @@ export class RoomService {
   }
 
   async listRooms(userId?: string) {
+    const CACHE_KEY = 'rooms:list:v1';
+    const CACHE_TTL = 5;
+
+    type CachedRoom = {
+      id: string; code: string; name: string; status: string;
+      gameType: string; speed: string; smallBlind: number; bigBlind: number;
+      maxPlayers: number; playerCount: number; hostUsername: string;
+      playerIds: string[];
+    };
+
+    const cached = await this.redisState.getRaw(CACHE_KEY);
+    if (cached) {
+      const base = JSON.parse(cached) as CachedRoom[];
+      return base.map(r => ({
+        ...r,
+        playerIds: undefined,
+        isSeatedHere: userId ? r.playerIds.includes(userId) : false,
+      }));
+    }
+
     const rooms = await this.prisma.room.findMany({
       where: { status: { in: ['WAITING', 'PLAYING'] } },
       orderBy: [{ smallBlind: 'asc' }, { maxPlayers: 'asc' }],
@@ -239,19 +265,25 @@ export class RoomService {
         roomPlayers: { select: { userId: true } },
       },
     });
-    return rooms.map(r => ({
+    const base: CachedRoom[] = rooms.map(r => ({
       id: r.id,
       code: r.code,
       name: r.name,
       status: r.status,
       gameType: r.gameType,
-      speed: r.speed,
+      speed: r.speed ?? 'normal',
       smallBlind: r.smallBlind,
       bigBlind: r.bigBlind,
       maxPlayers: r.maxPlayers,
       playerCount: r.roomPlayers.length,
       hostUsername: r.host.username,
-      isSeatedHere: userId ? r.roomPlayers.some(p => p.userId === userId) : false,
+      playerIds: r.roomPlayers.map(p => p.userId),
+    }));
+    await this.redisState.setRaw(CACHE_KEY, JSON.stringify(base), CACHE_TTL);
+    return base.map(r => ({
+      ...r,
+      playerIds: undefined,
+      isSeatedHere: userId ? r.playerIds.includes(userId) : false,
     }));
   }
 
@@ -397,6 +429,10 @@ export class RoomService {
     }
 
     return { room: await this.findByCode(code), game: null, midGame: false as const, botInfo: undefined };
+  }
+
+  private async invalidateRoomsCache(): Promise<void> {
+    await this.redisState.deleteRaw('rooms:list:v1').catch(() => {});
   }
 
   private async autoStart(code: string) {
