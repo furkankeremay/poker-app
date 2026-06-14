@@ -695,6 +695,7 @@ export default function GamePage() {
   const [themeOpen, setThemeOpen] = useState(false);
   const themeRef = useRef<HTMLDivElement | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [evOpen, setEvOpen] = useState(false);
   const sessionStartRef = useRef<number>(0);
   const sessionStartChipsRef = useRef<number>(0);
   const sessionHandsRef = useRef<number>(0);
@@ -1972,6 +1973,14 @@ export default function GamePage() {
           >
             📊
           </button>
+          {/* EV Calculator */}
+          <button
+            onClick={() => setEvOpen(o => !o)}
+            title="EV Hesaplayıcı"
+            className={`text-xs font-bold px-1.5 py-0.5 rounded leading-none transition-colors border ${evOpen ? 'bg-purple-800/60 border-purple-500 text-purple-300' : 'border-slate-700 text-slate-500 hover:text-slate-300'}`}
+          >
+            EV
+          </button>
           {/* Settings gear — houses theme + mute + exit */}
           <div className="relative" ref={themeRef}>
             <button
@@ -3157,6 +3166,80 @@ export default function GamePage() {
           ))}
         </div>
       )}
+
+      {/* ── EV Calculator overlay ───────────────────────────────────────────── */}
+      {evOpen && gameState && myPlayer && myCards.length > 0 && (() => {
+        const pot = gameState.pot;
+        const toCall = callAmount;
+        // Pot odds: what % of the pot+call you need to win to break even
+        const potOdds = toCall > 0 ? toCall / (pot + toCall) : 0;
+        // Simplified hand strength heuristic (pre-flop Sklansky-style, post-flop rank-based)
+        const communityCount = gameState.communityCards.length;
+        const rankVal: Record<string, number> = { A:14,K:13,Q:12,J:11,T:10,'9':9,'8':8,'7':7,'6':6,'5':5,'4':4,'3':3,'2':2 };
+        const r1 = rankVal[myCards[0]?.rank ?? '2'] ?? 2;
+        const r2 = rankVal[myCards[1]?.rank ?? '2'] ?? 2;
+        const suited = myCards[0]?.suit === myCards[1]?.suit;
+        const paired = myCards[0]?.rank === myCards[1]?.rank;
+        const hi = Math.max(r1, r2), lo = Math.min(r1, r2);
+        // Rough equity estimate: pairs ~55%, broadway suited ~48%, connectors ~40%, else ~35%
+        let equity: number;
+        if (communityCount === 0) {
+          if (paired) equity = hi >= 10 ? 0.70 : hi >= 7 ? 0.60 : 0.55;
+          else if (hi >= 13 && lo >= 10) equity = suited ? 0.52 : 0.48;
+          else if (hi - lo <= 1 && suited) equity = 0.46;
+          else if (hi >= 12) equity = suited ? 0.44 : 0.40;
+          else equity = suited ? 0.38 : 0.33;
+        } else {
+          // Post-flop: rough estimate based on card ranks
+          equity = 0.35 + (hi - 7) * 0.02 + (paired ? 0.12 : 0) + (suited ? 0.04 : 0);
+          equity = Math.min(0.85, Math.max(0.15, equity));
+        }
+        const activePlayers = gameState.players.filter(p => p.isActive && !p.isFolded).length;
+        // Adjust for multi-way pot
+        if (activePlayers > 2) equity = equity / (activePlayers * 0.7);
+        equity = Math.min(0.95, Math.max(0.05, equity));
+        const evCall = toCall > 0 ? equity * (pot + toCall) - toCall : null;
+        const evFold = 0;
+        const shouldCall = evCall !== null && evCall > evFold;
+        const label = equity >= 0.70 ? 'Çok Güçlü' : equity >= 0.55 ? 'Güçlü' : equity >= 0.40 ? 'Orta' : equity >= 0.25 ? 'Zayıf' : 'Çok Zayıf';
+        const labelColor = equity >= 0.60 ? 'text-green-400' : equity >= 0.40 ? 'text-yellow-400' : 'text-red-400';
+        return (
+          <div className="fixed bottom-40 left-3 z-40 w-52 bg-[#0a0f0c]/95 border border-purple-700/50 rounded-2xl p-3 shadow-2xl backdrop-blur-sm pointer-events-none">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-purple-300 text-xs font-bold">EV Hesaplayıcı</span>
+              <span className={`text-xs font-semibold ${labelColor}`}>{label}</span>
+            </div>
+            <div className="space-y-1.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Tahmini Equity</span>
+                <span className="text-white font-semibold">{Math.round(equity * 100)}%</span>
+              </div>
+              {toCall > 0 && (
+                <>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Pot Odds</span>
+                    <span className="text-white font-semibold">{Math.round(potOdds * 100)}%</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Call EV</span>
+                    <span className={`font-semibold ${evCall && evCall > 0 ? 'text-green-400' : 'text-red-400'}`}>
+                      {evCall !== null ? `${evCall > 0 ? '+' : ''}${Math.round(evCall)} 🪙` : '—'}
+                    </span>
+                  </div>
+                  <div className={`mt-2 rounded-lg px-2 py-1 text-center text-xs font-bold ${shouldCall ? 'bg-green-900/60 text-green-300' : 'bg-red-900/60 text-red-300'}`}>
+                    {shouldCall ? '✓ Call karlı' : '✗ Fold düşün'}
+                  </div>
+                </>
+              )}
+              {toCall === 0 && (
+                <div className="mt-2 rounded-lg px-2 py-1 text-center text-xs font-bold bg-blue-900/60 text-blue-300">
+                  Check / Raise değerlendir
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── Insurance offer modal ───────────────────────────────────────────── */}
       {insuranceOffer && (
