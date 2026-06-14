@@ -42,17 +42,44 @@ interface RunItTwiceOffer {
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
-// Symmetric seat positions: rx=36%, ry=38% around the oval center (50%,50%).
-// Seat 0 is always bottom-center (local player). Positions increase clockwise.
-function computeSeatPositions(n: number): [number, number][] {
-  const rx = 36, ry = 38;
-  return Array.from({ length: n }, (_, i) => {
-    const angle = (2 * Math.PI * i) / n;
-    return [
-      Math.round((50 + rx * Math.sin(angle)) * 10) / 10,
-      Math.round((50 + ry * Math.cos(angle)) * 10) / 10,
-    ] as [number, number];
-  });
+// GGPoker-style fixed seat positions [left%, top%] for 9-max table
+// Seat index 0 = Hero (bottom center)
+const GG_POSITIONS_9: [number, number][] = [
+  [50, 90],  // 0: Hero — bottom center
+  [22, 76],  // 1: bottom-left
+  [5,  52],  // 2: left
+  [18, 20],  // 3: top-left
+  [38,  6],  // 4: top-center-left
+  [62,  6],  // 5: top-center-right
+  [82, 20],  // 6: top-right
+  [95, 52],  // 7: right
+  [78, 76],  // 8: bottom-right
+];
+
+// For 6-max: use hero + 5 others arranged around GGPoker 6-max positions
+const GG_POSITIONS_6: [number, number][] = [
+  [50, 90],  // 0: Hero — bottom center
+  [14, 68],  // 1: bottom-left
+  [8,  28],  // 2: top-left
+  [50,  6],  // 3: top-center
+  [92, 28],  // 4: top-right
+  [86, 68],  // 5: bottom-right
+];
+
+function getGGPokerPositions(n: number): [number, number][] {
+  if (n <= 2) {
+    return [[50, 88], [50, 10]];
+  }
+  if (n <= 3) {
+    return [[50, 88], [14, 26], [86, 26]];
+  }
+  if (n <= 4) {
+    return [[50, 88], [8, 52], [50, 8], [92, 52]];
+  }
+  if (n <= 6) {
+    return GG_POSITIONS_6.slice(0, n);
+  }
+  return GG_POSITIONS_9.slice(0, n);
 }
 
 const CHAT_COLORS = [
@@ -1629,7 +1656,7 @@ function GamePageInner() {
     const myChips      = user?.chipBalance ?? 0;
     const wSeatMap     = new Map<number, Room['roomPlayers'][number]>();
     for (const p of waitingRoom.roomPlayers) wSeatMap.set(p.seatNumber, p);
-    const wPositions   = computeSeatPositions(waitingRoom.maxPlayers);
+    const wPositions   = getGGPokerPositions(waitingRoom.maxPlayers);
 
     function openBuyIn() {
       const def = Math.min(Math.max(waitingRoom!.bigBlind * 40, minBuyIn), Math.min(maxBuyIn, myChips));
@@ -1703,7 +1730,7 @@ function GamePageInner() {
               </div>
 
               {/* Seats */}
-              {wPositions.map(([left, top], idx) => {
+              {wPositions.map(([left, top]: [number, number], idx: number) => {
                 const seatNum = idx + 1;
                 const player  = wSeatMap.get(seatNum) ?? null;
                 const isMe    = player?.user.id === (user?.id ?? '');
@@ -1911,7 +1938,7 @@ function GamePageInner() {
   // seatNumbers are 1-indexed. We rotate so the local player always sits at
   // display position 0 (bottom-center). Empty seats become ghost slots.
   const maxPlayers = roomMaxPlayers || gameState.players.length;
-  const seatPositions = computeSeatPositions(maxPlayers);
+  const seatPositions = getGGPokerPositions(maxPlayers);
   const myOffset = myPlayer?.seatNumber ?? 1;  // 1-indexed
 
   const seatSlots = Array.from({ length: maxPlayers }, (_, i) => {
@@ -2446,9 +2473,7 @@ function GamePageInner() {
           {/* Player seats + ghost seats */}
           {seatSlots.map(({ displayPos, player }) => {
             const [left, top] = seatPositions[displayPos];
-            // Push the local player (bottom-center, displayPos 0) 6% lower so it
-            // stays well clear of the community cards in the table center.
-            const adjustedTop = displayPos === 0 ? Math.min(top + 6, 97) : top;
+            const adjustedTop = top; // GGPoker positions already account for hero at bottom
             const isLocalPlayer = player?.userId === (user?.id ?? '');
 
             if (!player) {
