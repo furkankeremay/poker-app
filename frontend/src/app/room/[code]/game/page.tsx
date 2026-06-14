@@ -281,7 +281,7 @@ const FlipCard = memo(function FlipCard({ dc, size, glowWinner, dealAnim }: { dc
 });
 
 const PlayerSeat = memo(function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, bigBlind, isSB, isBB, timerPct, bountyValue,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, onAvatarClick, bigBlind, isSB, isBB, timerPct, bountyValue,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -304,6 +304,7 @@ const PlayerSeat = memo(function PlayerSeat({
   isStraddle?: boolean;
   hasNote?: boolean;
   onNoteClick?: (e: React.MouseEvent) => void;
+  onAvatarClick?: (e: React.MouseEvent) => void;
   bigBlind?: number;
   isSB?: boolean;
   isBB?: boolean;
@@ -402,13 +403,14 @@ const PlayerSeat = memo(function PlayerSeat({
 
         {/* Avatar circle */}
         <div
-          className={`w-full h-full rounded-full flex items-center justify-center overflow-hidden ${isMe ? 'text-3xl' : 'text-2xl'} leading-none ${player.isAllIn ? 'allin-pulse' : ''}`}
+          className={`w-full h-full rounded-full flex items-center justify-center overflow-hidden ${isMe ? 'text-3xl' : 'text-2xl'} leading-none ${player.isAllIn ? 'allin-pulse' : ''} ${onAvatarClick ? 'cursor-pointer hover:brightness-110 active:brightness-90' : ''}`}
           style={{
             background: 'radial-gradient(circle at 38% 32%, #1e293b 0%, #0d1520 100%)',
             border: `${ringWidth}px solid ${ringColor}`,
             boxShadow: ringGlow !== 'none' ? ringGlow : `inset 0 2px 6px rgba(0,0,0,0.5)`,
             transition: 'border-color 0.3s ease, box-shadow 0.3s ease',
           }}
+          onClick={onAvatarClick ? (e) => { e.stopPropagation(); onAvatarClick(e); } : undefined}
         >
           {avatar.startsWith('data:image')
             // eslint-disable-next-line @next/next/no-img-element
@@ -736,6 +738,7 @@ function GamePageInner() {
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(null);
   const [playerNotes, setPlayerNotes] = useState<Record<string, string>>({});
   const [notePopup, setNotePopup] = useState<{ username: string; x: number; y: number } | null>(null);
+  const [statsPopup, setStatsPopup] = useState<{ userId: string; username: string; avatar: string; isBot: boolean; isMe: boolean; x: number; y: number } | null>(null);
   const noteTextRef = useRef<HTMLTextAreaElement | null>(null);
   const [myTables, setMyTables] = useState<{ code: string; name: string; smallBlind: number; bigBlind: number }[]>([]);
   const [timerPct, setTimerPct] = useState(100);
@@ -2594,6 +2597,7 @@ function GamePageInner() {
                     isStraddle={gameState.straddlePlayerId === player.userId}
                     hasNote={!isLocalPlayer && !!playerNotes[player.username]}
                     onNoteClick={!isLocalPlayer ? (e) => openNotePopup(player.username, e) : undefined}
+                    onAvatarClick={(e) => setStatsPopup({ userId: player.userId, username: player.username, avatar: player.avatar ?? '🦁', isBot: player.username.startsWith('Bot_'), isMe: isLocalPlayer, x: e.clientX, y: e.clientY })}
                     bigBlind={gameState.bigBlind}
                     isSB={player.userId === sbPlayer?.userId && gameState.phase === 'PREFLOP'}
                     isBB={player.userId === bbPlayer?.userId && gameState.phase === 'PREFLOP'}
@@ -3327,6 +3331,92 @@ function GamePageInner() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* ── Player stats popup ──────────────────────────────────────────────── */}
+      {statsPopup && (
+        <div className="fixed z-[60] inset-0" onClick={() => setStatsPopup(null)}>
+          <div
+            className="absolute bg-[#0d1117] border border-[#21262d] rounded-2xl shadow-2xl w-64 overflow-hidden"
+            style={{
+              left: Math.min(statsPopup.x + 10, window.innerWidth - 280),
+              top: Math.min(statsPopup.y - 10, window.innerHeight - 360),
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="relative bg-gradient-to-br from-[#1a1f2e] to-[#0d1117] border-b border-[#21262d] px-4 py-3">
+              <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-transparent via-blue-500/40 to-transparent" />
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-[#161b22] border border-[#30363d] flex items-center justify-center text-2xl leading-none shrink-0">
+                  {statsPopup.avatar.startsWith('data:') ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={statsPopup.avatar} alt="" className="w-full h-full rounded-full object-cover" />
+                  ) : statsPopup.avatar}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-white font-bold text-sm truncate">{statsPopup.username}</p>
+                  <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                    {statsPopup.isMe && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-blue-900/50 border border-blue-700/50 text-blue-300">Sen</span>}
+                    {statsPopup.isBot && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-slate-800 border border-slate-600 text-slate-300">🤖 Bot</span>}
+                  </div>
+                </div>
+                <button onClick={() => setStatsPopup(null)} className="text-slate-600 hover:text-slate-400 text-lg leading-none ml-1">×</button>
+              </div>
+            </div>
+
+            {/* Stats */}
+            <div className="p-3 space-y-2">
+              {(() => {
+                const hud = playerHud[statsPopup.userId];
+                return (
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { label: 'Oynanan El', value: hud ? hud.handsPlayed.toLocaleString() : '—' },
+                      { label: 'VPIP', value: hud ? `${hud.vpip}%` : '—' },
+                    ].map(({ label, value }) => (
+                      <div key={label} className="bg-[#161b22] rounded-xl px-3 py-2">
+                        <p className="text-slate-600 text-[10px] font-semibold uppercase tracking-wide">{label}</p>
+                        <p className="text-slate-200 text-sm font-bold mt-0.5">{value}</p>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
+              {/* Note field (only for other players) */}
+              {!statsPopup.isMe && !statsPopup.isBot && (
+                <div>
+                  <p className="text-slate-500 text-[10px] font-semibold uppercase tracking-wide mb-1">Not</p>
+                  <textarea
+                    key={statsPopup.username}
+                    defaultValue={playerNotes[statsPopup.username] ?? ''}
+                    rows={2}
+                    className="w-full bg-[#161b22] border border-[#30363d] rounded-lg px-2.5 py-1.5 text-slate-200 text-xs resize-none focus:outline-none focus:border-[#1f6feb]/60 placeholder-slate-700 transition-colors"
+                    placeholder="Bu oyuncu hakkında not al…"
+                    onBlur={e => {
+                      const text = e.target.value;
+                      const updated = { ...playerNotes, [statsPopup.username]: text };
+                      if (!text.trim()) delete updated[statsPopup.username];
+                      setPlayerNotes(updated);
+                      try { localStorage.setItem('poker:player-notes', JSON.stringify(updated)); } catch { /* ignore */ }
+                    }}
+                  />
+                </div>
+              )}
+
+              {/* Self = profile link */}
+              {statsPopup.isMe && (
+                <button
+                  onClick={() => { setStatsPopup(null); router.push('/profile'); }}
+                  className="w-full py-2 rounded-xl text-xs font-semibold bg-[#1f6feb] hover:bg-[#388bfd] text-white transition-colors"
+                >
+                  Profilime Git →
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
