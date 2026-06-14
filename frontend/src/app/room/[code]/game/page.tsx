@@ -621,9 +621,14 @@ const PlayerSeat = memo(function PlayerSeat({
         {(() => {
           const bbs = player.chips / bb;
           const count = bbs <= 5 ? 1 : bbs <= 15 ? 2 : bbs <= 40 ? 3 : bbs <= 100 ? 4 : 5;
-          return Array.from({ length: count }, (_, i) => (
-            <span key={i} className="chip-stack-coin text-[10px] leading-none">🪙</span>
-          ));
+          const chipColors = ['#e53e3e', '#e53e3e', '#805ad5', '#3182ce', '#d69e2e'];
+          return (
+            <div className="flex items-end gap-px" style={{ height: 12 }}>
+              {Array.from({ length: count }, (_, i) => (
+                <div key={i} className="chip-coin" style={{ background: chipColors[i] ?? '#e53e3e', transform: `translateY(${(count - 1 - i) * -1}px)` }} />
+              ))}
+            </div>
+          );
         })()}
         <span className={`font-bold tabular-nums ${isMe ? 'text-[11px]' : 'text-[10px]'} ${isWinner ? 'text-yellow-200' : 'text-yellow-400'}`}>
           {formatBB(player.chips, bb)} BB
