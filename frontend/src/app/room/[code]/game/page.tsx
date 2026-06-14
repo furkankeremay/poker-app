@@ -2372,7 +2372,7 @@ function GamePageInner() {
           <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] flex flex-col items-center justify-center gap-1.5 pointer-events-none">
 
             {/* Game type watermark */}
-            <span className="text-[9px] sm:text-[11px] text-green-900/50 font-medium tracking-widest uppercase select-none mb-0.5">
+            <span className="text-[10px] sm:text-[12px] text-green-900/40 font-medium tracking-[0.2em] uppercase select-none mb-1">
               {gameState.gameType === 'omaha' ? 'Pot Limit Omaha' : "Texas Hold'em"}
             </span>
 
@@ -2420,28 +2420,34 @@ function GamePageInner() {
                     ].join(' ')}
                   >
                     <div
-                      className="flex items-center gap-2 rounded-full px-4 py-1.5 border border-yellow-700/40 shadow-[0_2px_18px_rgba(0,0,0,0.8)]"
-                      style={{ background: 'linear-gradient(135deg, rgba(0,0,0,0.78) 0%, rgba(30,18,0,0.82) 100%)' }}
+                      className="flex items-center gap-2 rounded-full px-5 py-2 border shadow-2xl"
+                      style={{
+                        background: 'linear-gradient(135deg, rgba(0,0,0,0.85) 0%, rgba(20,14,0,0.90) 100%)',
+                        borderColor: 'rgba(212,168,40,0.5)',
+                        boxShadow: '0 4px 24px rgba(0,0,0,0.8), 0 0 12px rgba(180,130,0,0.15)',
+                      }}
                     >
-                      {/* Stacked chip icon */}
-                      <div className="flex flex-col items-center gap-px flex-none">
-                        <div className="w-5 h-1.5 rounded-full" style={{ background: '#eab308' }} />
-                        <div className="w-5 h-1.5 rounded-full" style={{ background: '#dc2626' }} />
-                        <div className="w-5 h-1.5 rounded-full" style={{ background: '#3b82f6' }} />
+                      {/* Chip stack icon */}
+                      <div className="flex flex-col items-center gap-[1px] flex-none">
+                        <div className="w-5 h-[5px] rounded-full" style={{ background: '#eab308' }} />
+                        <div className="w-5 h-[5px] rounded-full" style={{ background: '#dc2626' }} />
+                        <div className="w-5 h-[5px] rounded-full" style={{ background: '#3b82f6' }} />
+                        <div className="w-5 h-[5px] rounded-full" style={{ background: '#16a34a' }} />
                       </div>
                       {gameState.pot > 0 ? (
                         <div className="flex flex-col leading-tight">
-                          <span className="text-yellow-200 font-bold text-sm leading-none">
+                          <span className="text-yellow-200 font-black text-base leading-none">
                             {effectivePot.toLocaleString()}
                           </span>
-                          <span className="text-yellow-600 text-[9px] leading-none">
-                            {formatBB(effectivePot, gameState.bigBlind)} BB
+                          <span className="text-yellow-600/80 text-[9px] leading-none mt-0.5">
+                            Pot · {formatBB(effectivePot, gameState.bigBlind)} BB
                           </span>
                         </div>
                       ) : (
-                        <span className="text-slate-400 text-xs">
-                          {gameState.smallBlind}/{gameState.bigBlind}
-                        </span>
+                        <div className="flex flex-col leading-tight">
+                          <span className="text-slate-400 text-xs font-semibold">Blinds</span>
+                          <span className="text-slate-500 text-[10px]">{gameState.smallBlind}/{gameState.bigBlind}</span>
+                        </div>
                       )}
                     </div>
                   </div>
