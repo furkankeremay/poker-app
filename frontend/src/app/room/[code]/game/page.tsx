@@ -19,11 +19,14 @@ interface HandHistoryEntry {
   id: string;
   handNumber: number;
   pot: number;
+  smallBlind?: number;
+  bigBlind?: number;
   winnerIds: string[];
   winnerNames: string[];
   communityCards: string[];
   createdAt: string;
-  players: { userId: string; username: string; holeCards: string[]; chipDelta: number }[];
+  players: { userId: string; username: string; holeCards: string[]; chipDelta: number; position?: number }[];
+  actions?: { street: string; username: string; action: string; amount: number }[];
 }
 
 interface PlayerHudStats {
@@ -3351,11 +3354,17 @@ function GamePageInner() {
                 <div key={h.id} className="border-b border-[#1a3320] px-3 py-2.5 hover:bg-[#101e13] transition-colors">
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-slate-400 text-xs font-semibold">El #{h.handNumber}</span>
-                    {me && (
-                      <span className={`text-xs font-bold ${delta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                        {delta >= 0 ? '+' : ''}{delta}
-                      </span>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {me && (
+                        <span className={`text-xs font-bold ${delta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                          {delta >= 0 ? '+' : ''}{delta}
+                        </span>
+                      )}
+                      <a href={`/hands/${h.id}`} target="_blank" rel="noreferrer"
+                        className="text-[10px] text-blue-500 hover:text-blue-400 underline"
+                        onClick={e => e.stopPropagation()}
+                      >Detay</a>
+                    </div>
                   </div>
                   {me && me.holeCards.length > 0 && (
                     <p className="text-yellow-300 text-[11px] font-mono mb-0.5">{cardStr(me.holeCards)}</p>

@@ -1396,8 +1396,10 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
             winnerIds: JSON.stringify(winnerIds),
             winnerNames: JSON.stringify(state.winners.map(w => w.username)),
             communityCards: JSON.stringify(state.communityCards),
+            smallBlind: state.smallBlind,
+            bigBlind: state.bigBlind,
             players: {
-              create: state.players.map(p => {
+              create: state.players.map((p, idx) => {
                 const won = winnerAmounts.get(p.userId) ?? 0;
                 const chipDelta = won > 0 ? won - p.totalBet : -p.totalBet;
                 return {
@@ -1405,8 +1407,18 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
                   username: p.username,
                   holeCards: JSON.stringify(p.holeCards),
                   chipDelta,
+                  position: idx,
                 };
               }),
+            },
+            actions: {
+              create: (state.actionLog ?? []).map(a => ({
+                street: a.street,
+                username: a.username,
+                action: a.action,
+                amount: a.amount,
+                order: a.order,
+              })),
             },
           },
         }),

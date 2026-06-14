@@ -483,13 +483,18 @@ export class RoomService {
     const rows = await this.prisma.handHistory.findMany({
       where: { roomCode },
       orderBy: { handNumber: 'desc' },
-      take: 10,
-      include: { players: true },
+      take: 20,
+      include: {
+        players: true,
+        actions: { orderBy: { order: 'asc' } },
+      },
     });
     return rows.map(h => ({
       id: h.id,
       handNumber: h.handNumber,
       pot: h.pot,
+      smallBlind: h.smallBlind,
+      bigBlind: h.bigBlind,
       winnerIds: JSON.parse(h.winnerIds) as string[],
       winnerNames: JSON.parse(h.winnerNames) as string[],
       communityCards: JSON.parse(h.communityCards) as string[],
@@ -499,8 +504,51 @@ export class RoomService {
         username: p.username,
         holeCards: JSON.parse(p.holeCards) as string[],
         chipDelta: p.chipDelta,
+        position: p.position,
+      })),
+      actions: h.actions.map(a => ({
+        street: a.street,
+        username: a.username,
+        action: a.action,
+        amount: a.amount,
       })),
     }));
+  }
+
+  async getHandById(handId: string) {
+    const h = await this.prisma.handHistory.findUnique({
+      where: { id: handId },
+      include: {
+        players: true,
+        actions: { orderBy: { order: 'asc' } },
+      },
+    });
+    if (!h) throw new NotFoundException('Hand not found');
+    return {
+      id: h.id,
+      roomCode: h.roomCode,
+      handNumber: h.handNumber,
+      pot: h.pot,
+      smallBlind: h.smallBlind,
+      bigBlind: h.bigBlind,
+      winnerIds: JSON.parse(h.winnerIds) as string[],
+      winnerNames: JSON.parse(h.winnerNames) as string[],
+      communityCards: JSON.parse(h.communityCards) as string[],
+      createdAt: h.createdAt.toISOString(),
+      players: h.players.map(p => ({
+        userId: p.userId,
+        username: p.username,
+        holeCards: JSON.parse(p.holeCards) as string[],
+        chipDelta: p.chipDelta,
+        position: p.position,
+      })),
+      actions: h.actions.map(a => ({
+        street: a.street,
+        username: a.username,
+        action: a.action,
+        amount: a.amount,
+      })),
+    };
   }
 
   async joinWaitingList(userId: string, code: string): Promise<{ position: number; total: number }> {

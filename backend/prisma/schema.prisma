@@ -205,9 +205,12 @@ model HandHistory {
   winnerIds      String
   winnerNames    String
   communityCards String
+  smallBlind     Int                 @default(0)
+  bigBlind       Int                 @default(0)
   createdAt      DateTime            @default(now())
 
   players HandHistoryPlayer[]
+  actions HandAction[]
 
   @@index([roomCode])
 }
@@ -219,8 +222,23 @@ model HandHistoryPlayer {
   username  String
   holeCards String
   chipDelta Int
+  position  Int    @default(0)
 
   hand HandHistory @relation(fields: [handId], references: [id], onDelete: Cascade)
+}
+
+model HandAction {
+  id        String @id @default(uuid())
+  handId    String
+  street    String
+  username  String
+  action    String
+  amount    Int    @default(0)
+  order     Int
+
+  hand HandHistory @relation(fields: [handId], references: [id], onDelete: Cascade)
+
+  @@index([handId])
 }
 
 model Achievement {

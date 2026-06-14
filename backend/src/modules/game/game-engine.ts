@@ -58,6 +58,7 @@ export interface GameState {
   spinGoPrizePool?: number;
   winners?: WinnerInfo[];
   lastAction?: { userId: string; action: PlayerAction; amount?: number };
+  actionLog?: { street: string; username: string; action: string; amount: number; order: number }[];
   vpipPlayerIds?: string[];
   pfrPlayerIds?: string[];
   runItTwiceEnabled?: boolean;
@@ -162,6 +163,7 @@ export function startHand(state: GameState): GameState {
   s.minRaise = s.bigBlind;
   s.winners = undefined;
   s.lastAction = undefined;
+  s.actionLog = [];
   s.vpipPlayerIds = [];
   s.pfrPlayerIds = [];
 
@@ -352,6 +354,16 @@ export function processAction(
   }
 
   s.lastAction = { userId, action, amount };
+
+  // Append to action log for hand history
+  if (!s.actionLog) s.actionLog = [];
+  s.actionLog.push({
+    street: s.phase,
+    username: player.username,
+    action,
+    amount: amount ?? 0,
+    order: s.actionLog.length,
+  });
 
   // Track VPIP / PFR for stats (preflop voluntary actions only)
   if (s.phase === 'PREFLOP') {
