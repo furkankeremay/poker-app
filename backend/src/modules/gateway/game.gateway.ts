@@ -71,6 +71,8 @@ export interface PublicGameState {
 
 const SPEED_TIMEOUTS: Record<string, number> = { normal: 30_000, fast: 15_000, turbo: 8_000 };
 const AFK_TIMEOUT_MS = 30_000; // fallback
+const TIMEBANK_CASH_MS = 60_000;
+const TIMEBANK_TOURNAMENT_MS = 30_000;
 
 @WebSocketGateway({
   cors: {
@@ -115,6 +117,12 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   private readonly lobbyOnlineUsers = new Map<string, { username: string; avatar: string }>();
   // Show/muck pending timers: `roomCode:userId` → timer
   private readonly showMuckTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  // Timebank: `roomCode:userId` → ms remaining; survives across hands within a session
+  private readonly timebankRemaining = new Map<string, number>();
+  // roomCode → active timebank countdown timer (null when regular turn timer is running)
+  private readonly timebankTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  // roomCode → wall-clock ms when timebank started (for deducting used time)
+  private readonly timebankStart = new Map<string, number>();
 
   constructor(
     private readonly jwtService: JwtService,
@@ -332,6 +340,8 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       const next = processAction(state, userId, data.action, data.amount);
       await this.redisState.saveGameState(code, next);
       this.server.to(`room:${code}`).emit('game:state', this.toPublicState(next));
+      // Deduct consumed timebank time (no-op if timebank wasn't active)
+      this.consumeTimebank(code, userId);
       if (next.phase === 'RUN_IT_TWICE') {
         this.clearHumanTimeout(code);
         const allInPlayers = next.players.filter(p => p.isActive && !p.isFolded);
@@ -568,6 +578,21 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       board2: both ? next.runItTwiceBoard2 : undefined,
     });
     this.scheduleNextHand(code);
+  }
+
+  @SubscribeMessage('timebank:activate')
+  async handleTimebankActivate(client: Socket, data: { roomCode: string }) {
+    const code = (data?.roomCode ?? '').toUpperCase();
+    const userId = client.data.userId as string;
+    const state = await this.redisState.getGameState(code);
+    if (!state || state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
+    const current = state.players[state.currentPlayerIndex];
+    if (!current || current.userId !== userId) return;
+    if (this.timebankTimers.has(code)) return; // already active
+    // Cancel the regular turn timer and start timebank
+    this.clearHumanTimeout(code);
+    this.initTimebankIfNeeded(code, userId, !!state.tournamentId);
+    this.activateTimebank(code, userId);
   }
 
   @SubscribeMessage('showdown:reveal')
@@ -1217,13 +1242,59 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     if (t) { clearTimeout(t); this.humanTurnTimers.delete(code); }
   }
 
-  // Start a 30 s clock for the current human player. If they don't act in time,
-  // auto-fold their hand and mark them as sitting-out.
+  private clearTimebankTimer(code: string): void {
+    const t = this.timebankTimers.get(code);
+    if (t) { clearTimeout(t); this.timebankTimers.delete(code); }
+    this.timebankStart.delete(code);
+  }
+
+  private getTimebankKey(code: string, userId: string): string { return `${code}:${userId}`; }
+
+  private initTimebankIfNeeded(code: string, userId: string, isTournament: boolean): void {
+    const key = this.getTimebankKey(code, userId);
+    if (!this.timebankRemaining.has(key)) {
+      this.timebankRemaining.set(key, isTournament ? TIMEBANK_TOURNAMENT_MS : TIMEBANK_CASH_MS);
+    }
+  }
+
+  private activateTimebank(code: string, userId: string): void {
+    const key = this.getTimebankKey(code, userId);
+    const msRemaining = this.timebankRemaining.get(key) ?? 0;
+    if (msRemaining <= 0) return;
+    this.timebankStart.set(code, Date.now());
+    this.server.to(`room:${code}`).emit('timebank:activated', { userId, msRemaining });
+    const timer = setTimeout(() => void this.handleTimebankTimeout(code, userId), msRemaining);
+    this.timebankTimers.set(code, timer);
+  }
+
+  private consumeTimebank(code: string, userId: string): void {
+    const startMs = this.timebankStart.get(code);
+    if (startMs === undefined) return;
+    const used = Date.now() - startMs;
+    const key = this.getTimebankKey(code, userId);
+    const prev = this.timebankRemaining.get(key) ?? 0;
+    this.timebankRemaining.set(key, Math.max(0, prev - used));
+    this.clearTimebankTimer(code);
+  }
+
+  private async handleTimebankTimeout(code: string, userId: string): Promise<void> {
+    this.timebankTimers.delete(code);
+    this.timebankStart.delete(code);
+    const key = this.getTimebankKey(code, userId);
+    this.timebankRemaining.set(key, 0);
+    // Reuse the AFK fold logic
+    await this.handleHumanAFKFold(code, userId);
+  }
+
+  // Start a turn clock for the current human player.
+  // When it expires: try timebank first, then auto-fold.
   private scheduleNextPlayerTimeout(code: string, state: GameState): void {
     this.clearHumanTimeout(code);
+    this.clearTimebankTimer(code);
     if (state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
     const current = state.players[state.currentPlayerIndex];
     if (!current || this.botService.isBot(current.username)) return;
+    this.initTimebankIfNeeded(code, current.userId, !!state.tournamentId);
     const timeoutMs = SPEED_TIMEOUTS[state.speed ?? 'normal'] ?? AFK_TIMEOUT_MS;
     const timer = setTimeout(() => void this.handleHumanTimeout(code, current.userId), timeoutMs);
     this.humanTurnTimers.set(code, timer);
@@ -1233,9 +1304,25 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     this.humanTurnTimers.delete(code);
     const state = await this.redisState.getGameState(code);
     if (!state || state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
-
     const current = state.players[state.currentPlayerIndex];
-    if (!current || current.userId !== userId) return; // player already acted
+    if (!current || current.userId !== userId) return;
+
+    // If player has timebank remaining, activate it instead of folding
+    const key = this.getTimebankKey(code, userId);
+    const msRemaining = this.timebankRemaining.get(key) ?? 0;
+    if (msRemaining > 0) {
+      this.activateTimebank(code, userId);
+      return;
+    }
+
+    await this.handleHumanAFKFold(code, userId);
+  }
+
+  private async handleHumanAFKFold(code: string, userId: string): Promise<void> {
+    const state = await this.redisState.getGameState(code);
+    if (!state || state.phase === 'SHOWDOWN' || state.phase === 'WAITING') return;
+    const current = state.players[state.currentPlayerIndex];
+    if (!current || current.userId !== userId) return;
 
     // Mark sitting-out in DB
     try {

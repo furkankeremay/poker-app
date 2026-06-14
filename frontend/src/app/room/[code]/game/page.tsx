@@ -297,7 +297,7 @@ const FlipCard = memo(function FlipCard({ dc, size, glowWinner, dealAnim }: { dc
 });
 
 const PlayerSeat = memo(function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, onAvatarClick, bigBlind, isSB, isBB, timerPct, bountyValue, positionName, mRatio,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, onAvatarClick, bigBlind, isSB, isBB, timerPct, timebankCountdown, timebankTotalSecs, bountyValue, positionName, mRatio,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -325,6 +325,8 @@ const PlayerSeat = memo(function PlayerSeat({
   isSB?: boolean;
   isBB?: boolean;
   timerPct?: number;
+  timebankCountdown?: number;
+  timebankTotalSecs?: number;
   bountyValue?: number;
   positionName?: string;
   mRatio?: number;
@@ -608,6 +610,24 @@ const PlayerSeat = memo(function PlayerSeat({
         </span>
       </div>
 
+      {/* Timebank gold bar */}
+      {timebankCountdown !== undefined && timebankTotalSecs !== undefined && (
+        <div className="w-full mt-1 px-1">
+          <div className="relative w-full rounded-full overflow-hidden" style={{ height: 4, background: 'rgba(120,70,0,0.4)' }}>
+            <div
+              className="absolute inset-y-0 left-0 rounded-full"
+              style={{
+                width: `${(timebankCountdown / timebankTotalSecs) * 100}%`,
+                background: 'linear-gradient(90deg, #eab308, #fde047)',
+                boxShadow: '0 0 6px rgba(234,179,8,0.9)',
+                transition: 'width 1s linear',
+              }}
+            />
+          </div>
+          <div className="text-center text-yellow-400 font-bold mt-0.5" style={{ fontSize: 8 }}>⏱ {timebankCountdown}s</div>
+        </div>
+      )}
+
       {/* Current bet */}
       {player.currentBet > 0 && (
         <div className="mt-0.5 bg-black/75 border border-yellow-700/40 text-yellow-300 text-[9px] font-bold px-2 py-px rounded-full whitespace-nowrap">
@@ -844,6 +864,8 @@ function GamePageInner() {
   const seatAvailableTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [seatAvailableSecsLeft, setSeatAvailableSecsLeft] = useState(30);
   const [joiningFromWaitList, setJoiningFromWaitList] = useState(false);
+  const [timebankActive, setTimebankActive] = useState<{ userId: string; msRemaining: number; countdown: number } | null>(null);
+  const timebankIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [showMuckOption, setShowMuckOption] = useState<{
     roomCode: string;
     holeCards: Card[];
@@ -1037,6 +1059,14 @@ function GamePageInner() {
       }
       setGameState(state);
 
+      // Clear timebank display when the player who was using it has acted
+      setTimebankActive(prev => {
+        if (!prev) return null;
+        const stillTheirTurn = state.players[state.currentPlayerIndex]?.userId === prev.userId;
+        if (!stillTheirTurn) { clearInterval(timebankIntervalRef.current!); return null; }
+        return prev;
+      });
+
       // ── Session tracking ─────────────────────────────────────────────────
       {
         const me = state.players.find(p => p.userId === user?.id);
@@ -1074,6 +1104,8 @@ function GamePageInner() {
         setMyCards([]);
         setRabbitCards(null);
         setRabbitUsed(false);
+        if (timebankIntervalRef.current) clearInterval(timebankIntervalRef.current);
+        setTimebankActive(null);
         // Clear any lingering community-card animation block from the previous hand
         animationTimers.current.forEach(clearTimeout);
         animationTimers.current = [];
@@ -1362,6 +1394,19 @@ function GamePageInner() {
     socket.on('waiting-list:seat-available', (data: { roomCode: string; expiresAt: number }) => {
       setSeatAvailablePopup(data);
       setSeatAvailableSecsLeft(Math.ceil((data.expiresAt - Date.now()) / 1000));
+    });
+
+    socket.on('timebank:activated', (data: { userId: string; msRemaining: number }) => {
+      if (timebankIntervalRef.current) clearInterval(timebankIntervalRef.current);
+      const secs = Math.ceil(data.msRemaining / 1000);
+      setTimebankActive({ userId: data.userId, msRemaining: data.msRemaining, countdown: secs });
+      timebankIntervalRef.current = setInterval(() => {
+        setTimebankActive(prev => {
+          if (!prev) { clearInterval(timebankIntervalRef.current!); return null; }
+          if (prev.countdown <= 1) { clearInterval(timebankIntervalRef.current!); return null; }
+          return { ...prev, countdown: prev.countdown - 1 };
+        });
+      }, 1000);
     });
 
     socket.on('showdown:show-option', (data: { roomCode: string; holeCards: Card[]; type: 'uncontested' | 'contested'; timeoutMs: number }) => {
@@ -2277,7 +2322,7 @@ function GamePageInner() {
           <button
             onClick={() => { setHandHistoryOpen(o => !o); if (!handHistoryOpen) void fetchHandHistory(); }}
             title="El Geçmişi"
-            className="w-7 h-7 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-200 transition-colors hidden sm:flex"
+            className="w-7 h-7 items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-200 transition-colors hidden sm:flex"
           >
             📋
           </button>
@@ -2971,7 +3016,9 @@ function GamePageInner() {
                     bigBlind={gameState.bigBlind}
                     isSB={player.userId === sbPlayer?.userId && gameState.phase === 'PREFLOP'}
                     isBB={player.userId === bbPlayer?.userId && gameState.phase === 'PREFLOP'}
-                    timerPct={isCurrentPlayer && gameState.phase !== 'SHOWDOWN' ? timerPct : undefined}
+                    timerPct={isCurrentPlayer && gameState.phase !== 'SHOWDOWN' && !timebankActive ? timerPct : undefined}
+                    timebankCountdown={timebankActive?.userId === player.userId ? timebankActive.countdown : undefined}
+                    timebankTotalSecs={timebankActive?.userId === player.userId ? Math.ceil(timebankActive.msRemaining / 1000) : undefined}
                     bountyValue={gameState.tournamentBounties?.[player.userId]}
                     positionName={isLocalPlayer ? heroPositionName : undefined}
                     mRatio={isLocalPlayer ? heroMRatio : undefined}
@@ -3082,10 +3129,30 @@ function GamePageInner() {
               className="mx-2 sm:mx-0 sm:mb-0 rounded-2xl overflow-hidden border shadow-2xl action-panel-mobile"
               style={{
                 background: 'linear-gradient(180deg, rgba(6,10,20,0.97) 0%, rgba(4,8,16,0.99) 100%)',
-                borderColor: 'rgba(255,255,255,0.08)',
+                borderColor: timebankActive?.userId === user?.id ? 'rgba(234,179,8,0.45)' : 'rgba(255,255,255,0.08)',
                 backdropFilter: 'blur(16px)',
+                transition: 'border-color 0.3s ease',
               }}
             >
+              {/* Timebank gold bar — shown when timebank is active for me */}
+              {timebankActive !== null && timebankActive.userId === user?.id && (() => {
+                const tb = timebankActive;
+                return (
+                  <div className="relative h-1.5 bg-yellow-950/60">
+                    <div
+                      className="absolute inset-y-0 left-0 bg-yellow-400"
+                      style={{
+                        width: `${(tb.countdown / Math.ceil(tb.msRemaining / 1000)) * 100}%`,
+                        transition: 'width 1s linear',
+                        boxShadow: '0 0 8px rgba(234,179,8,0.8)',
+                      }}
+                    />
+                    <span className="absolute right-2 top-1/2 -translate-y-1/2 text-yellow-300 text-[9px] font-bold leading-none">
+                      ⏱ {tb.countdown}s
+                    </span>
+                  </div>
+                );
+              })()}
               {/* Raise controls */}
               {canRaise && (
                 <div className="px-3 pt-3 pb-2 space-y-2 border-b border-white/5">
@@ -3159,6 +3226,27 @@ function GamePageInner() {
                 >
                   {t('fold')}
                 </button>
+
+                {/* Timebank button — only before activation */}
+                {!timebankActive && (
+                  <button
+                    onClick={() => socketRef.current?.emit('timebank:activate', { roomCode: code })}
+                    title="Timebank kullan"
+                    className="flex flex-col items-center justify-center rounded-xl font-bold text-xs transition-all active:scale-95 select-none touch-target"
+                    style={{
+                      width: 44,
+                      height: 52,
+                      flexShrink: 0,
+                      background: 'linear-gradient(180deg, rgba(120,80,0,0.85) 0%, rgba(80,50,0,0.95) 100%)',
+                      border: '1px solid rgba(234,179,8,0.5)',
+                      boxShadow: '0 2px 10px rgba(180,130,0,0.3)',
+                      color: '#fde047',
+                    }}
+                  >
+                    <span style={{ fontSize: 16, lineHeight: 1 }}>⏱</span>
+                    <span style={{ fontSize: 9, marginTop: 2 }}>Bank</span>
+                  </button>
+                )}
 
                 {/* Check or Call */}
                 {canCheck ? (
