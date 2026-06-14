@@ -2010,24 +2010,33 @@ function GamePageInner() {
 
         {/* Left group: back + room code + speed */}
         <div className="flex items-center gap-2 min-w-0">
-          <button onClick={() => router.push(`/room/${code}`)} className="text-slate-500 hover:text-slate-300 transition-colors shrink-0 text-base leading-none">←</button>
-          <span className="text-white font-semibold truncate hidden sm:block max-w-24">{code}</span>
+          <button
+            onClick={() => router.push(`/room/${code}`)}
+            className="flex items-center justify-center w-7 h-7 rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-200 transition-colors shrink-0 text-sm"
+            title="Geri"
+          >
+            ←
+          </button>
+          <div className="hidden sm:flex flex-col">
+            <span className="text-white font-bold text-xs leading-none">{code}</span>
+            <span className="text-slate-600 text-[9px] leading-none mt-0.5">#{gameState.handNumber}</span>
+          </div>
           {gameState.speed && gameState.speed !== 'normal' && (
-            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded text-amber-300 border border-amber-800/50 bg-amber-950/40 shrink-0 hidden sm:block">
+            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full text-amber-300 border border-amber-800/50 bg-amber-950/40 shrink-0 hidden sm:block">
               {gameState.speed === 'fast' ? '⚡ Fast' : '🚀 Turbo'}
             </span>
           )}
         </div>
 
-        {/* Center group: hand # + street + blinds */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-slate-600 text-[10px] hidden sm:block">#{gameState.handNumber}</span>
+        {/* Center group: street label */}
+        <div className="flex items-center gap-2 shrink-0">
           <span
-            className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border shrink-0"
+            className="text-[12px] font-black px-3 py-1 rounded-full border shrink-0 tracking-wider uppercase"
             style={{
-              background: 'linear-gradient(135deg, rgba(212,168,40,0.18) 0%, rgba(180,120,10,0.12) 100%)',
-              borderColor: 'rgba(212,168,40,0.35)',
-              color: '#e8c050',
+              background: 'linear-gradient(135deg, rgba(212,168,40,0.2) 0%, rgba(180,120,10,0.15) 100%)',
+              borderColor: 'rgba(212,168,40,0.4)',
+              color: '#f5d060',
+              textShadow: '0 0 12px rgba(212,168,40,0.4)',
             }}
           >
             {PHASE_LABEL[gameState.phase] ?? gameState.phase}
@@ -2036,42 +2045,41 @@ function GamePageInner() {
         </div>
 
         {/* Right group: chips + settings */}
-        <div className="flex items-center gap-2 justify-end">
+        <div className="flex items-center gap-1.5 justify-end">
           {myPlayer && (
-            <div className="flex items-center gap-1 bg-black/40 border border-white/8 rounded-lg px-2 py-0.5">
+            <div className="flex items-center gap-1.5 bg-yellow-950/60 border border-yellow-700/40 rounded-full px-2.5 py-1">
               <span className="text-yellow-500 text-xs">🪙</span>
-              <span className="text-yellow-400 font-semibold text-xs">{formatBB(myPlayer.chips, gameState.bigBlind)}</span>
-              <span className="text-yellow-700 text-[9px]">BB</span>
+              <span className="text-yellow-300 font-bold text-xs">{myPlayer.chips.toLocaleString()}</span>
             </div>
           )}
           {/* History */}
           <button
             onClick={() => { setHandHistoryOpen(o => !o); if (!handHistoryOpen) void fetchHandHistory(); }}
             title="El Geçmişi"
-            className="text-slate-500 hover:text-slate-300 text-base leading-none transition-colors hidden sm:block"
+            className="w-7 h-7 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-200 transition-colors hidden sm:flex"
           >
             📋
           </button>
           {/* Stats */}
           <button
             onClick={() => setStatsOpen(o => !o)}
-            title="Seans İstatistikleri"
-            className={`text-base leading-none transition-colors ${statsOpen ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'}`}
+            title="Seans"
+            className={`w-7 h-7 flex items-center justify-center rounded-full transition-colors ${statsOpen ? 'bg-emerald-800/60 text-emerald-300' : 'bg-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-200'}`}
           >
             📊
           </button>
           {/* EV Calculator */}
           <button
             onClick={() => setEvOpen(o => !o)}
-            title="EV Hesaplayıcı"
-            className={`text-xs font-bold px-1.5 py-0.5 rounded leading-none transition-colors border ${evOpen ? 'bg-purple-800/60 border-purple-500 text-purple-300' : 'border-slate-700 text-slate-500 hover:text-slate-300'}`}
+            title="EV"
+            className={`w-7 h-7 flex items-center justify-center rounded-full text-[10px] font-bold transition-colors ${evOpen ? 'bg-purple-800/60 text-purple-300' : 'bg-white/5 hover:bg-white/10 text-slate-500 hover:text-slate-300'}`}
           >
             EV
           </button>
           {/* Language toggle */}
           <button
             onClick={() => setLang(lang === 'tr' ? 'en' : 'tr')}
-            className="text-sm leading-none transition-colors text-slate-500 hover:text-slate-300"
+            className="w-7 h-7 flex items-center justify-center rounded-full bg-white/5 hover:bg-white/10 text-sm transition-colors"
             title={lang === 'tr' ? 'English' : 'Türkçe'}
           >
             {lang === 'tr' ? '🇬🇧' : '🇹🇷'}
@@ -2081,7 +2089,7 @@ function GamePageInner() {
             <button
               onClick={() => setThemeOpen(o => !o)}
               title="Ayarlar"
-              className={`text-base leading-none transition-colors ${themeOpen ? 'text-slate-200' : 'text-slate-500 hover:text-slate-300'}`}
+              className={`w-7 h-7 flex items-center justify-center rounded-full transition-colors ${themeOpen ? 'bg-white/15 text-slate-200' : 'bg-white/5 hover:bg-white/10 text-slate-400 hover:text-slate-200'}`}
             >
               ⚙️
             </button>
