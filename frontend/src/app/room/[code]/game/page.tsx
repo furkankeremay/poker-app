@@ -10,7 +10,7 @@ import { useLang, t } from '@/lib/i18n';
 import type { Card, PublicGameState, PublicPlayer, ShowdownData, WinnerInfo } from '@/types/game';
 import type { Room } from '@/types/room';
 import { sounds } from '@/lib/sounds';
-import { TABLE_THEMES, getStoredThemeId, storeThemeId, type TableThemeId } from '@/lib/tableTheme';
+import { TABLE_THEMES, RAIL_STYLES, TABLE_BACKGROUNDS, getStoredThemeId, storeThemeId, getStoredRailId, storeRailId, getStoredBgId, storeBgId, type TableThemeId, type RailStyleId, type TableBgId } from '@/lib/tableTheme';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 // ─── types ────────────────────────────────────────────────────────────────────
@@ -838,6 +838,8 @@ function GamePageInner() {
   const timerRafRef = useRef<number | null>(null);
   const timerStartRef = useRef<number>(0);
   const [themeId, setThemeId] = useState<TableThemeId>('green');
+  const [railId, setRailId] = useState<RailStyleId>('gold');
+  const [bgId, setBgId] = useState<TableBgId>('dark');
   const [themeOpen, setThemeOpen] = useState(false);
   const themeRef = useRef<HTMLDivElement | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -898,6 +900,8 @@ function GamePageInner() {
     setVoiceCuesOn(sounds.voiceCuesOn);
     setMusicOn(sounds.musicOn);
     setThemeId(getStoredThemeId());
+    setRailId(getStoredRailId());
+    setBgId(getStoredBgId());
     document.title = `Masa ${code} | 91 Poker`;
     // Load player notes from localStorage
     try {
@@ -1867,6 +1871,8 @@ function GamePageInner() {
   }, [gameState?.tournamentId, gameState?.tournamentStart]);
 
   const theme = TABLE_THEMES.find(t => t.id === themeId) ?? TABLE_THEMES[0];
+  const rail = RAIL_STYLES.find(r => r.id === railId) ?? RAIL_STYLES[0];
+  const tableBg = TABLE_BACKGROUNDS.find(b => b.id === bgId) ?? TABLE_BACKGROUNDS[0];
 
   // ── loading / error states ─────────────────────────────────────────────────
   // Before mount: both server and client render the same neutral screen so
@@ -2269,7 +2275,7 @@ function GamePageInner() {
   const showPotOdds = showActionPanel && callAmount > 0;
 
   return (
-    <div className="game-page overflow-hidden game-bg game-table-touch flex flex-col select-none">
+    <div className="game-page overflow-hidden game-bg game-table-touch flex flex-col select-none" style={{ background: tableBg.background }}>
 
       {/* ── Header ──────────────────────────────────────────────────────────── */}
       <header className="flex-none safe-top game-header-mobile bg-black/70 border-b border-white/5 backdrop-blur-sm px-2 sm:px-4 py-1.5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm">
@@ -2364,28 +2370,75 @@ function GamePageInner() {
                 className="absolute right-0 top-8 w-52 rounded-2xl shadow-2xl z-50 overflow-hidden border border-white/8"
                 style={{ background: 'rgba(6,10,20,0.96)', backdropFilter: 'blur(16px)' }}
               >
-                {/* Theme section */}
-                <div className="px-3 pt-3 pb-2">
-                  <p className="text-slate-600 text-[9px] font-semibold uppercase tracking-widest mb-2">Masa Teması</p>
-                  <div className="grid grid-cols-2 gap-1">
-                    {TABLE_THEMES.map(t => (
-                      <button
-                        key={t.id}
-                        onClick={() => { storeThemeId(t.id); setThemeId(t.id); }}
-                        className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs transition-colors text-left"
-                        style={{
-                          background: themeId === t.id ? 'rgba(255,255,255,0.1)' : 'transparent',
-                          border: `1px solid ${themeId === t.id ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.05)'}`,
-                          color: themeId === t.id ? '#fff' : '#94a3b8',
-                        }}
-                      >
-                        <span className="w-3 h-3 rounded-full shrink-0 border border-white/20" style={{ background: t.previewColor }} />
-                        <span className="truncate">{t.name.split(' ')[0]}</span>
-                        {themeId === t.id && <span className="ml-auto text-emerald-400 text-[9px]">✓</span>}
-                      </button>
-                    ))}
+                <div className="px-3 pt-3 pb-1 space-y-3 max-h-[70vh] overflow-y-auto">
+                  {/* Felt color */}
+                  <div>
+                    <p className="text-slate-600 text-[9px] font-semibold uppercase tracking-widest mb-2">Masa Zemin</p>
+                    <div className="grid grid-cols-3 gap-1">
+                      {TABLE_THEMES.map(t => (
+                        <button
+                          key={t.id}
+                          onClick={() => { storeThemeId(t.id); setThemeId(t.id); }}
+                          className="flex flex-col items-center gap-1 p-1.5 rounded-lg text-[10px] transition-colors"
+                          style={{
+                            background: themeId === t.id ? 'rgba(255,255,255,0.1)' : 'transparent',
+                            border: `1px solid ${themeId === t.id ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.05)'}`,
+                            color: themeId === t.id ? '#fff' : '#94a3b8',
+                          }}
+                        >
+                          <span className="w-8 h-5 rounded shrink-0 border border-white/15" style={{ background: t.felt }} />
+                          <span className="truncate text-center leading-tight">{t.name.split(' ').slice(-1)[0]}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Rail / border */}
+                  <div>
+                    <p className="text-slate-600 text-[9px] font-semibold uppercase tracking-widest mb-2">Tahta Bordürü</p>
+                    <div className="grid grid-cols-2 gap-1">
+                      {RAIL_STYLES.map(r => (
+                        <button
+                          key={r.id}
+                          onClick={() => { storeRailId(r.id); setRailId(r.id); }}
+                          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[10px] transition-colors text-left"
+                          style={{
+                            background: railId === r.id ? 'rgba(255,255,255,0.1)' : 'transparent',
+                            border: `1px solid ${railId === r.id ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.05)'}`,
+                            color: railId === r.id ? '#fff' : '#94a3b8',
+                          }}
+                        >
+                          <span className="w-5 h-3 rounded shrink-0 border border-white/10" style={{ background: r.gradient }} />
+                          <span>{r.name}</span>
+                          {railId === r.id && <span className="ml-auto text-emerald-400 text-[9px]">✓</span>}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Background */}
+                  <div>
+                    <p className="text-slate-600 text-[9px] font-semibold uppercase tracking-widest mb-2">Arka Plan</p>
+                    <div className="grid grid-cols-3 gap-1">
+                      {TABLE_BACKGROUNDS.map(b => (
+                        <button
+                          key={b.id}
+                          onClick={() => { storeBgId(b.id); setBgId(b.id); }}
+                          className="flex flex-col items-center gap-1 p-1.5 rounded-lg text-[10px] transition-colors"
+                          style={{
+                            background: bgId === b.id ? 'rgba(255,255,255,0.1)' : 'transparent',
+                            border: `1px solid ${bgId === b.id ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.05)'}`,
+                            color: bgId === b.id ? '#fff' : '#94a3b8',
+                          }}
+                        >
+                          <span className="w-8 h-5 rounded border border-white/10" style={{ background: b.background }} />
+                          <span>{b.name}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
+
                 <div className="border-t border-white/5 px-3 py-2 flex flex-col gap-1">
                   {/* Sound settings */}
                   <button
@@ -2790,13 +2843,10 @@ function GamePageInner() {
               boxShadow: '0 0 120px rgba(0,0,0,0.98), 0 20px 80px rgba(0,0,0,0.9), 0 0 0 2px rgba(0,0,0,0.5)',
             }}
           />
-          {/* Gold/brass rail */}
+          {/* Table rail */}
           <div
             className="absolute left-[3%] right-[3%] top-[2%] bottom-[2%] rounded-[50%]"
-            style={{
-              background: 'linear-gradient(150deg, #f0d060 0%, #c9922a 12%, #f5d050 28%, #a86010 48%, #e8b830 65%, #b87020 80%, #8B6914 100%)',
-              boxShadow: '0 0 30px rgba(180,120,20,0.4), inset 0 2px 0 rgba(255,255,255,0.35), inset 0 -2px 0 rgba(0,0,0,0.5), 0 6px 24px rgba(0,0,0,0.8)',
-            }}
+            style={{ background: rail.gradient, boxShadow: rail.glow }}
           />
           {/* Inner dark cushion/padding */}
           <div
