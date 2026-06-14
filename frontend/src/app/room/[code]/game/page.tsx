@@ -670,6 +670,10 @@ export default function GamePage() {
   const [kickingBotId,    setKickingBotId]    = useState<string | null>(null);
   const [raiseInputStr,   setRaiseInputStr]   = useState('');
   const [pendingAction,   setPendingAction]   = useState<'fold' | 'call' | null>(null);
+  const [preCheck,        setPreCheck]        = useState(false);
+  const [sitOutNextHand,  setSitOutNextHand]  = useState(false);
+  const [sitOutAtBB,      setSitOutAtBB]      = useState(false);
+  const prevHandNumberRef = useRef<number>(-1);
   const [handHistoryOpen, setHandHistoryOpen] = useState(false);
   const [handHistory,     setHandHistory]     = useState<HandHistoryEntry[]>([]);
   const [playerHud,       setPlayerHud]       = useState<Record<string, PlayerHudStats>>({});
@@ -1226,6 +1230,45 @@ export default function GamePage() {
     setPendingAction(null);
     sendAction(action);
   }, [gameState?.currentPlayerIndex, gameState?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── auto-check pre-action ─────────────────────────────────────────────────
+  useEffect(() => {
+    if (!gameState || !user || !preCheck) return;
+    const myIdx = gameState.players.findIndex(p => p.userId === user.id);
+    const nowMyTurn = myIdx >= 0 && gameState.currentPlayerIndex === myIdx && gameState.phase !== 'SHOWDOWN';
+    if (!nowMyTurn) return;
+    const me = gameState.players[myIdx];
+    if (!me || me.currentBet !== gameState.currentBet) { setPreCheck(false); return; } // bet changed — cancel
+    setPreCheck(false);
+    sendAction('check');
+  }, [gameState?.currentPlayerIndex, gameState?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── sit-out next hand / sit-out at BB ─────────────────────────────────────
+  useEffect(() => {
+    if (!gameState || !user) return;
+    const hn = gameState.handNumber;
+    if (prevHandNumberRef.current === -1) { prevHandNumberRef.current = hn; return; }
+    if (hn !== prevHandNumberRef.current) {
+      prevHandNumberRef.current = hn;
+      if (sitOutNextHand) {
+        setSitOutNextHand(false);
+        void api.patch(`/rooms/${code}/sit-out`, { sittingOut: true });
+        return;
+      }
+    }
+    // BB sit-out: when it's my turn and I'm the BB (position just posted)
+    if (sitOutAtBB && gameState.phase === 'PREFLOP') {
+      const myIdx = gameState.players.findIndex(p => p.userId === user.id);
+      const me = gameState.players[myIdx];
+      const dealerIdx = gameState.dealerIndex;
+      const activePlayers = gameState.players.filter(p => p.isActive);
+      const bbIdx = (dealerIdx + 2) % activePlayers.length; // crude BB position
+      if (myIdx === bbIdx && me && gameState.currentPlayerIndex !== myIdx) {
+        setSitOutAtBB(false);
+        void api.patch(`/rooms/${code}/sit-out`, { sittingOut: true });
+      }
+    }
+  }, [gameState?.handNumber, gameState?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── community card flip animation ─────────────────────────────────────────
   useEffect(() => {
@@ -1909,8 +1952,8 @@ export default function GamePage() {
   const firstWinner = showdown?.winners[0];
 
   const showActionPanel = isMyTurn && !!myPlayer && !myPlayer.isFolded && !myPlayer.isAllIn && !isShowdownActive && !isDealing && !isAnimating;
-  const showPreActionPanel = !isMyTurn && !!myPlayer && !myPlayer.isFolded && !myPlayer.isAllIn && !isShowdownActive
-    && gameState.currentBet > myPlayer.currentBet;
+  const showPreActionPanel = !isMyTurn && !!myPlayer && !myPlayer.isFolded && !myPlayer.isAllIn && !isShowdownActive;
+  const preActionHasBet = showPreActionPanel && gameState.currentBet > (myPlayer?.currentBet ?? 0);
 
   // Pot odds calculation (shown when there's a bet to call)
   const totalPot = gameState.pot + gameState.players.reduce((s, p) => s + p.currentBet, 0);
@@ -2716,56 +2759,79 @@ export default function GamePage() {
         </div>
       )}
 
-      {/* ── Pre-action panel — not my turn, there's a bet ────────────────────── */}
+      {/* ── Pre-action panel ────────────────────────────────────────────────── */}
       {showPreActionPanel && (
         <div
           className="fixed z-30 bottom-3 right-3 sm:right-5 rounded-2xl p-2.5 shadow-xl"
           style={{ background: 'rgba(6,10,20,0.88)', border: '1px solid rgba(255,255,255,0.07)', backdropFilter: 'blur(12px)' }}
         >
-          <p className="text-center text-slate-600 text-[9px] mb-2 font-medium tracking-widest uppercase">Sıra gelmeden</p>
+          <p className="text-center text-slate-600 text-[9px] mb-2 font-medium tracking-widest uppercase">Ön Aksiyon</p>
           <div className="flex flex-col gap-1.5">
-            {/* Fold pre-action checkbox */}
-            <button
-              onClick={() => setPendingAction(prev => prev === 'fold' ? null : 'fold')}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
-              style={{
-                background: pendingAction === 'fold' ? 'rgba(127,29,29,0.75)' : 'rgba(127,29,29,0.18)',
-                border: `1px solid ${pendingAction === 'fold' ? 'rgba(185,28,28,0.65)' : 'rgba(185,28,28,0.25)'}`,
-                color: pendingAction === 'fold' ? '#fca5a5' : '#f87171',
-              }}
-            >
-              <div
-                className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all"
-                style={{
-                  borderColor: pendingAction === 'fold' ? '#ef4444' : 'rgba(239,68,68,0.4)',
-                  background: pendingAction === 'fold' ? '#ef4444' : 'transparent',
-                }}
-              >
-                {pendingAction === 'fold' && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
-              </div>
-              Fold
-            </button>
-            {/* Call pre-action checkbox */}
-            <button
-              onClick={() => setPendingAction(prev => prev === 'call' ? null : 'call')}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
-              style={{
-                background: pendingAction === 'call' ? 'rgba(30,61,102,0.75)' : 'rgba(30,61,102,0.18)',
-                border: `1px solid ${pendingAction === 'call' ? 'rgba(59,130,246,0.65)' : 'rgba(59,130,246,0.25)'}`,
-                color: pendingAction === 'call' ? '#93c5fd' : '#60a5fa',
-              }}
-            >
-              <div
-                className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all"
-                style={{
-                  borderColor: pendingAction === 'call' ? '#3b82f6' : 'rgba(59,130,246,0.4)',
-                  background: pendingAction === 'call' ? '#3b82f6' : 'transparent',
-                }}
-              >
-                {pendingAction === 'call' && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
-              </div>
-              Call {formatBB(callAmount, gameState.bigBlind)} BB
-            </button>
+            {/* Sit out next hand */}
+            {(() => {
+              const on = sitOutNextHand;
+              return (
+                <button onClick={() => setSitOutNextHand(o => !o)}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
+                  style={{ background: on ? 'rgba(92,57,12,0.75)' : 'rgba(92,57,12,0.18)', border: `1px solid ${on ? 'rgba(180,120,20,0.65)' : 'rgba(180,120,20,0.25)'}`, color: on ? '#fcd34d' : '#d97706' }}>
+                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all" style={{ borderColor: on ? '#f59e0b' : 'rgba(245,158,11,0.4)', background: on ? '#f59e0b' : 'transparent' }}>
+                    {on && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
+                  </div>
+                  Sonraki Elde Oturma
+                </button>
+              );
+            })()}
+            {/* Sit out at BB */}
+            {(() => {
+              const on = sitOutAtBB;
+              return (
+                <button onClick={() => setSitOutAtBB(o => !o)}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
+                  style={{ background: on ? 'rgba(92,57,12,0.75)' : 'rgba(92,57,12,0.18)', border: `1px solid ${on ? 'rgba(180,120,20,0.65)' : 'rgba(180,120,20,0.25)'}`, color: on ? '#fcd34d' : '#d97706' }}>
+                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all" style={{ borderColor: on ? '#f59e0b' : 'rgba(245,158,11,0.4)', background: on ? '#f59e0b' : 'transparent' }}>
+                    {on && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
+                  </div>
+                  BB&apos;de Oturma
+                </button>
+              );
+            })()}
+            {/* Auto-check (when no bet) */}
+            {!preActionHasBet && (() => {
+              const on = preCheck;
+              return (
+                <button onClick={() => { setPreCheck(o => !o); setPendingAction(null); }}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
+                  style={{ background: on ? 'rgba(5,46,22,0.75)' : 'rgba(5,46,22,0.18)', border: `1px solid ${on ? 'rgba(34,197,94,0.65)' : 'rgba(34,197,94,0.25)'}`, color: on ? '#86efac' : '#4ade80' }}>
+                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all" style={{ borderColor: on ? '#22c55e' : 'rgba(34,197,94,0.4)', background: on ? '#22c55e' : 'transparent' }}>
+                    {on && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
+                  </div>
+                  Otomatik Pas
+                </button>
+              );
+            })()}
+            {/* Fold / Call pre-actions when there's a bet */}
+            {preActionHasBet && (
+              <>
+                <button
+                  onClick={() => { setPendingAction(prev => prev === 'fold' ? null : 'fold'); setPreCheck(false); }}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
+                  style={{ background: pendingAction === 'fold' ? 'rgba(127,29,29,0.75)' : 'rgba(127,29,29,0.18)', border: `1px solid ${pendingAction === 'fold' ? 'rgba(185,28,28,0.65)' : 'rgba(185,28,28,0.25)'}`, color: pendingAction === 'fold' ? '#fca5a5' : '#f87171' }}>
+                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all" style={{ borderColor: pendingAction === 'fold' ? '#ef4444' : 'rgba(239,68,68,0.4)', background: pendingAction === 'fold' ? '#ef4444' : 'transparent' }}>
+                    {pendingAction === 'fold' && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
+                  </div>
+                  Otomatik Fold
+                </button>
+                <button
+                  onClick={() => { setPendingAction(prev => prev === 'call' ? null : 'call'); setPreCheck(false); }}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold transition-all text-left"
+                  style={{ background: pendingAction === 'call' ? 'rgba(30,61,102,0.75)' : 'rgba(30,61,102,0.18)', border: `1px solid ${pendingAction === 'call' ? 'rgba(59,130,246,0.65)' : 'rgba(59,130,246,0.25)'}`, color: pendingAction === 'call' ? '#93c5fd' : '#60a5fa' }}>
+                  <div className="w-3.5 h-3.5 rounded flex items-center justify-center border flex-none transition-all" style={{ borderColor: pendingAction === 'call' ? '#3b82f6' : 'rgba(59,130,246,0.4)', background: pendingAction === 'call' ? '#3b82f6' : 'transparent' }}>
+                    {pendingAction === 'call' && <span style={{ fontSize: 7, fontWeight: 900, color: '#fff', lineHeight: 1 }}>✓</span>}
+                  </div>
+                  Otomatik Call ({formatBB(callAmount, gameState.bigBlind)} BB)
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
