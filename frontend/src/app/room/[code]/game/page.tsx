@@ -180,38 +180,37 @@ const CardFace = memo(function CardFace({ card, size = 'md', glowWinner }: { car
   const suit = SUIT_CHAR[card.suit];
   const color = SUIT_COLOR[card.suit] ?? '#1f2937';
   const cfg = {
-    sm: { w: 36, h: 54,  corner: 9,  suit: 22, pad: 2, r: 5 },
-    md: { w: 56, h: 84,  corner: 13, suit: 34, pad: 3, r: 7 },
-    lg: { w: 70, h: 100, corner: 16, suit: 44, pad: 4, r: 8 },
+    sm: { w: 40, h: 56,  fontSize: 11, suitSize: 18, pad: 3,  r: 5 },
+    md: { w: 58, h: 82,  fontSize: 15, suitSize: 28, pad: 4,  r: 7 },
+    lg: { w: 68, h: 96,  fontSize: 18, suitSize: 34, pad: 4,  r: 8 },
   }[size];
   return (
     <div
       style={{
         width: cfg.w, height: cfg.h, color, flexShrink: 0,
         borderRadius: cfg.r,
-        background: 'linear-gradient(155deg, #ffffff 0%, #f5f5f5 100%)',
-        border: '1px solid rgba(180,180,180,0.7)',
+        background: 'linear-gradient(160deg, #ffffff 0%, #f8f8f8 60%, #f0f0f0 100%)',
+        border: '1px solid rgba(160,160,160,0.6)',
         boxShadow: glowWinner
-          ? `0 0 18px 6px rgba(251,191,36,0.85), 0 3px 10px rgba(0,0,0,0.5)`
-          : '0 3px 10px rgba(0,0,0,0.45)',
-        overflow: 'hidden',
-        position: 'relative',
+          ? `0 0 16px 5px rgba(251,191,36,0.8), 0 3px 12px rgba(0,0,0,0.5)`
+          : '0 2px 8px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.9)',
+        overflow: 'hidden', position: 'relative',
       }}
       className="select-none"
     >
       {/* Top-left corner */}
-      <div style={{ position: 'absolute', top: cfg.pad, left: cfg.pad, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, fontWeight: 800, lineHeight: 1, color }}>
-        <span style={{ fontSize: cfg.corner }}>{rank}</span>
-        <span style={{ fontSize: cfg.corner - 1 }}>{suit}</span>
+      <div style={{ position: 'absolute', top: cfg.pad, left: cfg.pad + 1, display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1, color }}>
+        <span style={{ fontSize: cfg.fontSize, fontWeight: 900, lineHeight: 1 }}>{rank}</span>
+        <span style={{ fontSize: cfg.fontSize - 2, lineHeight: 1 }}>{suit}</span>
       </div>
       {/* Center suit */}
       <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
-        <span style={{ fontSize: cfg.suit, lineHeight: 1, color }}>{suit}</span>
+        <span style={{ fontSize: cfg.suitSize, lineHeight: 1, color, opacity: 0.85 }}>{suit}</span>
       </div>
       {/* Bottom-right corner rotated 180° */}
-      <div style={{ position: 'absolute', bottom: cfg.pad, right: cfg.pad, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, fontWeight: 800, lineHeight: 1, color, transform: 'rotate(180deg)' }}>
-        <span style={{ fontSize: cfg.corner }}>{rank}</span>
-        <span style={{ fontSize: cfg.corner - 1 }}>{suit}</span>
+      <div style={{ position: 'absolute', bottom: cfg.pad, right: cfg.pad + 1, display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1, color, transform: 'rotate(180deg)' }}>
+        <span style={{ fontSize: cfg.fontSize, fontWeight: 900, lineHeight: 1 }}>{rank}</span>
+        <span style={{ fontSize: cfg.fontSize - 2, lineHeight: 1 }}>{suit}</span>
       </div>
     </div>
   );
@@ -219,36 +218,35 @@ const CardFace = memo(function CardFace({ card, size = 'md', glowWinner }: { car
 
 const CardBack = memo(function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
   const cfg = {
-    sm: { w: 36, h: 54,  r: 5, inset: 3  },
-    md: { w: 56, h: 84,  r: 7, inset: 4  },
-    lg: { w: 70, h: 100, r: 8, inset: 5  },
+    sm: { w: 40, h: 56, r: 5, inset: 3 },
+    md: { w: 58, h: 82, r: 7, inset: 4 },
+    lg: { w: 68, h: 96, r: 8, inset: 5 },
   }[size];
   return (
     <div
       style={{
         width: cfg.w, height: cfg.h, flexShrink: 0,
         borderRadius: cfg.r,
-        background: 'linear-gradient(145deg, #1a243e 0%, #111830 55%, #0d1428 100%)',
-        border: '1px solid rgba(50,70,130,0.8)',
-        boxShadow: '0 3px 10px rgba(0,0,0,0.55)',
-        overflow: 'hidden',
-        position: 'relative',
+        background: 'linear-gradient(145deg, #0f172a 0%, #0a1020 55%, #060c18 100%)',
+        border: '1px solid rgba(59,82,160,0.7)',
+        boxShadow: '0 2px 8px rgba(0,0,0,0.6), inset 0 1px 0 rgba(100,130,255,0.1)',
+        overflow: 'hidden', position: 'relative',
       }}
       className="select-none"
     >
-      {/* Diamond cross-hatch pattern */}
+      {/* Diamond grid pattern */}
       <div style={{
         position: 'absolute', inset: 0,
         backgroundImage: [
-          'repeating-linear-gradient(45deg,  transparent, transparent 4px, rgba(255,255,255,0.045) 4px, rgba(255,255,255,0.045) 5px)',
-          'repeating-linear-gradient(-45deg, transparent, transparent 4px, rgba(255,255,255,0.045) 4px, rgba(255,255,255,0.045) 5px)',
+          'repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(200,170,50,0.06) 5px, rgba(200,170,50,0.06) 6px)',
+          'repeating-linear-gradient(-45deg, transparent, transparent 5px, rgba(200,170,50,0.06) 5px, rgba(200,170,50,0.06) 6px)',
         ].join(', '),
       }} />
       {/* Inset border ring */}
-      <div style={{ position: 'absolute', inset: cfg.inset, borderRadius: cfg.r - 2, border: '1px solid rgba(140,170,255,0.15)' }} />
-      {/* Center 91 logo text */}
+      <div style={{ position: 'absolute', inset: cfg.inset, borderRadius: cfg.r - 2, border: '1px solid rgba(180,150,40,0.2)' }} />
+      {/* Center text */}
       {size !== 'sm' && (
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size === 'lg' ? 15 : 12, fontWeight: 900, color: 'rgba(140,170,255,0.2)', letterSpacing: '0.04em', fontFamily: 'sans-serif' }}>
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size === 'lg' ? 14 : 11, fontWeight: 900, color: 'rgba(180,150,40,0.25)', letterSpacing: '0.04em', fontFamily: 'sans-serif' }}>
           91
         </div>
       )}
@@ -258,7 +256,7 @@ const CardBack = memo(function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 
 
 // Community card slot — 3-D flip animation reusing CardFace / CardBack
 const FlipCard = memo(function FlipCard({ dc, size, glowWinner, dealAnim }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg'; glowWinner?: boolean; dealAnim?: boolean }) {
-  const cfg = size === 'sm' ? { w: 36, h: 54 } : size === 'md' ? { w: 56, h: 84 } : { w: 70, h: 100 };
+  const cfg = size === 'sm' ? { w: 40, h: 56 } : size === 'md' ? { w: 58, h: 82 } : { w: 68, h: 96 };
   return (
     <div style={{ width: cfg.w, height: cfg.h, perspective: 800, flexShrink: 0 }} className={`relative select-none ${dealAnim ? 'deal-card-in' : ''}`}>
       <div
@@ -2383,7 +2381,7 @@ function GamePageInner() {
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
                   ? <FlipCard key={`cm${i}`} dc={displayCards[i]} size="md" glowWinner={isShowdownActive && winnerIds.size > 0} dealAnim />
-                  : <div key={`gm${i}`} className="opacity-20" style={{ width: 56, height: 84, borderRadius: 7, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
+                  : <div key={`gm${i}`} className="opacity-20" style={{ width: 58, height: 82, borderRadius: 7, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
               )}
             </div>
             <div className="hidden sm:flex gap-2 items-center">
@@ -2393,7 +2391,7 @@ function GamePageInner() {
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
                   ? <FlipCard key={`cl${i}`} dc={displayCards[i]} size="lg" glowWinner={isShowdownActive && winnerIds.size > 0} dealAnim />
-                  : <div key={`gl${i}`} className="opacity-20" style={{ width: 70, height: 100, borderRadius: 8, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
+                  : <div key={`gl${i}`} className="opacity-20" style={{ width: 68, height: 96, borderRadius: 8, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
               )}
             </div>
 
