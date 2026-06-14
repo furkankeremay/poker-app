@@ -8,6 +8,7 @@ import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
+import { useLang } from '@/lib/i18n';
 
 const AVATARS = [
   '🦁', '🐯', '🦊', '🐺', '🦝', '🐻',
@@ -220,6 +221,7 @@ export default function LobbyPage() {
   const router = useRouter();
   const { user, token, logout, setAuth } = useAuthStore();
   const [mounted, setMounted] = useState(false);
+  const [lang, setLang] = useLang();
 
   const [modal, setModal] = useState<'create' | 'create-tournament' | 'avatar' | 'bonus' | null>(null);
   const [createForm, setCreateForm] = useState<CreateForm>(DEFAULT_CREATE);
@@ -730,6 +732,14 @@ export default function LobbyPage() {
               <span className="sm:hidden text-base leading-none">⚙</span>
             </button>
           )}
+          {/* Language toggle */}
+          <button
+            onClick={() => setLang(lang === 'tr' ? 'en' : 'tr')}
+            title={lang === 'tr' ? 'Switch to English' : "Türkçe'ye geç"}
+            className="text-base leading-none transition-colors text-slate-400 hover:text-slate-200"
+          >
+            {lang === 'tr' ? '🇬🇧' : '🇹🇷'}
+          </button>
           {/* Notification bell */}
           <div className="relative" ref={notifRef}>
             <button

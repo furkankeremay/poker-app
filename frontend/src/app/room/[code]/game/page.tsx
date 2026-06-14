@@ -6,6 +6,7 @@ import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/api';
+import { useLang, t } from '@/lib/i18n';
 import type { Card, PublicGameState, PublicPlayer, ShowdownData, WinnerInfo } from '@/types/game';
 import type { Room } from '@/types/room';
 import { sounds } from '@/lib/sounds';
@@ -608,6 +609,7 @@ export default function GamePage() {
   const code = (typeof params.code === 'string' ? params.code : '').toUpperCase();
   const router = useRouter();
   const { user, token, logout, setAuth } = useAuthStore();
+  const [lang, setLang] = useLang();
 
   const socketRef           = useRef<Socket | null>(null);
   const tableRef            = useRef<HTMLDivElement>(null);
@@ -2030,6 +2032,14 @@ export default function GamePage() {
           >
             EV
           </button>
+          {/* Language toggle */}
+          <button
+            onClick={() => setLang(lang === 'tr' ? 'en' : 'tr')}
+            className="text-sm leading-none transition-colors text-slate-500 hover:text-slate-300"
+            title={lang === 'tr' ? 'English' : 'Türkçe'}
+          >
+            {lang === 'tr' ? '🇬🇧' : '🇹🇷'}
+          </button>
           {/* Settings gear — houses theme + mute + exit */}
           <div className="relative" ref={themeRef}>
             <button
@@ -2669,7 +2679,7 @@ export default function GamePage() {
                     color: '#fca5a5',
                   }}
                 >
-                  Fold
+                  {t('fold')}
                 </button>
 
                 {/* Check or Call */}
@@ -2684,7 +2694,7 @@ export default function GamePage() {
                       color: '#93c5fd',
                     }}
                   >
-                    Check
+                    {t('check')}
                   </button>
                 ) : (
                   <button
@@ -2697,7 +2707,7 @@ export default function GamePage() {
                       color: '#93c5fd',
                     }}
                   >
-                    <span className="block text-[10px] text-blue-400 font-semibold leading-none mb-0.5">Call</span>
+                    <span className="block text-[10px] text-blue-400 font-semibold leading-none mb-0.5">{t('call')}</span>
                     {formatBB(callAmount, gameState.bigBlind)} BB
                   </button>
                 )}
@@ -3294,12 +3304,12 @@ export default function GamePage() {
           }
         }
         strength = Math.min(100, Math.max(5, strength));
-        const label = strength >= 80 ? 'Canavar' : strength >= 60 ? 'Çok Güçlü' : strength >= 40 ? 'Güçlü' : strength >= 25 ? 'Orta' : 'Zayıf';
+        const label = strength >= 80 ? t('monster') : strength >= 60 ? t('veryStrong') : strength >= 40 ? t('strong') : strength >= 25 ? t('medium') : t('weak');
         const barColor = strength >= 65 ? '#22c55e' : strength >= 40 ? '#eab308' : strength >= 20 ? '#f97316' : '#ef4444';
         return (
           <div className="fixed bottom-[7.5rem] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-0.5 pointer-events-none w-36 sm:w-44">
             <div className="flex justify-between w-full px-0.5">
-              <span className="text-[9px] text-slate-500 font-medium">El Gücü</span>
+              <span className="text-[9px] text-slate-500 font-medium">{t('handStrength')}</span>
               <span className="text-[9px] font-bold" style={{ color: barColor }}>{label}</span>
             </div>
             <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
@@ -3390,18 +3400,18 @@ export default function GamePage() {
             <div className="flex items-center gap-3 mb-4">
               <span className="text-3xl">🛡</span>
               <div>
-                <h3 className="text-white font-bold text-lg">Sigorta Teklifi</h3>
-                <p className="text-blue-300 text-sm">Kazanma ihtimalin: %{insuranceOffer.equity}</p>
+                <h3 className="text-white font-bold text-lg">{t('insuranceOffer')}</h3>
+                <p className="text-blue-300 text-sm">{t('winChance')}: %{insuranceOffer.equity}</p>
               </div>
               <span className="ml-auto text-slate-400 text-sm font-mono">{insuranceCountdown}s</span>
             </div>
             <div className="bg-black/30 rounded-xl p-4 mb-4 space-y-2">
               <div className="flex justify-between text-sm">
-                <span className="text-slate-400">Sigorta primi</span>
+                <span className="text-slate-400">{t('insurancePremium')}</span>
                 <span className="text-red-400 font-bold">-{insuranceOffer.premium.toLocaleString()} 🪙</span>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-slate-400">Kaybedersen geri alırsın</span>
+                <span className="text-slate-400">{t('ifYouLose')}</span>
                 <span className="text-green-400 font-bold">+{insuranceOffer.payout.toLocaleString()} 🪙</span>
               </div>
               <div className="border-t border-white/10 pt-2 flex justify-between text-xs text-slate-500">
@@ -3414,13 +3424,13 @@ export default function GamePage() {
                 onClick={() => handleInsuranceRespond(true)}
                 className="flex-1 bg-blue-700 hover:bg-blue-600 text-white font-bold py-3 rounded-xl transition-colors"
               >
-                Kabul Et
+                {t('accept')}
               </button>
               <button
                 onClick={() => handleInsuranceRespond(false)}
                 className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-3 rounded-xl transition-colors"
               >
-                Reddet
+                {t('decline')}
               </button>
             </div>
             {/* countdown bar */}
