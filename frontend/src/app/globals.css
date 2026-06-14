@@ -129,6 +129,78 @@ body {
     repeating-linear-gradient(90deg, transparent, transparent 2px, rgba(0,0,0,0.02) 2px, rgba(0,0,0,0.02) 4px);
 }
 
+/* Felt spotlight — lighter center, darker edges */
+.felt-spotlight {
+  background-image:
+    radial-gradient(ellipse 70% 60% at 50% 50%, rgba(255,255,255,0.07) 0%, transparent 70%),
+    radial-gradient(ellipse 40% 35% at 50% 50%, rgba(255,255,255,0.04) 0%, transparent 45%);
+  pointer-events: none;
+}
+
+/* Slow animated felt grain */
+@keyframes feltGrain {
+  0%   { transform: translate(0,   0); }
+  25%  { transform: translate(-2px, 1px); }
+  50%  { transform: translate(1px, -1px); }
+  75%  { transform: translate(-1px, 2px); }
+  100% { transform: translate(0,   0); }
+}
+.felt-grain {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+  pointer-events: none;
+  animation: feltGrain 8s steps(4) infinite;
+  mix-blend-mode: overlay;
+}
+
+/* Community card area shadow indent */
+.card-area-indent {
+  box-shadow:
+    inset 0 2px 12px rgba(0,0,0,0.45),
+    inset 0 0 30px rgba(0,0,0,0.2),
+    0 1px 0 rgba(255,255,255,0.04);
+  border-radius: 12px;
+  background: rgba(0,0,0,0.18);
+  border: 1px solid rgba(0,0,0,0.3);
+}
+
+/* Table edge ambient glow */
+.table-edge-glow {
+  box-shadow:
+    0 0 60px rgba(22,163,74,0.12),
+    0 0 120px rgba(22,163,74,0.06),
+    inset 0 0 40px rgba(0,0,0,0.3);
+  pointer-events: none;
+}
+
+/* Winner gold particle burst */
+@keyframes particleBurst {
+  0%   { opacity: 1; transform: translate(var(--px), var(--py)) scale(1); }
+  60%  { opacity: 0.8; }
+  100% { opacity: 0; transform: translate(calc(var(--px) * 3.5), calc(var(--py) * 3.5)) scale(0.3); }
+}
+.particle {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: particleBurst 0.8s ease-out forwards;
+}
+
+/* Card sweep to center */
+@keyframes cardSweepIn {
+  0%   { opacity: 1; transform: translate(var(--sx), var(--sy)) scale(1); }
+  80%  { opacity: 0.7; transform: translate(0,0) scale(0.7); }
+  100% { opacity: 0; transform: translate(0,0) scale(0.4); }
+}
+.card-sweep { animation: cardSweepIn 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards; }
+
+/* Chip stack 3D effect */
+.chip-stack-3d {
+  filter: drop-shadow(0 4px 8px rgba(0,0,0,0.6)) drop-shadow(0 0 6px rgba(180,130,0,0.3));
+}
+
 @keyframes slideUpIn {
   from { opacity: 0; transform: translateY(20px); }
   to   { opacity: 1; transform: translateY(0); }

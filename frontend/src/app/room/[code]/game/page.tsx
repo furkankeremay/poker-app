@@ -366,6 +366,41 @@ const PlayerSeat = memo(function PlayerSeat({
         </div>
       )}
 
+      {/* Gold particle burst on win */}
+      {showCrown && (() => {
+        const PARTICLES = [
+          { px: '-12px', py: '-14px', bg: '#fbbf24' },
+          { px: '12px',  py: '-14px', bg: '#f59e0b' },
+          { px: '-18px', py: '-4px',  bg: '#fcd34d' },
+          { px: '18px',  py: '-4px',  bg: '#d97706' },
+          { px: '-8px',  py: '14px',  bg: '#fbbf24' },
+          { px: '8px',   py: '14px',  bg: '#f59e0b' },
+          { px: '0px',   py: '-18px', bg: '#fcd34d' },
+          { px: '-14px', py: '8px',   bg: '#d97706' },
+          { px: '14px',  py: '8px',   bg: '#fbbf24' },
+          { px: '0px',   py: '18px',  bg: '#f59e0b' },
+        ];
+        return (
+          <div className="absolute inset-0 pointer-events-none overflow-visible" style={{ zIndex: 40 }}>
+            {PARTICLES.map((p, i) => (
+              <div
+                key={i}
+                className="particle"
+                style={{
+                  '--px': p.px,
+                  '--py': p.py,
+                  background: p.bg,
+                  left: '50%',
+                  top: '40%',
+                  animationDelay: `${i * 40}ms`,
+                  animationDuration: `${700 + i * 30}ms`,
+                } as React.CSSProperties}
+              />
+            ))}
+          </div>
+        );
+      })()}
+
       {/* Action badge */}
       {actionBadge && <ActionBadge key={actionBadge.id} badge={actionBadge} />}
 
@@ -722,6 +757,7 @@ function GamePageInner() {
   const [sitOutNextHand,  setSitOutNextHand]  = useState(false);
   const [sitOutAtBB,      setSitOutAtBB]      = useState(false);
   const prevHandNumberRef = useRef<number>(-1);
+  const [cardSweeping, setCardSweeping] = useState(false);
   const [handHistoryOpen, setHandHistoryOpen] = useState(false);
   const [handHistory,     setHandHistory]     = useState<HandHistoryEntry[]>([]);
   const [playerHud,       setPlayerHud]       = useState<Record<string, PlayerHudStats>>({});
@@ -1346,6 +1382,9 @@ function GamePageInner() {
     if (prevHandNumberRef.current === -1) { prevHandNumberRef.current = hn; return; }
     if (hn !== prevHandNumberRef.current) {
       prevHandNumberRef.current = hn;
+      // Trigger card sweep animation briefly at start of new hand
+      setCardSweeping(true);
+      setTimeout(() => setCardSweeping(false), 500);
       if (sitOutNextHand) {
         setSitOutNextHand(false);
         void api.patch(`/rooms/${code}/sit-out`, { sittingOut: true });
@@ -2491,6 +2530,12 @@ function GamePageInner() {
             className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] felt-texture"
             style={{ background: theme.felt, boxShadow: theme.feltShadow }}
           />
+          {/* Felt grain animation */}
+          <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] felt-grain" />
+          {/* Spotlight — lighter center, darker edges */}
+          <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] felt-spotlight" />
+          {/* Table edge ambient glow overlay */}
+          <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] table-edge-glow" />
 
           {/* Center info */}
           <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] flex flex-col items-center justify-center gap-1.5 pointer-events-none">
@@ -2500,15 +2545,23 @@ function GamePageInner() {
               {gameState.gameType === 'omaha' ? 'Pot Limit Omaha' : "Texas Hold'em"}
             </span>
 
+            {/* Card sweep overlay — appears briefly at start of new hand */}
+            {cardSweeping && (
+              <div
+                className="card-sweep absolute inset-0 pointer-events-none z-10 rounded-[50%]"
+                style={{ background: 'radial-gradient(ellipse 60% 50% at 50% 50%, rgba(180,130,0,0.18) 0%, transparent 70%)' }}
+              />
+            )}
+
             {/* Community cards — flip-animated; face-down until 1 s after dealt */}
-            <div className="flex sm:hidden gap-1 items-center">
+            <div className="card-area-indent px-3 py-2 flex sm:hidden gap-1 items-center">
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
                   ? <FlipCard key={`cm${i}`} dc={displayCards[i]} size="md" glowWinner={isShowdownActive && winnerIds.size > 0} dealAnim />
                   : <div key={`gm${i}`} className="opacity-20" style={{ width: 58, height: 82, borderRadius: 7, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
               )}
             </div>
-            <div className="hidden sm:flex gap-2 items-center">
+            <div className="card-area-indent px-4 py-2 hidden sm:flex gap-2 items-center">
               {isShowdownActive && showdown.runItTwice && (
                 <span className="text-emerald-400 text-[9px] font-bold mr-1">Board 1</span>
               )}
@@ -2551,12 +2604,12 @@ function GamePageInner() {
                         boxShadow: '0 4px 24px rgba(0,0,0,0.8), 0 0 12px rgba(180,130,0,0.15)',
                       }}
                     >
-                      {/* Chip stack icon */}
-                      <div className="flex flex-col items-center gap-[1px] flex-none">
-                        <div className="w-5 h-[5px] rounded-full" style={{ background: '#eab308' }} />
-                        <div className="w-5 h-[5px] rounded-full" style={{ background: '#dc2626' }} />
-                        <div className="w-5 h-[5px] rounded-full" style={{ background: '#3b82f6' }} />
-                        <div className="w-5 h-[5px] rounded-full" style={{ background: '#16a34a' }} />
+                      {/* Chip stack 3D */}
+                      <div className="flex flex-col items-center gap-[1px] flex-none chip-stack-3d" style={{ transform: 'perspective(40px) rotateX(15deg)' }}>
+                        <div className="w-5 h-[5px] rounded-full" style={{ background: 'linear-gradient(180deg,#fde68a,#eab308)', boxShadow: '0 1px 3px rgba(0,0,0,0.5)' }} />
+                        <div className="w-5 h-[5px] rounded-full" style={{ background: 'linear-gradient(180deg,#fca5a5,#dc2626)', boxShadow: '0 1px 3px rgba(0,0,0,0.5)' }} />
+                        <div className="w-5 h-[5px] rounded-full" style={{ background: 'linear-gradient(180deg,#93c5fd,#3b82f6)', boxShadow: '0 1px 3px rgba(0,0,0,0.5)' }} />
+                        <div className="w-5 h-[5px] rounded-full" style={{ background: 'linear-gradient(180deg,#86efac,#16a34a)', boxShadow: '0 1px 3px rgba(0,0,0,0.5)' }} />
                       </div>
                       {gameState.pot > 0 ? (
                         <div className="flex flex-col leading-tight">
