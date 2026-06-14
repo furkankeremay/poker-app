@@ -11,6 +11,7 @@ import type { Card, PublicGameState, PublicPlayer, ShowdownData, WinnerInfo } fr
 import type { Room } from '@/types/room';
 import { sounds } from '@/lib/sounds';
 import { TABLE_THEMES, RAIL_STYLES, TABLE_BACKGROUNDS, getStoredThemeId, storeThemeId, getStoredRailId, storeRailId, getStoredBgId, storeBgId, type TableThemeId, type RailStyleId, type TableBgId } from '@/lib/tableTheme';
+import { CARD_FACE_STYLES, CARD_BACK_STYLES, getStoredFaceStyleId, storeFaceStyleId, getStoredBackStyleId, storeBackStyleId, type CardFaceStyle, type CardBackStyle } from '@/lib/cardStyle';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 
 // ─── types ────────────────────────────────────────────────────────────────────
@@ -191,22 +192,27 @@ interface ChatMessage {
 
 // ─── sub-components ───────────────────────────────────────────────────────────
 
-const CardFace = memo(function CardFace({ card, size = 'md', glowWinner }: { card: Card; size?: 'sm' | 'md' | 'lg'; glowWinner?: boolean }) {
+const CardFace = memo(function CardFace({ card, size = 'md', glowWinner, faceStyle }: { card: Card; size?: 'sm' | 'md' | 'lg'; glowWinner?: boolean; faceStyle?: CardFaceStyle }) {
   const rank = RANK_DISPLAY[card.rank] ?? card.rank;
   const suit = SUIT_CHAR[card.suit];
-  const color = SUIT_COLOR[card.suit] ?? '#1f2937';
+  const suitColors = faceStyle?.suitColors ?? SUIT_COLOR;
+  const color = suitColors[card.suit] ?? '#1f2937';
+  const isMinimal = faceStyle?.minimal ?? false;
+  const isLarge = faceStyle?.largePip ?? false;
   const cfg = {
-    sm: { w: 40, h: 56,  fontSize: 11, suitSize: 18, pad: 3,  r: 5 },
-    md: { w: 58, h: 82,  fontSize: 15, suitSize: 28, pad: 4,  r: 7 },
-    lg: { w: 68, h: 96,  fontSize: 18, suitSize: 34, pad: 4,  r: 8 },
+    sm: { w: 40, h: 56,  fontSize: isLarge ? 14 : 11, suitSize: isLarge ? 14 : 18, pad: 3, r: 5 },
+    md: { w: 58, h: 82,  fontSize: isLarge ? 22 : 15, suitSize: isLarge ? 16 : 28, pad: 4, r: 7 },
+    lg: { w: 68, h: 96,  fontSize: isLarge ? 26 : 18, suitSize: isLarge ? 18 : 34, pad: 4, r: 8 },
   }[size];
   return (
     <div
       style={{
         width: cfg.w, height: cfg.h, color, flexShrink: 0,
         borderRadius: cfg.r,
-        background: 'linear-gradient(160deg, #ffffff 0%, #f8f8f8 60%, #f0f0f0 100%)',
-        border: '1px solid rgba(160,160,160,0.6)',
+        background: isMinimal
+          ? 'linear-gradient(160deg, #fafafa 0%, #f0f0f0 100%)'
+          : 'linear-gradient(160deg, #ffffff 0%, #f8f8f8 60%, #f0f0f0 100%)',
+        border: isMinimal ? `1.5px solid ${color}40` : '1px solid rgba(160,160,160,0.6)',
         boxShadow: glowWinner
           ? `0 0 16px 5px rgba(251,191,36,0.8), 0 3px 12px rgba(0,0,0,0.5)`
           : '0 2px 8px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.9)',
@@ -214,38 +220,49 @@ const CardFace = memo(function CardFace({ card, size = 'md', glowWinner }: { car
       }}
       className="select-none"
     >
-      {/* Top-left corner */}
-      <div style={{ position: 'absolute', top: cfg.pad, left: cfg.pad + 1, display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1, color }}>
-        <span style={{ fontSize: cfg.fontSize, fontWeight: 900, lineHeight: 1 }}>{rank}</span>
-        <span style={{ fontSize: cfg.fontSize - 2, lineHeight: 1 }}>{suit}</span>
-      </div>
-      {/* Center suit */}
-      <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
-        <span style={{ fontSize: cfg.suitSize, lineHeight: 1, color, opacity: 0.85 }}>{suit}</span>
-      </div>
-      {/* Bottom-right corner rotated 180° */}
-      <div style={{ position: 'absolute', bottom: cfg.pad, right: cfg.pad + 1, display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1, color, transform: 'rotate(180deg)' }}>
-        <span style={{ fontSize: cfg.fontSize, fontWeight: 900, lineHeight: 1 }}>{rank}</span>
-        <span style={{ fontSize: cfg.fontSize - 2, lineHeight: 1 }}>{suit}</span>
-      </div>
+      {isMinimal ? (
+        /* Minimalist: rank + suit centered, no pip */
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1, color }}>
+          <span style={{ fontSize: cfg.fontSize, fontWeight: 900, lineHeight: 1 }}>{rank}</span>
+          <span style={{ fontSize: cfg.fontSize - 2, lineHeight: 1 }}>{suit}</span>
+        </div>
+      ) : (
+        <>
+          {/* Top-left corner */}
+          <div style={{ position: 'absolute', top: cfg.pad, left: cfg.pad + 1, display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1, color }}>
+            <span style={{ fontSize: cfg.fontSize, fontWeight: 900, lineHeight: 1 }}>{rank}</span>
+            {!isLarge && <span style={{ fontSize: cfg.fontSize - 2, lineHeight: 1 }}>{suit}</span>}
+          </div>
+          {/* Center suit */}
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+            <span style={{ fontSize: cfg.suitSize, lineHeight: 1, color, opacity: isLarge ? 0.6 : 0.85 }}>{suit}</span>
+          </div>
+          {/* Bottom-right corner rotated 180° */}
+          <div style={{ position: 'absolute', bottom: cfg.pad, right: cfg.pad + 1, display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1, color, transform: 'rotate(180deg)' }}>
+            <span style={{ fontSize: cfg.fontSize, fontWeight: 900, lineHeight: 1 }}>{rank}</span>
+            {!isLarge && <span style={{ fontSize: cfg.fontSize - 2, lineHeight: 1 }}>{suit}</span>}
+          </div>
+        </>
+      )}
     </div>
   );
 });
 
-const CardBack = memo(function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
+const CardBack = memo(function CardBack({ size = 'md', backStyle }: { size?: 'sm' | 'md' | 'lg'; backStyle?: CardBackStyle }) {
   const cfg = {
     sm: { w: 40, h: 56, r: 5, inset: 3 },
     md: { w: 58, h: 82, r: 7, inset: 4 },
     lg: { w: 68, h: 96, r: 8, inset: 5 },
   }[size];
+  const bs = backStyle ?? CARD_BACK_STYLES[0];
   return (
     <div
       style={{
         width: cfg.w, height: cfg.h, flexShrink: 0,
         borderRadius: cfg.r,
-        background: 'linear-gradient(145deg, #0f172a 0%, #0a1020 55%, #060c18 100%)',
-        border: '1px solid rgba(59,82,160,0.7)',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.6), inset 0 1px 0 rgba(100,130,255,0.1)',
+        background: bs.bg,
+        border: `1px solid ${bs.border}`,
+        boxShadow: `0 2px 8px rgba(0,0,0,0.6), inset 0 1px 0 ${bs.patternColor}`,
         overflow: 'hidden', position: 'relative',
       }}
       className="select-none"
@@ -254,15 +271,15 @@ const CardBack = memo(function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 
       <div style={{
         position: 'absolute', inset: 0,
         backgroundImage: [
-          'repeating-linear-gradient(45deg, transparent, transparent 5px, rgba(200,170,50,0.06) 5px, rgba(200,170,50,0.06) 6px)',
-          'repeating-linear-gradient(-45deg, transparent, transparent 5px, rgba(200,170,50,0.06) 5px, rgba(200,170,50,0.06) 6px)',
+          `repeating-linear-gradient(45deg, transparent, transparent 5px, ${bs.patternColor} 5px, ${bs.patternColor} 6px)`,
+          `repeating-linear-gradient(-45deg, transparent, transparent 5px, ${bs.patternColor} 5px, ${bs.patternColor} 6px)`,
         ].join(', '),
       }} />
       {/* Inset border ring */}
-      <div style={{ position: 'absolute', inset: cfg.inset, borderRadius: cfg.r - 2, border: '1px solid rgba(180,150,40,0.2)' }} />
+      <div style={{ position: 'absolute', inset: cfg.inset, borderRadius: cfg.r - 2, border: `1px solid ${bs.accentColor}` }} />
       {/* Center text */}
       {size !== 'sm' && (
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size === 'lg' ? 14 : 11, fontWeight: 900, color: 'rgba(180,150,40,0.25)', letterSpacing: '0.04em', fontFamily: 'sans-serif' }}>
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: size === 'lg' ? 14 : 11, fontWeight: 900, color: bs.textColor, letterSpacing: '0.04em', fontFamily: 'sans-serif' }}>
           91
         </div>
       )}
@@ -271,7 +288,7 @@ const CardBack = memo(function CardBack({ size = 'md' }: { size?: 'sm' | 'md' | 
 });
 
 // Community card slot — 3-D flip animation reusing CardFace / CardBack
-const FlipCard = memo(function FlipCard({ dc, size, glowWinner, dealAnim }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg'; glowWinner?: boolean; dealAnim?: boolean }) {
+const FlipCard = memo(function FlipCard({ dc, size, glowWinner, dealAnim, faceStyle, backStyle }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg'; glowWinner?: boolean; dealAnim?: boolean; faceStyle?: CardFaceStyle; backStyle?: CardBackStyle }) {
   const cfg = size === 'sm' ? { w: 40, h: 56 } : size === 'md' ? { w: 58, h: 82 } : { w: 68, h: 96 };
   return (
     <div style={{ width: cfg.w, height: cfg.h, perspective: 800, flexShrink: 0 }} className={`relative select-none ${dealAnim ? 'deal-card-in' : ''}`}>
@@ -285,11 +302,11 @@ const FlipCard = memo(function FlipCard({ dc, size, glowWinner, dealAnim }: { dc
       >
         {/* Back face — visible at 0° */}
         <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden' }}>
-          <CardBack size={size} />
+          <CardBack size={size} backStyle={backStyle} />
         </div>
         {/* Front face — visible at 180° */}
         <div style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}>
-          <CardFace card={dc.card} size={size} glowWinner={glowWinner} />
+          <CardFace card={dc.card} size={size} glowWinner={glowWinner} faceStyle={faceStyle} />
         </div>
       </div>
     </div>
@@ -297,7 +314,7 @@ const FlipCard = memo(function FlipCard({ dc, size, glowWinner, dealAnim }: { dc
 });
 
 const PlayerSeat = memo(function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, onAvatarClick, bigBlind, isSB, isBB, timerPct, timebankCountdown, timebankTotalSecs, bountyValue, positionName, mRatio,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, onAvatarClick, bigBlind, isSB, isBB, timerPct, timebankCountdown, timebankTotalSecs, bountyValue, positionName, mRatio, cardFaceStyle, cardBackStyle,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -330,6 +347,8 @@ const PlayerSeat = memo(function PlayerSeat({
   bountyValue?: number;
   positionName?: string;
   mRatio?: number;
+  cardFaceStyle?: CardFaceStyle;
+  cardBackStyle?: CardBackStyle;
 }) {
   const avatar = player.avatar ?? '🦁';
   const isFolded = player.isFolded;
@@ -532,22 +551,22 @@ const PlayerSeat = memo(function PlayerSeat({
             ? Array.from({ length: nCards }, (_, i) => {
                 const card = holeCards?.[i];
                 return card != null
-                  ? <FlipCard key={i} dc={{ card, flipped: i < holeCardFlipCount }} size={cardSize} glowWinner={isWinner} />
-                  : <CardBack key={i} size={cardSize} />;
+                  ? <FlipCard key={i} dc={{ card, flipped: i < holeCardFlipCount }} size={cardSize} glowWinner={isWinner} faceStyle={cardFaceStyle} backStyle={cardBackStyle} />
+                  : <CardBack key={i} size={cardSize} backStyle={cardBackStyle} />;
               })
             : holeCards?.length
             ? holeCards.map((c, i) => (
                 <div key={`${c.rank}${c.suit}`} className="deal-card-in" style={{ animationDelay: `${i * 0.1}s`, flexShrink: 0 }}>
-                  <CardFace card={c} size={cardSize} glowWinner={isWinner} />
+                  <CardFace card={c} size={cardSize} glowWinner={isWinner} faceStyle={cardFaceStyle} />
                 </div>
               ))
             : revealedCards
             ? revealedCards.map((c, i) => (
                 <div key={`${c.rank}${c.suit}`} className="deal-card-in" style={{ animationDelay: `${i * 0.06}s`, flexShrink: 0 }}>
-                  <CardFace card={c} size="sm" glowWinner={isWinner} />
+                  <CardFace card={c} size="sm" glowWinner={isWinner} faceStyle={cardFaceStyle} />
                 </div>
               ))
-            : Array.from({ length: nCards }, (_, i) => <CardBack key={i} size={cardSize} />)
+            : Array.from({ length: nCards }, (_, i) => <CardBack key={i} size={cardSize} backStyle={cardBackStyle} />)
           }
         </div>
       )}
@@ -840,6 +859,8 @@ function GamePageInner() {
   const [themeId, setThemeId] = useState<TableThemeId>('green');
   const [railId, setRailId] = useState<RailStyleId>('gold');
   const [bgId, setBgId] = useState<TableBgId>('dark');
+  const [cardFaceStyleId, setCardFaceStyleId] = useState<import('@/lib/cardStyle').CardFaceStyleId>('fourcolor');
+  const [cardBackStyleId, setCardBackStyleId] = useState<import('@/lib/cardStyle').CardBackStyleId>('blue');
   const [themeOpen, setThemeOpen] = useState(false);
   const themeRef = useRef<HTMLDivElement | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -902,6 +923,8 @@ function GamePageInner() {
     setThemeId(getStoredThemeId());
     setRailId(getStoredRailId());
     setBgId(getStoredBgId());
+    setCardFaceStyleId(getStoredFaceStyleId());
+    setCardBackStyleId(getStoredBackStyleId());
     document.title = `Masa ${code} | 91 Poker`;
     // Load player notes from localStorage
     try {
@@ -1873,6 +1896,8 @@ function GamePageInner() {
   const theme = TABLE_THEMES.find(t => t.id === themeId) ?? TABLE_THEMES[0];
   const rail = RAIL_STYLES.find(r => r.id === railId) ?? RAIL_STYLES[0];
   const tableBg = TABLE_BACKGROUNDS.find(b => b.id === bgId) ?? TABLE_BACKGROUNDS[0];
+  const cardFaceStyle = CARD_FACE_STYLES.find(s => s.id === cardFaceStyleId) ?? CARD_FACE_STYLES[1];
+  const cardBackStyle = CARD_BACK_STYLES.find(s => s.id === cardBackStyleId) ?? CARD_BACK_STYLES[0];
 
   // ── loading / error states ─────────────────────────────────────────────────
   // Before mount: both server and client render the same neutral screen so
@@ -2437,6 +2462,54 @@ function GamePageInner() {
                       ))}
                     </div>
                   </div>
+
+                  {/* Card face style */}
+                  <div>
+                    <p className="text-slate-600 text-[9px] font-semibold uppercase tracking-widest mb-2">Kart Yüzü</p>
+                    <div className="grid grid-cols-2 gap-1">
+                      {CARD_FACE_STYLES.map(s => (
+                        <button
+                          key={s.id}
+                          onClick={() => { storeFaceStyleId(s.id); setCardFaceStyleId(s.id); }}
+                          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[10px] transition-colors text-left"
+                          style={{
+                            background: cardFaceStyleId === s.id ? 'rgba(255,255,255,0.1)' : 'transparent',
+                            border: `1px solid ${cardFaceStyleId === s.id ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.05)'}`,
+                            color: cardFaceStyleId === s.id ? '#fff' : '#94a3b8',
+                          }}
+                        >
+                          {/* Mini card preview */}
+                          <span style={{ width: 14, height: 20, borderRadius: 2, background: '#fff', border: `1px solid ${s.suitColors['H']}40`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                            <span style={{ fontSize: 7, fontWeight: 900, color: s.suitColors['H'] }}>A♥</span>
+                          </span>
+                          <span>{s.name}</span>
+                          {cardFaceStyleId === s.id && <span className="ml-auto text-emerald-400 text-[9px]">✓</span>}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Card back style */}
+                  <div>
+                    <p className="text-slate-600 text-[9px] font-semibold uppercase tracking-widest mb-2">Kart Arkası</p>
+                    <div className="grid grid-cols-3 gap-1">
+                      {CARD_BACK_STYLES.map(s => (
+                        <button
+                          key={s.id}
+                          onClick={() => { storeBackStyleId(s.id); setCardBackStyleId(s.id); }}
+                          className="flex flex-col items-center gap-1 p-1.5 rounded-lg text-[10px] transition-colors"
+                          style={{
+                            background: cardBackStyleId === s.id ? 'rgba(255,255,255,0.1)' : 'transparent',
+                            border: `1px solid ${cardBackStyleId === s.id ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.05)'}`,
+                            color: cardBackStyleId === s.id ? '#fff' : '#94a3b8',
+                          }}
+                        >
+                          <span className="w-8 h-5 rounded border border-white/10" style={{ background: s.bg, borderColor: s.border }} />
+                          <span>{s.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
                 <div className="border-t border-white/5 px-3 py-2 flex flex-col gap-1">
@@ -2787,7 +2860,7 @@ function GamePageInner() {
                     className="rounded-lg hover:ring-2 hover:ring-yellow-400 transition-all active:scale-95"
                     style={{ padding: 0, background: 'none', border: 'none', cursor: 'pointer' }}
                   >
-                    <CardFace card={card} size="md" />
+                    <CardFace card={card} size="md" faceStyle={cardFaceStyle} />
                   </button>
                 ))}
               </div>
@@ -2888,7 +2961,7 @@ function GamePageInner() {
             <div className="card-area-indent px-3 py-2 flex sm:hidden gap-1 items-center">
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
-                  ? <FlipCard key={`cm${i}`} dc={displayCards[i]} size="md" glowWinner={isShowdownActive && winnerIds.size > 0} dealAnim />
+                  ? <FlipCard key={`cm${i}`} dc={displayCards[i]} size="md" glowWinner={isShowdownActive && winnerIds.size > 0} dealAnim faceStyle={cardFaceStyle} backStyle={cardBackStyle} />
                   : <div key={`gm${i}`} className="opacity-20" style={{ width: 58, height: 82, borderRadius: 7, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
               )}
             </div>
@@ -2898,7 +2971,7 @@ function GamePageInner() {
               )}
               {[0, 1, 2, 3, 4].map(i =>
                 displayCards[i]
-                  ? <FlipCard key={`cl${i}`} dc={displayCards[i]} size="lg" glowWinner={isShowdownActive && winnerIds.size > 0} dealAnim />
+                  ? <FlipCard key={`cl${i}`} dc={displayCards[i]} size="lg" glowWinner={isShowdownActive && winnerIds.size > 0} dealAnim faceStyle={cardFaceStyle} backStyle={cardBackStyle} />
                   : <div key={`gl${i}`} className="opacity-20" style={{ width: 68, height: 96, borderRadius: 8, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
               )}
             </div>
@@ -2907,7 +2980,7 @@ function GamePageInner() {
             {isShowdownActive && showdown.runItTwice && showdown.board2 && (
               <div className="hidden sm:flex gap-2 items-center mt-1">
                 <span className="text-emerald-400 text-[9px] font-bold mr-1">Board 2</span>
-                {showdown.board2.map((c, i) => <CardFace key={i} card={c} size="md" glowWinner />)}
+                {showdown.board2.map((c, i) => <CardFace key={i} card={c} size="md" glowWinner faceStyle={cardFaceStyle} />)}
               </div>
             )}
 
@@ -3069,6 +3142,8 @@ function GamePageInner() {
                     timerPct={isCurrentPlayer && gameState.phase !== 'SHOWDOWN' && !timebankActive ? timerPct : undefined}
                     timebankCountdown={timebankActive?.userId === player.userId ? timebankActive.countdown : undefined}
                     timebankTotalSecs={timebankActive?.userId === player.userId ? Math.ceil(timebankActive.msRemaining / 1000) : undefined}
+                    cardFaceStyle={cardFaceStyle}
+                    cardBackStyle={cardBackStyle}
                     bountyValue={gameState.tournamentBounties?.[player.userId]}
                     positionName={isLocalPlayer ? heroPositionName : undefined}
                     mRatio={isLocalPlayer ? heroMRatio : undefined}
@@ -3528,7 +3603,7 @@ function GamePageInner() {
           {rabbitCards && rabbitCards.length > 0 && (
             <div className="flex gap-1.5 bg-purple-950/90 border border-purple-700/50 rounded-xl p-2 shadow-2xl backdrop-blur-sm">
               <span className="text-purple-300 text-[10px] font-bold self-center mr-1">👁</span>
-              {rabbitCards.map((c, i) => <CardFace key={i} card={c} size="sm" />)}
+              {rabbitCards.map((c, i) => <CardFace key={i} card={c} size="sm" faceStyle={cardFaceStyle} />)}
             </div>
           )}
         </div>
