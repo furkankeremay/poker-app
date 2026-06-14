@@ -684,6 +684,11 @@ function GamePageInner() {
   const [cmdIdx,          setCmdIdx]          = useState(-1);
   const [chatOpen,        setChatOpen]        = useState(false);
   const [muted,           setMuted]           = useState(false);
+  const [soundVolume,     setSoundVolume]     = useState(0.7);
+  const [gameSoundsOn,    setGameSoundsOn]    = useState(true);
+  const [voiceCuesOn,     setVoiceCuesOn]     = useState(true);
+  const [musicOn,         setMusicOn]         = useState(false);
+  const [showSoundPanel,  setShowSoundPanel]  = useState(false);
   const [blindCountdown,  setBlindCountdown]  = useState('');
   const [blindUpNotif,    setBlindUpNotif]    = useState<{ level: number; smallBlind: number; bigBlind: number } | null>(null);
   const [elimData,        setElimData]        = useState<{ position: number; totalPlayers: number } | null>(null);
@@ -775,6 +780,10 @@ function GamePageInner() {
   useEffect(() => {
     setMounted(true);
     setMuted(sounds.isMuted);
+    setSoundVolume(sounds.volume);
+    setGameSoundsOn(sounds.gameSoundsOn);
+    setVoiceCuesOn(sounds.voiceCuesOn);
+    setMusicOn(sounds.musicOn);
     setThemeId(getStoredThemeId());
     document.title = `Masa ${code} | 91 Poker`;
     // Load player notes from localStorage
@@ -914,7 +923,9 @@ function GamePageInner() {
               setTimeout(() => {
                 addChipFlights(pos, [50, 50], flightCount);
                 setPotPulseKey(k => k + 1);
-                sounds.chipBet(chipCount);
+                if (action === 'allin') sounds.allIn();
+                else if (action === 'raise') sounds.raise();
+                else sounds.chipBet(chipCount);
               }, 60);
             }
           } else if (action === 'check') {
@@ -1049,7 +1060,9 @@ function GamePageInner() {
             const pos = seatPosMapRef.current.get(winner.userId);
             if (pos) addChipFlights([50, 50], pos, 4);
           });
-          sounds.chipWin();
+          // Play winner fanfare for local player, chip win for others
+          const isLocalWinner = data.winners.some(w => w.userId === (user?.id ?? ''));
+          if (isLocalWinner) sounds.winner(); else sounds.chipWin();
         }, 350),
       );
 
@@ -2119,12 +2132,49 @@ function GamePageInner() {
                   </div>
                 </div>
                 <div className="border-t border-white/5 px-3 py-2 flex flex-col gap-1">
+                  {/* Sound settings */}
                   <button
-                    onClick={() => setMuted(sounds.toggleMute())}
+                    onClick={() => setShowSoundPanel(p => !p)}
                     className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-white/5 transition-colors text-left w-full"
                   >
-                    {muted ? '🔇' : '🔊'} {muted ? 'Sesi Aç' : 'Sesi Kapat'}
+                    {muted ? '🔇' : '🔊'} Ses Ayarları {showSoundPanel ? '▴' : '▾'}
                   </button>
+                  {showSoundPanel && (
+                    <div className="px-2 py-2 bg-black/20 rounded-lg space-y-2.5">
+                      {/* Volume slider */}
+                      <div>
+                        <div className="flex items-center justify-between text-[10px] text-slate-500 mb-1">
+                          <span>Ses Seviyesi</span>
+                          <span>{Math.round(soundVolume * 100)}%</span>
+                        </div>
+                        <input
+                          type="range" min="0" max="100" step="5"
+                          value={Math.round(soundVolume * 100)}
+                          onChange={e => {
+                            const v = parseInt(e.target.value) / 100;
+                            sounds.setVolume(v);
+                            setSoundVolume(v);
+                          }}
+                          className="w-full h-1 accent-emerald-400 cursor-pointer"
+                        />
+                      </div>
+                      {/* Toggles */}
+                      {([
+                        ['🎮 Oyun Sesleri', gameSoundsOn, () => { const v = sounds.toggleGameSounds(); setGameSoundsOn(v); setMuted(!v); }],
+                        ['🗣 Ses Uyarıları', voiceCuesOn, () => { const v = sounds.toggleVoiceCues(); setVoiceCuesOn(v); }],
+                        ['🎵 Müzik', musicOn, () => { const v = sounds.toggleMusic(); setMusicOn(v); }],
+                      ] as [string, boolean, () => void][]).map(([label, on, toggle]) => (
+                        <button key={label} onClick={toggle}
+                          className="flex items-center justify-between w-full text-[10px] text-slate-400 hover:text-slate-200 transition-colors"
+                        >
+                          <span>{label}</span>
+                          <span className={`w-7 h-4 rounded-full transition-colors relative ${on ? 'bg-emerald-600' : 'bg-slate-700'}`}>
+                            <span className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${on ? 'left-3.5' : 'left-0.5'}`} />
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <button
                     onClick={() => { const next = !showStrengthMeter; setShowStrengthMeter(next); try { localStorage.setItem('poker-strength-meter', next ? 'on' : 'off'); } catch {} }}
                     className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-white/5 transition-colors text-left w-full"
