@@ -88,7 +88,6 @@ class SoundManager {
     return this._musicOn;
   }
 
-  // Legacy toggle for backward compat
   toggleMute(): boolean { return !this.toggleGameSounds(); }
 
   private ac(): AudioContext | null {
@@ -151,216 +150,247 @@ class SoundManager {
     o.start(now); o.stop(now + dur + 0.01);
   }
 
-  // ── Card deal: swoosh, frequency sweep 800→200hz, 0.15s ──────────────────
+  // ── Card deal: very short 0.08s, 1200→400hz sweep + noise per card ───────
   dealCard(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
     const now = ctx.currentTime;
-    const dur = 0.15;
+    const dur = 0.08;
+    // Frequency sweep noise: 1200→400hz
     const src = this.noise(ctx, dur);
     const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass'; bp.Q.value = 1.2;
-    bp.frequency.setValueAtTime(800, now);
-    bp.frequency.exponentialRampToValueAtTime(200, now + dur);
+    bp.type = 'bandpass'; bp.Q.value = 1.5;
+    bp.frequency.setValueAtTime(1200, now);
+    bp.frequency.exponentialRampToValueAtTime(400, now + dur);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.22, now);
     g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
     src.connect(bp).connect(g).connect(d);
     src.start(now); src.stop(now + dur + 0.01);
-    // Leading click
-    const click = this.noise(ctx, 0.008);
+    // Sharp high click transient
+    const click = this.noise(ctx, 0.006);
     const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = 5000;
+    hp.type = 'highpass'; hp.frequency.value = 6000;
     const cg = ctx.createGain();
-    cg.gain.setValueAtTime(0.16, now);
-    cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.008);
+    cg.gain.setValueAtTime(0.18, now);
+    cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.006);
     click.connect(hp).connect(cg).connect(d);
-    click.start(now); click.stop(now + 0.012);
+    click.start(now); click.stop(now + 0.008);
   }
 
-  // ── Card flip: crisp snap (white noise burst 0.05s + click) ───────────────
+  // ── Deal n cards, 150ms between each ──────────────────────────────────────
+  dealCards(n: number): void {
+    for (let i = 0; i < n; i++) {
+      setTimeout(() => this.dealCard(), i * 150);
+    }
+  }
+
+  // ── Card flip/reveal: tick (800hz 0.03s) + thud (200hz 0.05s) ────────────
   flipCard(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
     const now = ctx.currentTime;
-    // White noise burst
-    const src = this.noise(ctx, 0.05);
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = 3000;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.24, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
-    src.connect(hp).connect(g).connect(d);
-    src.start(now); src.stop(now + 0.06);
-    // Sharp click
-    const o = ctx.createOscillator();
-    const og = ctx.createGain();
-    o.type = 'sine'; o.frequency.value = 700;
-    og.gain.setValueAtTime(0.16, now);
-    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
-    o.connect(og).connect(d); o.start(now); o.stop(now + 0.03);
+    // High tick: 800hz, 0.03s
+    const o1 = ctx.createOscillator();
+    const g1 = ctx.createGain();
+    o1.type = 'sine'; o1.frequency.value = 800;
+    g1.gain.setValueAtTime(0.22, now);
+    g1.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
+    o1.connect(g1).connect(d); o1.start(now); o1.stop(now + 0.035);
+    // Low thud: 200hz, 0.05s
+    const o2 = ctx.createOscillator();
+    const g2 = ctx.createGain();
+    o2.type = 'sine'; o2.frequency.value = 200;
+    o2.frequency.exponentialRampToValueAtTime(80, now + 0.05);
+    g2.gain.setValueAtTime(0.28, now);
+    g2.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+    o2.connect(g2).connect(d); o2.start(now); o2.stop(now + 0.055);
+    // Noise texture
+    const src = this.noise(ctx, 0.025);
+    const nf = ctx.createBiquadFilter();
+    nf.type = 'bandpass'; nf.frequency.value = 2000; nf.Q.value = 1.0;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.12, now);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+    src.connect(nf).connect(ng).connect(d);
+    src.start(now); src.stop(now + 0.03);
   }
 
-  // ── Chip bet: coin tap (sine ~440hz, 0.1s, quick decay) ──────────────────
+  // ── Chip bet: ceramic/clay — attack 0.01s@1000hz + body 0.08s@300hz ──────
   chipBet(chipCount = 1): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
     const count = Math.max(1, Math.min(5, Math.round(chipCount)));
     for (let i = 0; i < count; i++) {
-      const t = ctx.currentTime + i * 0.042;
+      const t = ctx.currentTime + i * 0.04;
+      // Attack: 1000hz click, 0.01s
+      const o1 = ctx.createOscillator();
+      const g1 = ctx.createGain();
+      o1.type = 'sine'; o1.frequency.value = 1000;
+      g1.gain.setValueAtTime(0.30, t);
+      g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.01);
+      o1.connect(g1).connect(d); o1.start(t); o1.stop(t + 0.012);
+      // Body: 300hz, 0.08s
+      const o2 = ctx.createOscillator();
+      const g2 = ctx.createGain();
+      o2.type = 'sine'; o2.frequency.value = 300;
+      o2.frequency.exponentialRampToValueAtTime(180, t + 0.08);
+      g2.gain.setValueAtTime(0.0001, t);
+      g2.gain.linearRampToValueAtTime(0.24, t + 0.003);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+      o2.connect(g2).connect(d); o2.start(t); o2.stop(t + 0.09);
       // Noise transient
-      const click = this.noise(ctx, 0.012);
+      const click = this.noise(ctx, 0.008);
       const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass'; hp.frequency.value = 4000;
+      hp.type = 'highpass'; hp.frequency.value = 5000;
       const cg = ctx.createGain();
-      cg.gain.setValueAtTime(0.28, t);
-      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
+      cg.gain.setValueAtTime(0.22, t);
+      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.008);
       click.connect(hp).connect(cg).connect(d);
-      click.start(t); click.stop(t + 0.015);
-      // Coin ring
-      const freq = 440 + (Math.random() - 0.5) * 80;
-      const o = ctx.createOscillator();
-      const og = ctx.createGain();
-      o.type = 'sine';
-      o.frequency.setValueAtTime(freq, t);
-      o.frequency.exponentialRampToValueAtTime(freq * 0.6, t + 0.10);
-      og.gain.setValueAtTime(0.0001, t);
-      og.gain.linearRampToValueAtTime(0.22, t + 0.004);
-      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.10);
-      o.connect(og).connect(d); o.start(t); o.stop(t + 0.12);
+      click.start(t); click.stop(t + 0.010);
     }
   }
 
-  // ── Chip call: slightly longer coin sound (0.15s) ─────────────────────────
+  // ── Chip call: same as bet but 0.8 gain ───────────────────────────────────
   call(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
     const t = ctx.currentTime;
-    // Click transient
-    const click = this.noise(ctx, 0.012);
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = 4000;
-    const cg = ctx.createGain();
-    cg.gain.setValueAtTime(0.28, t);
-    cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
-    click.connect(hp).connect(cg).connect(d);
-    click.start(t); click.stop(t + 0.015);
-    // Longer coin ring (0.15s)
-    const o = ctx.createOscillator();
-    const og = ctx.createGain();
-    o.type = 'sine'; o.frequency.value = 460;
-    o.frequency.exponentialRampToValueAtTime(280, t + 0.15);
-    og.gain.setValueAtTime(0.0001, t);
-    og.gain.linearRampToValueAtTime(0.24, t + 0.005);
-    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
-    o.connect(og).connect(d); o.start(t); o.stop(t + 0.17);
-    // Second harmonic
+    const gain = 0.8;
+    // Attack: 1000hz click
+    const o1 = ctx.createOscillator();
+    const g1 = ctx.createGain();
+    o1.type = 'sine'; o1.frequency.value = 1000;
+    g1.gain.setValueAtTime(0.30 * gain, t);
+    g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.01);
+    o1.connect(g1).connect(d); o1.start(t); o1.stop(t + 0.012);
+    // Body: 300hz
     const o2 = ctx.createOscillator();
-    const og2 = ctx.createGain();
-    o2.type = 'sine'; o2.frequency.value = 920;
-    og2.gain.setValueAtTime(0.0001, t);
-    og2.gain.linearRampToValueAtTime(0.06, t + 0.005);
-    og2.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
-    o2.connect(og2).connect(d); o2.start(t); o2.stop(t + 0.10);
+    const g2 = ctx.createGain();
+    o2.type = 'sine'; o2.frequency.value = 300;
+    o2.frequency.exponentialRampToValueAtTime(180, t + 0.08);
+    g2.gain.setValueAtTime(0.0001, t);
+    g2.gain.linearRampToValueAtTime(0.24 * gain, t + 0.003);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+    o2.connect(g2).connect(d); o2.start(t); o2.stop(t + 0.09);
+    // Noise
+    const click = this.noise(ctx, 0.008);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 5000;
+    const cg = ctx.createGain();
+    cg.gain.setValueAtTime(0.22 * gain, t);
+    cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.008);
+    click.connect(hp).connect(cg).connect(d);
+    click.start(t); click.stop(t + 0.010);
   }
 
-  // ── Chip raise: 3 taps, 0.05s apart, ascending pitch ─────────────────────
+  // ── Chip raise: 3 chips 40ms apart, slightly rising pitch each ───────────
   raise(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
-    const pitches = [380, 440, 520];
+    const bodies = [280, 320, 370]; // rising pitch each chip
     for (let i = 0; i < 3; i++) {
-      const t = ctx.currentTime + i * 0.05;
-      const click = this.noise(ctx, 0.012);
+      const t = ctx.currentTime + i * 0.04; // 40ms apart
+      const freq = bodies[i];
+      // Attack
+      const o1 = ctx.createOscillator();
+      const g1 = ctx.createGain();
+      o1.type = 'sine'; o1.frequency.value = 1000 + i * 40;
+      g1.gain.setValueAtTime(0.28 + i * 0.02, t);
+      g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.01);
+      o1.connect(g1).connect(d); o1.start(t); o1.stop(t + 0.012);
+      // Body
+      const o2 = ctx.createOscillator();
+      const g2 = ctx.createGain();
+      o2.type = 'sine'; o2.frequency.value = freq;
+      o2.frequency.exponentialRampToValueAtTime(freq * 0.6, t + 0.08);
+      g2.gain.setValueAtTime(0.0001, t);
+      g2.gain.linearRampToValueAtTime(0.24 + i * 0.02, t + 0.003);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+      o2.connect(g2).connect(d); o2.start(t); o2.stop(t + 0.09);
+      // Noise
+      const click = this.noise(ctx, 0.008);
       const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass'; hp.frequency.value = 4000;
+      hp.type = 'highpass'; hp.frequency.value = 5000;
       const cg = ctx.createGain();
-      cg.gain.setValueAtTime(0.28, t);
-      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
+      cg.gain.setValueAtTime(0.22, t);
+      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.008);
       click.connect(hp).connect(cg).connect(d);
-      click.start(t); click.stop(t + 0.015);
-      const o = ctx.createOscillator();
-      const og = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = pitches[i];
-      o.frequency.exponentialRampToValueAtTime(pitches[i] * 0.6, t + 0.10);
-      og.gain.setValueAtTime(0.0001, t);
-      og.gain.linearRampToValueAtTime(0.22, t + 0.004);
-      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.10);
-      o.connect(og).connect(d); o.start(t); o.stop(t + 0.12);
+      click.start(t); click.stop(t + 0.010);
     }
   }
 
-  // ── Chip all-in: cascading 8 taps, accelerating ──────────────────────────
+  // ── Chip all-in: 10 chips 25ms apart, crescendo effect + drama ───────────
   allIn(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
-    let t = ctx.currentTime;
-    for (let i = 0; i < 8; i++) {
-      const gap = 0.08 - i * 0.006; // 0.08s → 0.032s
-      const freq = 340 + i * 30;
-      const click = this.noise(ctx, 0.012);
+    const count = 10;
+    let tEnd = ctx.currentTime;
+    for (let i = 0; i < count; i++) {
+      const t = ctx.currentTime + i * 0.025; // 25ms apart
+      // Crescendo: rise then fall
+      const half = count / 2;
+      const crescGain = i < half
+        ? 0.15 + (i / half) * 0.20
+        : 0.35 - ((i - half) / half) * 0.12;
+      const freq = 280 + i * 18;
+      // Attack
+      const o1 = ctx.createOscillator();
+      const g1 = ctx.createGain();
+      o1.type = 'sine'; o1.frequency.value = 1000 + i * 20;
+      g1.gain.setValueAtTime(crescGain * 0.9, t);
+      g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.01);
+      o1.connect(g1).connect(d); o1.start(t); o1.stop(t + 0.012);
+      // Body
+      const o2 = ctx.createOscillator();
+      const g2 = ctx.createGain();
+      o2.type = 'sine'; o2.frequency.value = freq;
+      o2.frequency.exponentialRampToValueAtTime(freq * 0.6, t + 0.07);
+      g2.gain.setValueAtTime(0.0001, t);
+      g2.gain.linearRampToValueAtTime(crescGain, t + 0.003);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      o2.connect(g2).connect(d); o2.start(t); o2.stop(t + 0.08);
+      // Noise
+      const click = this.noise(ctx, 0.006);
       const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass'; hp.frequency.value = 4000;
+      hp.type = 'highpass'; hp.frequency.value = 5000;
       const cg = ctx.createGain();
-      cg.gain.setValueAtTime(0.30, t);
-      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.012);
+      cg.gain.setValueAtTime(crescGain * 0.7, t);
+      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.006);
       click.connect(hp).connect(cg).connect(d);
-      click.start(t); click.stop(t + 0.015);
-      const o = ctx.createOscillator();
-      const og = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = freq;
-      o.frequency.exponentialRampToValueAtTime(freq * 0.6, t + 0.10);
-      og.gain.setValueAtTime(0.0001, t);
-      og.gain.linearRampToValueAtTime(0.24, t + 0.004);
-      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.10);
-      o.connect(og).connect(d); o.start(t); o.stop(t + 0.12);
-      t += gap;
+      click.start(t); click.stop(t + 0.008);
+      tEnd = t + 0.025;
     }
-    // Dramatic low rumble finale
-    const rumble = this.noise(ctx, 0.30);
+    // All-in drama: low 60hz rumble + rising tone
+    const tDrama = tEnd + 0.04;
+    const rumble = this.noise(ctx, 0.3);
     const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass'; lp.frequency.value = 100;
+    lp.type = 'lowpass'; lp.frequency.value = 60;
     const rg = ctx.createGain();
-    rg.gain.setValueAtTime(0.0001, t);
-    rg.gain.linearRampToValueAtTime(0.20, t + 0.05);
-    rg.gain.exponentialRampToValueAtTime(0.0001, t + 0.30);
+    rg.gain.setValueAtTime(0.0001, tDrama);
+    rg.gain.linearRampToValueAtTime(0.18, tDrama + 0.05);
+    rg.gain.exponentialRampToValueAtTime(0.0001, tDrama + 0.3);
     rumble.connect(lp).connect(rg).connect(d);
-    rumble.start(t); rumble.stop(t + 0.35);
+    rumble.start(tDrama); rumble.stop(tDrama + 0.35);
+    // Rising tone
+    const ro = ctx.createOscillator();
+    const rog = ctx.createGain();
+    ro.type = 'sine';
+    ro.frequency.setValueAtTime(80, tDrama);
+    ro.frequency.exponentialRampToValueAtTime(400, tDrama + 0.3);
+    rog.gain.setValueAtTime(0.0001, tDrama);
+    rog.gain.linearRampToValueAtTime(0.12, tDrama + 0.04);
+    rog.gain.exponentialRampToValueAtTime(0.0001, tDrama + 0.3);
+    ro.connect(rog).connect(d); ro.start(tDrama); ro.stop(tDrama + 0.32);
   }
 
-  // ── Fold: soft thud (80hz, 0.1s) + card slide ────────────────────────────
-  fold(): void {
-    const ctx = this.ac();
-    const d = this.dest(ctx!, 'effects');
-    if (!ctx || !d) return;
-    const now = ctx.currentTime;
-    // 80hz thud
-    const o = ctx.createOscillator();
-    const og = ctx.createGain();
-    o.type = 'sine'; o.frequency.value = 80;
-    og.gain.setValueAtTime(0.25, now);
-    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.10);
-    o.connect(og).connect(d); o.start(now); o.stop(now + 0.12);
-    // Card slide whoosh
-    const src = this.noise(ctx, 0.12);
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass'; bp.Q.value = 0.8;
-    bp.frequency.setValueAtTime(1200, now);
-    bp.frequency.exponentialRampToValueAtTime(300, now + 0.12);
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.12, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
-    src.connect(bp).connect(g).connect(d);
-    src.start(now); src.stop(now + 0.14);
-  }
-
-  // ── Check: soft tap (200hz, 0.05s) ────────────────────────────────────────
+  // ── Check: single soft tap — 400hz, 0.04s, very low gain 0.3 ─────────────
   check(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
@@ -368,22 +398,115 @@ class SoundManager {
     const now = ctx.currentTime;
     const o = ctx.createOscillator();
     const og = ctx.createGain();
-    o.type = 'sine'; o.frequency.value = 200;
-    og.gain.setValueAtTime(0.18, now);
-    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
-    o.connect(og).connect(d); o.start(now); o.stop(now + 0.07);
-    // Texture click
-    const src = this.noise(ctx, 0.025);
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = 2000;
+    o.type = 'sine'; o.frequency.value = 400;
+    og.gain.setValueAtTime(0.30, now);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+    o.connect(og).connect(d); o.start(now); o.stop(now + 0.045);
+    // Very soft surface texture
+    const src = this.noise(ctx, 0.015);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 1200; bp.Q.value = 0.8;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.09, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
-    src.connect(hp).connect(g).connect(d);
-    src.start(now); src.stop(now + 0.03);
+    g.gain.setValueAtTime(0.07, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
+    src.connect(bp).connect(g).connect(d);
+    src.start(now); src.stop(now + 0.02);
   }
 
-  // ── Pot win: rising arpeggio C-E-G-C (0.1s each) + cash register ─────────
+  // ── Fold: soft whoosh 300→100hz (0.12s) + soft thud ──────────────────────
+  fold(): void {
+    const ctx = this.ac();
+    const d = this.dest(ctx!, 'effects');
+    if (!ctx || !d) return;
+    const now = ctx.currentTime;
+    // Whoosh: bandpass noise sweeping 300→100hz
+    const src = this.noise(ctx, 0.12);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.Q.value = 0.7;
+    bp.frequency.setValueAtTime(300, now);
+    bp.frequency.exponentialRampToValueAtTime(100, now + 0.12);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    src.connect(bp).connect(g).connect(d);
+    src.start(now); src.stop(now + 0.14);
+    // Soft thud: arrives ~40ms in
+    const o = ctx.createOscillator();
+    const og = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 80;
+    o.frequency.exponentialRampToValueAtTime(40, now + 0.10);
+    og.gain.setValueAtTime(0.0001, now + 0.04);
+    og.gain.linearRampToValueAtTime(0.22, now + 0.05);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    o.connect(og).connect(d); o.start(now + 0.04); o.stop(now + 0.14);
+  }
+
+  // ── Your turn chime: E5 (659hz) then G5 (784hz), each 0.15s, gentle sine ─
+  yourTurn(): void {
+    const ctx = this.ac();
+    if (!ctx) return;
+    const d = this.dest(ctx, 'ui');
+    if (!d) return;
+    [659, 784].forEach((freq, i) => {
+      const t = ctx.currentTime + i * 0.15;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.22, t + 0.015);
+      g.gain.setValueAtTime(0.22, t + 0.10);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+      o.connect(g).connect(d); o.start(t); o.stop(t + 0.17);
+    });
+  }
+
+  // ── Timer tick: 600hz 0.03s click — call once per second ──────────────────
+  timerWarning(): void {
+    const ctx = this.ac();
+    const d = this.dest(ctx!, 'ui');
+    if (!ctx || !d) return;
+    const now = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 600;
+    g.gain.setValueAtTime(0.16, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
+    o.connect(g).connect(d); o.start(now); o.stop(now + 0.035);
+    // Click component
+    const src = this.noise(ctx, 0.006);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 4000;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.07, now);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.006);
+    src.connect(hp).connect(ng).connect(d);
+    src.start(now); src.stop(now + 0.008);
+  }
+
+  // ── Timer critical: 900hz, slightly louder — last 2 seconds ──────────────
+  timerCritical(): void {
+    const ctx = this.ac();
+    const d = this.dest(ctx!, 'ui');
+    if (!ctx || !d) return;
+    const now = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 900;
+    g.gain.setValueAtTime(0.24, now);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
+    o.connect(g).connect(d); o.start(now); o.stop(now + 0.035);
+    // Sharper noise click
+    const src = this.noise(ctx, 0.006);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 5000;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.10, now);
+    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.006);
+    src.connect(hp).connect(ng).connect(d);
+    src.start(now); src.stop(now + 0.008);
+  }
+
+  // ── Pot win: C5 E5 G5 C6 arpeggio each 0.1s + brief noise burst ──────────
   winner(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
@@ -396,29 +519,29 @@ class SoundManager {
       const g = ctx.createGain();
       o.type = 'sine'; o.frequency.value = f;
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.22, t + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
-      o.connect(g).connect(d); o.start(t); o.stop(t + 0.30);
+      g.gain.linearRampToValueAtTime(0.28, t + 0.010);
+      g.gain.setValueAtTime(0.28, t + 0.07);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.10);
+      o.connect(g).connect(d); o.start(t); o.stop(t + 0.12);
+      // Overtone shimmer
       const o2 = ctx.createOscillator();
       const g2 = ctx.createGain();
       o2.type = 'sine'; o2.frequency.value = f * 2;
       g2.gain.setValueAtTime(0.0001, t);
-      g2.gain.linearRampToValueAtTime(0.05, t + 0.012);
-      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-      o2.connect(g2).connect(d); o2.start(t); o2.stop(t + 0.16);
+      g2.gain.linearRampToValueAtTime(0.06, t + 0.010);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+      o2.connect(g2).connect(d); o2.start(t); o2.stop(t + 0.08);
     });
-    // Cash register "ching"
-    const tCash = now + 0.46;
-    [2000, 1500, 2500].forEach((f, i) => {
-      const ft = tCash + i * 0.030;
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, ft);
-      g.gain.linearRampToValueAtTime(0.14, ft + 0.005);
-      g.gain.exponentialRampToValueAtTime(0.0001, ft + 0.06);
-      o.connect(g).connect(d); o.start(ft); o.stop(ft + 0.08);
-    });
+    // Brief noise burst (chip cascade sound)
+    const tBurst = now + notes.length * 0.10 + 0.02;
+    const burst = this.noise(ctx, 0.15);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 2000; bp.Q.value = 0.5;
+    const bg = ctx.createGain();
+    bg.gain.setValueAtTime(0.22, tBurst);
+    bg.gain.exponentialRampToValueAtTime(0.0001, tBurst + 0.15);
+    burst.connect(bp).connect(bg).connect(d);
+    burst.start(tBurst); burst.stop(tBurst + 0.17);
     setTimeout(() => this.chipWin(), 550);
   }
 
@@ -428,115 +551,57 @@ class SoundManager {
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
     const freqs  = [1100, 1350, 1050, 1500, 1200];
-    const delays = [0, 0.07, 0.13, 0.19, 0.25];
+    const delays = [0, 0.06, 0.11, 0.17, 0.23];
     freqs.forEach((f, i) => {
       const t = ctx.currentTime + delays[i];
-      const click = this.noise(ctx, 0.010);
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass'; hp.frequency.value = 4000;
-      const cg = ctx.createGain();
-      cg.gain.setValueAtTime(0.22, t);
-      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.010);
-      click.connect(hp).connect(cg).connect(d);
-      click.start(t); click.stop(t + 0.012);
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = f;
-      o.frequency.exponentialRampToValueAtTime(f * 0.7, t + 0.12);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.16, t + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-      o.connect(g).connect(d); o.start(t); o.stop(t + 0.16);
-    });
-  }
-
-  // ── Your turn: gentle two-tone chime (E then G, 0.15s each) ─────────────
-  yourTurn(): void {
-    const ctx = this.ac();
-    if (!ctx) return;
-    const d = this.dest(ctx, 'ui');
-    if (!d) return;
-    // E5 (659hz) then G5 (784hz), 0.15s apart
-    [659, 784].forEach((freq, i) => {
-      const t = ctx.currentTime + i * 0.15;
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = 'sine'; o.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(0.20, t + 0.010);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.20);
-      o.connect(g).connect(d); o.start(t); o.stop(t + 0.22);
-      // Overtone shimmer
+      const o1 = ctx.createOscillator();
+      const g1 = ctx.createGain();
+      o1.type = 'sine'; o1.frequency.value = 1000;
+      g1.gain.setValueAtTime(0.26, t);
+      g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.01);
+      o1.connect(g1).connect(d); o1.start(t); o1.stop(t + 0.012);
       const o2 = ctx.createOscillator();
       const g2 = ctx.createGain();
-      o2.type = 'sine'; o2.frequency.value = freq * 2;
+      o2.type = 'sine'; o2.frequency.value = f;
+      o2.frequency.exponentialRampToValueAtTime(f * 0.65, t + 0.09);
       g2.gain.setValueAtTime(0.0001, t);
-      g2.gain.linearRampToValueAtTime(0.05, t + 0.010);
-      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.10);
-      o2.connect(g2).connect(d); o2.start(t); o2.stop(t + 0.12);
+      g2.gain.linearRampToValueAtTime(0.20, t + 0.003);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+      o2.connect(g2).connect(d); o2.start(t); o2.stop(t + 0.10);
+      const click = this.noise(ctx, 0.006);
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 5000;
+      const cg = ctx.createGain();
+      cg.gain.setValueAtTime(0.18, t);
+      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.006);
+      click.connect(hp).connect(cg).connect(d);
+      click.start(t); click.stop(t + 0.008);
     });
   }
 
-  // ── Timer warning: single tick (600hz, 0.03s) — call once per second ──────
-  timerWarning(): void {
-    const ctx = this.ac();
-    const d = this.dest(ctx!, 'ui');
-    if (!ctx || !d) return;
-    const now = ctx.currentTime;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = 'sine'; o.frequency.value = 600;
-    g.gain.setValueAtTime(0.14, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
-    o.connect(g).connect(d); o.start(now); o.stop(now + 0.035);
-    // Click component
-    const src = this.noise(ctx, 0.008);
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = 3000;
-    const ng = ctx.createGain();
-    ng.gain.setValueAtTime(0.08, now);
-    ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.008);
-    src.connect(hp).connect(ng).connect(d);
-    src.start(now); src.stop(now + 0.010);
-  }
-
-  // ── Timer critical: faster higher tick (800hz) — last 2s ─────────────────
-  timerCritical(): void {
-    const ctx = this.ac();
-    const d = this.dest(ctx!, 'ui');
-    if (!ctx || !d) return;
-    const now = ctx.currentTime;
-    const o = ctx.createOscillator();
-    const g = ctx.createGain();
-    o.type = 'square'; o.frequency.value = 800;
-    g.gain.setValueAtTime(0.10, now);
-    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
-    o.connect(g).connect(d); o.start(now); o.stop(now + 0.03);
-  }
-
-  // ── New hand shuffle: 10 quick swooshes, 0.03s apart ─────────────────────
+  // ── Card shuffle (new hand): 12 rapid cards 25ms each, ±100hz variation ──
   newHandShuffle(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
-    for (let i = 0; i < 10; i++) {
-      const t = ctx.currentTime + i * 0.03;
-      const dur = 0.08;
+    for (let i = 0; i < 12; i++) {
+      const t = ctx.currentTime + i * 0.025; // 25ms apart
+      const dur = 0.03;
       const src = this.noise(ctx, dur);
       const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass'; bp.Q.value = 0.9;
-      const startFreq = 600 + Math.random() * 400;
-      bp.frequency.setValueAtTime(startFreq, t);
-      bp.frequency.exponentialRampToValueAtTime(startFreq * 0.3, t + dur);
+      bp.type = 'bandpass'; bp.Q.value = 1.2;
+      const baseFreq = 800 + (Math.random() * 200 - 100); // random ±100hz
+      bp.frequency.setValueAtTime(baseFreq, t);
+      bp.frequency.exponentialRampToValueAtTime(baseFreq * 0.35, t + dur);
       const g = ctx.createGain();
-      g.gain.setValueAtTime(i % 2 === 0 ? 0.12 : 0.08, t);
+      g.gain.setValueAtTime(0.14, t);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       src.connect(bp).connect(g).connect(d);
-      src.start(t); src.stop(t + dur + 0.01);
+      src.start(t); src.stop(t + dur + 0.005);
     }
   }
 
-  // ── New hand: subtle "ready" ping ─────────────────────────────────────────
+  // ── New hand: subtle ready ping ───────────────────────────────────────────
   newHand(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'ui');
@@ -545,7 +610,7 @@ class SoundManager {
     setTimeout(() => this.osc(ctx, 'sine', 880, 0.07, 0.12, undefined, d), 90);
   }
 
-  // ── Tournament elimination: dramatic descending tone ─────────────────────
+  // ── Tournament elimination ─────────────────────────────────────────────────
   tournamentElimination(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
@@ -562,7 +627,6 @@ class SoundManager {
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
       o.connect(g).connect(d); o.start(t); o.stop(t + 0.24);
     });
-    // Low rumble
     const rumble = this.noise(ctx, 0.8);
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass'; lp.frequency.value = 80;
@@ -574,7 +638,7 @@ class SoundManager {
     rumble.start(now + 0.2); rumble.stop(now + 0.95);
   }
 
-  // ── Achievement unlock: celebratory ascending arpeggio ────────────────────
+  // ── Achievement unlock ─────────────────────────────────────────────────────
   achievementUnlock(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'ui');
@@ -589,7 +653,6 @@ class SoundManager {
       g.gain.linearRampToValueAtTime(0.20, t + 0.010);
       g.gain.exponentialRampToValueAtTime(0.0001, t + 0.20);
       o.connect(g).connect(d); o.start(t); o.stop(t + 0.22);
-      // Shimmer
       const o2 = ctx.createOscillator();
       const g2 = ctx.createGain();
       o2.type = 'sine'; o2.frequency.value = f * 1.5;
@@ -600,7 +663,7 @@ class SoundManager {
     });
   }
 
-  // ── Player join ───────────────────────────────────────────────────────────
+  // ── Player join/leave ──────────────────────────────────────────────────────
   playerJoin(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'ui');
@@ -617,7 +680,6 @@ class SoundManager {
     });
   }
 
-  // ── Player leave ──────────────────────────────────────────────────────────
   playerLeave(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'ui');
@@ -652,7 +714,7 @@ class SoundManager {
     setTimeout(() => this.flipCard(), 250);
   }
 
-  // ── Countdown tick (next hand) ────────────────────────────────────────────
+  // ── Countdown tick ────────────────────────────────────────────────────────
   countdown(): void {
     const ctx = this.ac();
     const d = this.dest(ctx!, 'ui');
