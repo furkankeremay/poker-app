@@ -79,11 +79,13 @@ export class RoomController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('code') code: string,
     @Body('buyIn') buyIn: number,
+    @Body('seatNumber') seatNumber?: number,
   ) {
     const { room, game, midGame } = await this.roomService.sit(
       user.userId,
       code.toUpperCase(),
       buyIn,
+      seatNumber,
     );
 
     if (game) {

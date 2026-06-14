@@ -47,7 +47,7 @@ export class RoomService {
     return room;
   }
 
-  async sit(userId: string, code: string, buyIn: number) {
+  async sit(userId: string, code: string, buyIn: number, preferredSeat?: number) {
     const room = await this.prisma.room.findUnique({
       where: { code },
       include: { roomPlayers: true },
@@ -75,7 +75,15 @@ export class RoomService {
       throw new BadRequestException('Insufficient chip balance');
     }
 
-    const seatNumber = this.nextAvailableSeat(room.roomPlayers.map(p => p.seatNumber));
+    const takenSeats = room.roomPlayers.map(p => p.seatNumber);
+    let seatNumber: number;
+    if (preferredSeat !== undefined) {
+      if (takenSeats.includes(preferredSeat)) throw new BadRequestException('Seat already taken');
+      if (preferredSeat < 1 || preferredSeat > 9) throw new BadRequestException('Invalid seat number');
+      seatNumber = preferredSeat;
+    } else {
+      seatNumber = this.nextAvailableSeat(takenSeats);
+    }
     const midGame = room.status === 'PLAYING';
 
     await this.prisma.$transaction([

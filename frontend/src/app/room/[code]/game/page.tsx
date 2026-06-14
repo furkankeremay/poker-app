@@ -812,6 +812,8 @@ function GamePageInner() {
   const [mounted,         setMounted]         = useState(false);
   const [waitingRoom,     setWaitingRoom]     = useState<Room | null>(null);
   const [buyInModal,      setBuyInModal]      = useState(false);
+  const [seatSelectModal, setSeatSelectModal] = useState(false);
+  const [selectedSeat,    setSelectedSeat]    = useState<number | null>(null);
   const [buyIn,           setBuyIn]           = useState(0);
   const [sitting,         setSitting]         = useState(false);
   const [sitError,        setSitError]        = useState('');
@@ -1726,7 +1728,7 @@ function GamePageInner() {
   async function handleSitDown() {
     setSitting(true); setSitError('');
     try {
-      const { data } = await api.post<Room & { midGame?: boolean }>(`/rooms/${code}/sit`, { buyIn });
+      const { data } = await api.post<Room & { midGame?: boolean }>(`/rooms/${code}/sit`, { buyIn, ...(selectedSeat !== null ? { seatNumber: selectedSeat } : {}) });
       setBuyInModal(false);
       void refreshBalance(); // buy-in deducted from chipBalance
       if (data.midGame) {
@@ -1937,7 +1939,7 @@ function GamePageInner() {
 
     function openBuyIn() {
       const def = Math.min(Math.max(waitingRoom!.bigBlind * 40, minBuyIn), Math.min(maxBuyIn, myChips));
-      setBuyIn(def); setSitError(''); setBuyInModal(true);
+      setBuyIn(def); setSitError(''); setSelectedSeat(null); setSeatSelectModal(true);
     }
 
     return (
@@ -2183,7 +2185,9 @@ function GamePageInner() {
             onClick={e => { if (e.target === e.currentTarget) setBuyInModal(false); }}>
             <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-6 w-full max-w-sm shadow-2xl">
               <div className="flex items-center justify-between mb-5">
-                <h3 className="text-white font-bold text-lg">Giriş Ücreti</h3>
+                <h3 className="text-white font-bold text-lg">
+                  Giriş Ücreti {selectedSeat ? <span className="text-emerald-400 text-sm font-normal">· Koltuk {selectedSeat}</span> : ''}
+                </h3>
                 <button onClick={() => setBuyInModal(false)} className="text-slate-500 hover:text-slate-300 text-xl leading-none">✕</button>
               </div>
               {sitError && <div className="bg-red-950/60 border border-red-800/50 text-red-300 text-sm rounded-lg px-4 py-3 mb-4">{sitError}</div>}
@@ -3189,7 +3193,7 @@ function GamePageInner() {
                 const minB = bb * 20;
                 const maxB = bb * 100;
                 const def = Math.min(Math.max(bb * 40, minB), Math.min(maxB, user?.chipBalance ?? 0));
-                setBuyIn(def); setSitError(''); setBuyInModal(true);
+                setBuyIn(def); setSitError(''); setSelectedSeat(null); setSeatSelectModal(true);
               }}
               className="px-6 py-2.5 bg-green-700 hover:bg-green-600 active:bg-green-800 text-white font-semibold rounded-xl text-sm transition-colors shadow-lg"
             >
@@ -4514,13 +4518,113 @@ function GamePageInner() {
         </div>
       </div>
 
+      {/* ── Seat selection modal ──────────────────────────────────────────────── */}
+      {seatSelectModal && (() => {
+        const currentPlayers = gameState
+          ? gameState.players.reduce((m, p) => { m.set(p.seatNumber, p.username); return m; }, new Map<number, string>())
+          : waitingRoom
+          ? waitingRoom.roomPlayers.reduce((m, p) => { m.set(p.seatNumber, p.user?.username ?? '?'); return m; }, new Map<number, string>())
+          : new Map<number, string>();
+        const maxP = gameState?.players.length ? Math.max(gameState.players.length, roomMaxPlayers ?? 9) : (roomMaxPlayers ?? 9);
+        const totalSeats = Math.max(maxP, 2);
+        // Oval seat positions: evenly spaced around an ellipse
+        const seats = Array.from({ length: totalSeats }, (_, i) => {
+          const angle = (i / totalSeats) * 2 * Math.PI - Math.PI / 2;
+          const rx = 42, ry = 34; // % of container
+          const cx = 50 + rx * Math.cos(angle);
+          const cy = 50 + ry * Math.sin(angle);
+          const seatNum = i + 1;
+          const takenBy = currentPlayers.get(seatNum);
+          const isEmpty = !takenBy;
+          const isSelected = selectedSeat === seatNum;
+          return { seatNum, cx, cy, isEmpty, takenBy, isSelected };
+        });
+        return (
+          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+            onClick={e => { if (e.target === e.currentTarget) setSeatSelectModal(false); }}>
+            <div className="bg-[#0d1520] border border-emerald-800/40 rounded-2xl p-5 w-full max-w-sm shadow-2xl">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-white font-bold text-base">Koltuk Seç</h3>
+                <button onClick={() => setSeatSelectModal(false)} className="text-slate-500 hover:text-slate-300 text-xl leading-none">✕</button>
+              </div>
+
+              {/* Interactive table diagram */}
+              <div className="relative rounded-xl overflow-hidden mb-4" style={{ paddingTop: '60%', background: 'radial-gradient(ellipse at 50% 50%, #0f2a18 0%, #071410 100%)', border: '2px solid rgba(180,130,20,0.3)' }}>
+                {/* Felt */}
+                <div className="absolute inset-[8%] rounded-[50%]" style={{ background: theme.felt, opacity: 0.7 }} />
+                {/* Seat buttons */}
+                {seats.map(({ seatNum, cx, cy, isEmpty, takenBy, isSelected }) => (
+                  <button
+                    key={seatNum}
+                    disabled={!isEmpty}
+                    onClick={() => isEmpty && setSelectedSeat(isSelected ? null : seatNum)}
+                    className="absolute -translate-x-1/2 -translate-y-1/2 transition-all duration-200"
+                    style={{ left: `${cx}%`, top: `${cy}%` }}
+                  >
+                    <div
+                      className="rounded-full flex items-center justify-center text-[9px] font-bold leading-none transition-all duration-200"
+                      style={{
+                        width: 34, height: 34,
+                        background: !isEmpty
+                          ? 'rgba(30,30,30,0.9)'
+                          : isSelected
+                          ? 'rgba(16,185,129,0.9)'
+                          : 'rgba(5,100,50,0.5)',
+                        border: !isEmpty
+                          ? '1.5px solid rgba(80,80,80,0.6)'
+                          : isSelected
+                          ? '2px solid #10b981'
+                          : '1.5px solid rgba(16,185,129,0.6)',
+                        boxShadow: isEmpty && !isSelected
+                          ? '0 0 10px rgba(16,185,129,0.4), 0 0 20px rgba(16,185,129,0.2)'
+                          : isSelected
+                          ? '0 0 16px rgba(16,185,129,0.8), 0 0 30px rgba(16,185,129,0.4)'
+                          : 'none',
+                        color: !isEmpty ? '#475569' : '#fff',
+                        cursor: isEmpty ? 'pointer' : 'not-allowed',
+                      }}
+                    >
+                      {!isEmpty
+                        ? <span style={{ fontSize: 7, maxWidth: 28, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block', textAlign: 'center' }}>{takenBy?.slice(0, 4)}</span>
+                        : isSelected ? '✓' : seatNum}
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              <p className="text-slate-500 text-[10px] text-center mb-4">
+                {selectedSeat ? `Koltuk ${selectedSeat} seçildi` : 'Boş koltuktan birini seç veya atla'}
+              </p>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={() => { setSelectedSeat(null); setSeatSelectModal(false); setBuyInModal(true); }}
+                  className="flex-1 py-2.5 rounded-xl border border-white/10 text-slate-400 hover:bg-white/5 text-sm font-medium transition-colors"
+                >
+                  Otomatik Seç
+                </button>
+                <button
+                  onClick={() => { setSeatSelectModal(false); setBuyInModal(true); }}
+                  disabled={!selectedSeat && currentPlayers.size >= totalSeats}
+                  className="flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 active:bg-emerald-800 disabled:opacity-50 text-white font-bold text-sm transition-colors"
+                >
+                  Devam →
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* ── Buy-in modal (game view — spectator joining mid-game) ─────────────── */}
       {buyInModal && !waitingRoom && (
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50"
           onClick={e => { if (e.target === e.currentTarget) setBuyInModal(false); }}>
           <div className="bg-[#0d1a10] border border-[#1a3320] rounded-2xl p-6 w-full max-w-sm shadow-2xl">
             <div className="flex items-center justify-between mb-5">
-              <h3 className="text-white font-bold text-lg">Giriş Ücreti</h3>
+              <h3 className="text-white font-bold text-lg">
+                Giriş Ücreti {selectedSeat ? <span className="text-emerald-400 text-sm font-normal">· Koltuk {selectedSeat}</span> : ''}
+              </h3>
               <button onClick={() => setBuyInModal(false)} className="text-slate-500 hover:text-slate-300 text-xl leading-none">✕</button>
             </div>
             {sitError && <div className="bg-red-950/60 border border-red-800/50 text-red-300 text-sm rounded-lg px-4 py-3 mb-4">{sitError}</div>}
