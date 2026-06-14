@@ -2625,17 +2625,19 @@ function GamePageInner() {
               { label: '½',   chips: gameState.currentBet + Math.round(potAfterCall * 0.50) },
               { label: '¾',   chips: gameState.currentBet + Math.round(potAfterCall * 0.75) },
               { label: 'POT', chips: potLimitMax },
+              { label: 'MAX', chips: maxRaiseTarget },
             ]
           : [
               { label: '33%',  chips: gameState.currentBet + Math.round(gameState.pot * 0.33) },
               { label: '50%',  chips: gameState.currentBet + Math.round(gameState.pot * 0.50) },
               { label: '75%',  chips: gameState.currentBet + Math.round(gameState.pot * 0.75) },
               { label: 'POT',  chips: gameState.currentBet + gameState.pot },
+              { label: 'MAX',  chips: maxRaiseTarget },
             ];
 
         return (
           <div
-            className="fixed z-40 bottom-0 left-0 right-0 sm:bottom-4 sm:left-1/2 sm:-translate-x-1/2 sm:w-[460px]"
+            className="fixed z-40 bottom-0 left-0 right-0 sm:bottom-4 sm:left-1/2 sm:-translate-x-1/2 sm:w-[480px] action-panel-enter"
             style={{ maxWidth: '100vw' }}
           >
             <div
@@ -2657,9 +2659,9 @@ function GamePageInner() {
                         onClick={() => applyChips(chips)}
                         className="flex-1 h-7 text-[11px] font-bold rounded-lg transition-all active:scale-95"
                         style={{
-                          background: label === 'POT' ? 'rgba(126,34,206,0.3)' : 'rgba(255,255,255,0.07)',
-                          border: `1px solid ${label === 'POT' ? 'rgba(167,139,250,0.45)' : 'rgba(255,255,255,0.1)'}`,
-                          color: label === 'POT' ? '#c4b5fd' : '#94a3b8',
+                          background: label === 'MAX' ? 'rgba(127,29,29,0.3)' : label === 'POT' ? 'rgba(126,34,206,0.3)' : 'rgba(255,255,255,0.07)',
+                          border: `1px solid ${label === 'MAX' ? 'rgba(185,28,28,0.45)' : label === 'POT' ? 'rgba(167,139,250,0.45)' : 'rgba(255,255,255,0.1)'}`,
+                          color: label === 'MAX' ? '#fca5a5' : label === 'POT' ? '#c4b5fd' : '#94a3b8',
                         }}
                       >
                         {label}
@@ -2708,8 +2710,9 @@ function GamePageInner() {
                 {/* Fold */}
                 <button
                   onClick={() => sendAction('fold')}
-                  className="flex-1 flex flex-col items-center justify-center py-3.5 rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
+                  className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
                   style={{
+                    height: 52,
                     background: 'linear-gradient(180deg, rgba(127,29,29,0.95) 0%, rgba(90,15,15,0.98) 100%)',
                     border: '1px solid rgba(185,28,28,0.45)',
                     boxShadow: '0 2px 14px rgba(127,29,29,0.35)',
@@ -2723,8 +2726,9 @@ function GamePageInner() {
                 {canCheck ? (
                   <button
                     onClick={() => sendAction('check')}
-                    className="flex-1 flex flex-col items-center justify-center py-3.5 rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
+                    className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
                     style={{
+                      height: 52,
                       background: 'linear-gradient(180deg, rgba(30,61,102,0.95) 0%, rgba(15,40,70,0.98) 100%)',
                       border: '1px solid rgba(59,130,246,0.4)',
                       boxShadow: '0 2px 14px rgba(30,61,102,0.35)',
@@ -2736,8 +2740,9 @@ function GamePageInner() {
                 ) : (
                   <button
                     onClick={() => sendAction('call')}
-                    className="flex-1 flex flex-col items-center justify-center py-2 rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
+                    className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
                     style={{
+                      height: 52,
                       background: 'linear-gradient(180deg, rgba(30,61,102,0.95) 0%, rgba(15,40,70,0.98) 100%)',
                       border: '1px solid rgba(59,130,246,0.4)',
                       boxShadow: '0 2px 14px rgba(30,61,102,0.35)',
@@ -2753,8 +2758,9 @@ function GamePageInner() {
                 {canRaise && (
                   <button
                     onClick={() => sendAction('raise', clampedRaise)}
-                    className="flex-1 flex flex-col items-center justify-center py-2 rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
+                    className="flex-1 flex flex-col items-center justify-center rounded-xl font-bold text-sm transition-all active:scale-95 select-none"
                     style={{
+                      height: 52,
                       background: 'linear-gradient(180deg, rgba(194,65,12,0.95) 0%, rgba(140,40,8,0.98) 100%)',
                       border: '1px solid rgba(234,88,12,0.45)',
                       boxShadow: '0 2px 14px rgba(194,65,12,0.35)',

@@ -129,6 +129,12 @@ body {
     repeating-linear-gradient(90deg, transparent, transparent 2px, rgba(0,0,0,0.02) 2px, rgba(0,0,0,0.02) 4px);
 }
 
+@keyframes slideUpIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.action-panel-enter { animation: slideUpIn 0.2s cubic-bezier(0.34, 1.2, 0.64, 1) both; }
+
 /* Empty seat subtle pulse (non-clickable ghost seats) */
 @keyframes emptySeatGlow {
   0%, 100% { opacity: 0.28; box-shadow: 0 0 0 0 rgba(100,180,100,0); }
