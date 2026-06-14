@@ -304,6 +304,81 @@ body {
 }
 .card-collect { animation: cardCollect 0.5s cubic-bezier(0.4,0,1,1) forwards; }
 
+/* ── TASK 1: Deal fly — card slides from deck to seat ───────────────────── */
+@keyframes dealFly {
+  0%   { opacity: 0; transform: translate(-50%,-50%) scale(0.55) rotate(0deg); }
+  12%  { opacity: 1; }
+  82%  { opacity: 1; transform: translate(calc(-50% + var(--deal-dx)), calc(-50% + var(--deal-dy))) scale(0.9) rotate(var(--deal-rot)); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--deal-dx)), calc(-50% + var(--deal-dy))) scale(0.8) rotate(var(--deal-rot)); }
+}
+.deal-fly { position: absolute; pointer-events: none; z-index: 30; animation: dealFly 0.42s cubic-bezier(0.34,1.56,0.64,1) forwards; }
+
+/* Community card slide-in when first mounting */
+@keyframes dealCardIn {
+  0%   { opacity: 0; transform: translateY(14px) scale(0.88); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.deal-card-in { animation: dealCardIn 0.38s cubic-bezier(0.34,1.56,0.64,1) both; }
+
+/* Winner gold particle burst */
+@keyframes winParticle {
+  0%   { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--wp-x)), calc(-50% + var(--wp-y))) scale(0.15); }
+}
+.win-particle { position: absolute; pointer-events: none; z-index: 35; border-radius: 50%; animation: winParticle 0.9s ease-out forwards; }
+
+/* Check ripple — green ring expanding from avatar */
+@keyframes checkRipple {
+  0%   { opacity: 0.85; transform: translate(-50%,-50%) scale(0.2); }
+  100% { opacity: 0;    transform: translate(-50%,-50%) scale(3.8); }
+}
+.check-ripple { position: absolute; pointer-events: none; z-index: 34; border-radius: 50%; border: 2px solid #22c55e; animation: checkRipple 0.7s ease-out forwards; }
+
+/* Loser card at showdown: dim + desaturate */
+.loser-card-dim { opacity: 0.38; filter: grayscale(0.45); transition: opacity 0.85s ease 0.3s, filter 0.85s ease 0.3s; }
+
+/* Winner card pulsing glow */
+@keyframes winnerCardPulse {
+  0%, 100% { filter: drop-shadow(0 0 5px rgba(251,191,36,0.55)); }
+  50%       { filter: drop-shadow(0 0 14px rgba(251,191,36,1.0)); }
+}
+.winner-card-pulse { animation: winnerCardPulse 1.3s ease-in-out infinite; }
+
+/* ── TASK 4: Table atmosphere ─────────────────────────────────────────────── */
+
+/* Felt shimmer overlay (barely perceptible depth effect) */
+@keyframes feltShimmer {
+  0%, 100% { opacity: 0; }
+  50%       { opacity: 0.07; }
+}
+.felt-shimmer {
+  background: radial-gradient(ellipse 55% 38% at 52% 48%, rgba(255,255,255,0.22) 0%, transparent 65%);
+  animation: feltShimmer 4s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Table edge breathing glow */
+@keyframes edgeBreathe {
+  0%, 100% { opacity: 0.65; }
+  50%       { opacity: 1.0; }
+}
+.edge-breathe { animation: edgeBreathe 3s ease-in-out infinite; }
+
+/* Active player directional glow */
+.player-glow-overlay { pointer-events: none; transition: opacity 0.5s ease; }
+.active-glow-top    { background: radial-gradient(ellipse 60% 40% at 50% 0%,   rgba(249,115,22,0.18) 0%, transparent 70%); }
+.active-glow-bottom { background: radial-gradient(ellipse 60% 40% at 50% 100%, rgba(249,115,22,0.18) 0%, transparent 70%); }
+.active-glow-left   { background: radial-gradient(ellipse 40% 60% at 0%  50%,  rgba(249,115,22,0.18) 0%, transparent 70%); }
+.active-glow-right  { background: radial-gradient(ellipse 40% 60% at 100% 50%, rgba(249,115,22,0.18) 0%, transparent 70%); }
+
+/* Chip stack coins */
+.chip-coin {
+  display: inline-block;
+  width: 10px; height: 10px; border-radius: 50%;
+  border: 1.5px solid rgba(0,0,0,0.35);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 1px 2px rgba(0,0,0,0.4);
+}
+
 /* GGPoker slider: white 16px thumb, 4px orange-filled track */
 .gg-slider::-webkit-slider-thumb {
   -webkit-appearance: none;

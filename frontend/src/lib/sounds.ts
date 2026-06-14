@@ -12,6 +12,9 @@ class SoundManager {
   private musicOscillators: OscillatorNode[] = [];
   private musicPlaying = false;
   private musicScheduleId: ReturnType<typeof setTimeout> | null = null;
+  private ambientSource: AudioBufferSourceNode | null = null;
+  private ambientGain: GainNode | null = null;
+  private _ambientOn = false;
 
   private _volume: number;
   private _effectsVolume: number;
@@ -45,6 +48,7 @@ class SoundManager {
   get voiceCuesOn()   { return this._voiceCuesOn; }
   get musicOn()       { return this._musicOn; }
   get isMuted()       { return !this._gameSoundsOn; }
+  get ambientOn()     { return this._ambientOn; }
 
   private save(key: string, val: string) {
     if (typeof window !== 'undefined') localStorage.setItem(key, val);
@@ -89,6 +93,13 @@ class SoundManager {
   }
 
   toggleMute(): boolean { return !this.toggleGameSounds(); }
+
+  toggleAmbient(): boolean {
+    this._ambientOn = !this._ambientOn;
+    if (this._ambientOn) this.startAmbient();
+    else this.stopAmbient();
+    return this._ambientOn;
+  }
 
   private ac(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -772,6 +783,259 @@ class SoundManager {
     if (this._musicOn && !this.musicPlaying) {
       const ctx = this.ac();
       if (ctx) this.startMusic();
+    }
+  }
+
+  // ── Spatial audio: route sound through stereo panner ─────────────────────
+  // pan: -1.0 (full left) to +1.0 (full right), 0 = center
+  private withPan(ctx: AudioContext, pan: number, dest: AudioNode): AudioNode {
+    if (Math.abs(pan) < 0.05) return dest;
+    try {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-0.8, Math.min(0.8, pan));
+      p.connect(dest);
+      return p;
+    } catch { return dest; }
+  }
+
+  // ── Casino ambient: continuous bandpass noise at very low gain ────────────
+  startAmbient(): void {
+    const ctx = this.ac();
+    if (!ctx || !this.masterGain || this.ambientSource) return;
+    const bufLen = ctx.sampleRate * 4;
+    const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 400; bp.Q.value = 0.4;
+    this.ambientGain = ctx.createGain();
+    this.ambientGain.gain.value = 0.035;
+    this.ambientGain.connect(this.masterGain);
+    src.connect(bp).connect(this.ambientGain);
+    src.start();
+    this.ambientSource = src;
+    this._ambientOn = true;
+  }
+
+  stopAmbient(): void {
+    if (this.ambientSource) { try { this.ambientSource.stop(); } catch {} this.ambientSource = null; }
+    if (this.ambientGain) { this.ambientGain.disconnect(); this.ambientGain = null; }
+    this._ambientOn = false;
+  }
+
+  // ── Big pot tension: low string sting (>50BB pot) ─────────────────────────
+  bigPotTension(): void {
+    const ctx = this.ac();
+    const d = this.dest(ctx!, 'effects');
+    if (!ctx || !d) return;
+    const now = ctx.currentTime;
+    [110, 138, 165].forEach((f, i) => {
+      const t = now + i * 0.08;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.06, t + 0.25);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+      o.connect(g).connect(d); o.start(t); o.stop(t + 1.2);
+    });
+    // Low noise undertone
+    const rumble = this.noise(ctx, 1.0);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 120;
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.0001, now);
+    rg.gain.linearRampToValueAtTime(0.04, now + 0.3);
+    rg.gain.exponentialRampToValueAtTime(0.0001, now + 1.0);
+    rumble.connect(lp).connect(rg).connect(d);
+    rumble.start(now); rumble.stop(now + 1.05);
+  }
+
+  // ── All-in buildup: 2-second rising rumble crescendo ─────────────────────
+  allInBuildup(): void {
+    const ctx = this.ac();
+    const d = this.dest(ctx!, 'effects');
+    if (!ctx || !d) return;
+    const now = ctx.currentTime;
+    const dur = 2.0;
+    const rumble = this.noise(ctx, dur);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 80;
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.0001, now);
+    rg.gain.linearRampToValueAtTime(0.22, now + dur);
+    rumble.connect(lp).connect(rg).connect(d);
+    rumble.start(now); rumble.stop(now + dur + 0.05);
+    // Rising tone
+    const o = ctx.createOscillator();
+    const og = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(50, now);
+    o.frequency.exponentialRampToValueAtTime(180, now + dur);
+    og.gain.setValueAtTime(0.0001, now);
+    og.gain.linearRampToValueAtTime(0.12, now + dur);
+    o.connect(og).connect(d); o.start(now); o.stop(now + dur + 0.05);
+  }
+
+  // ── Bad beat: descending sorrowful tone ───────────────────────────────────
+  badBeat(): void {
+    const ctx = this.ac();
+    const d = this.dest(ctx!, 'effects');
+    if (!ctx || !d) return;
+    const now = ctx.currentTime;
+    [440, 415, 370, 294].forEach((f, i) => {
+      const t = now + i * 0.22;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'triangle'; o.frequency.value = f;
+      o.frequency.exponentialRampToValueAtTime(f * 0.85, t + 0.22);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.10, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(g).connect(d); o.start(t); o.stop(t + 0.3);
+    });
+  }
+
+  // ── Suck-out win: triumphant ascending arpeggio (came from behind) ────────
+  suckOutWin(): void {
+    const ctx = this.ac();
+    const d = this.dest(ctx!, 'effects');
+    if (!ctx || !d) return;
+    const now = ctx.currentTime;
+    [392, 523, 659, 784, 1047, 1319].forEach((f, i) => {
+      const t = now + i * 0.08;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.26, t + 0.012);
+      g.gain.setValueAtTime(0.26, t + 0.065);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g).connect(d); o.start(t); o.stop(t + 0.14);
+      const o2 = ctx.createOscillator();
+      const g2 = ctx.createGain();
+      o2.type = 'sine'; o2.frequency.value = f * 2;
+      g2.gain.setValueAtTime(0.0001, t);
+      g2.gain.linearRampToValueAtTime(0.07, t + 0.012);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+      o2.connect(g2).connect(d); o2.start(t); o2.stop(t + 0.09);
+    });
+  }
+
+  // ── River dramatic: silence pause then reveal ─────────────────────────────
+  riverDramatic(): void {
+    const ctx = this.ac();
+    const d = this.dest(ctx!, 'effects');
+    if (!ctx || !d) return;
+    const now = ctx.currentTime;
+    // Dramatic low swell
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 65;
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.10, now + 0.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.9);
+    o.connect(g).connect(d); o.start(now); o.stop(now + 1.0);
+    // Silence gap then card flip sound
+    setTimeout(() => this.flipCard(), 900);
+  }
+
+  // ── Chip bet with spatial panning ─────────────────────────────────────────
+  chipBetPan(chipCount = 1, pan = 0): void {
+    const ctx = this.ac();
+    const base = this.dest(ctx!, 'effects');
+    if (!ctx || !base) return;
+    const d = this.withPan(ctx, pan, base);
+    const count = Math.max(1, Math.min(5, Math.round(chipCount)));
+    for (let i = 0; i < count; i++) {
+      const t = ctx.currentTime + i * 0.04;
+      const o1 = ctx.createOscillator(); const g1 = ctx.createGain();
+      o1.type = 'sine'; o1.frequency.value = 1000;
+      g1.gain.setValueAtTime(0.30, t); g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.01);
+      o1.connect(g1).connect(d); o1.start(t); o1.stop(t + 0.012);
+      const o2 = ctx.createOscillator(); const g2 = ctx.createGain();
+      o2.type = 'sine'; o2.frequency.value = 300;
+      o2.frequency.exponentialRampToValueAtTime(180, t + 0.08);
+      g2.gain.setValueAtTime(0.0001, t); g2.gain.linearRampToValueAtTime(0.24, t + 0.003);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+      o2.connect(g2).connect(d); o2.start(t); o2.stop(t + 0.09);
+      const click = this.noise(ctx, 0.008); const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 5000; const cg = ctx.createGain();
+      cg.gain.setValueAtTime(0.22, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.008);
+      click.connect(hp).connect(cg).connect(d); click.start(t); click.stop(t + 0.010);
+    }
+  }
+
+  callPan(pan = 0): void {
+    const ctx = this.ac(); const base = this.dest(ctx!, 'effects');
+    if (!ctx || !base) return;
+    const d = this.withPan(ctx, pan, base); const t = ctx.currentTime; const gain = 0.8;
+    const o1 = ctx.createOscillator(); const g1 = ctx.createGain();
+    o1.type = 'sine'; o1.frequency.value = 1000;
+    g1.gain.setValueAtTime(0.30 * gain, t); g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.01);
+    o1.connect(g1).connect(d); o1.start(t); o1.stop(t + 0.012);
+    const o2 = ctx.createOscillator(); const g2 = ctx.createGain();
+    o2.type = 'sine'; o2.frequency.value = 300;
+    o2.frequency.exponentialRampToValueAtTime(180, t + 0.08);
+    g2.gain.setValueAtTime(0.0001, t); g2.gain.linearRampToValueAtTime(0.24 * gain, t + 0.003);
+    g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+    o2.connect(g2).connect(d); o2.start(t); o2.stop(t + 0.09);
+    const click = this.noise(ctx, 0.008); const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 5000; const cg = ctx.createGain();
+    cg.gain.setValueAtTime(0.22 * gain, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.008);
+    click.connect(hp).connect(cg).connect(d); click.start(t); click.stop(t + 0.010);
+  }
+
+  foldPan(pan = 0): void {
+    const ctx = this.ac(); const base = this.dest(ctx!, 'effects');
+    if (!ctx || !base) return;
+    const d = this.withPan(ctx, pan, base); const now = ctx.currentTime;
+    const src = this.noise(ctx, 0.12); const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.Q.value = 0.7;
+    bp.frequency.setValueAtTime(300, now); bp.frequency.exponentialRampToValueAtTime(100, now + 0.12);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.18, now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    src.connect(bp).connect(g).connect(d); src.start(now); src.stop(now + 0.14);
+    const o = ctx.createOscillator(); const og = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 80; o.frequency.exponentialRampToValueAtTime(40, now + 0.10);
+    og.gain.setValueAtTime(0.0001, now + 0.04); og.gain.linearRampToValueAtTime(0.22, now + 0.05);
+    og.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+    o.connect(og).connect(d); o.start(now + 0.04); o.stop(now + 0.14);
+  }
+
+  checkPan(pan = 0): void {
+    const ctx = this.ac(); const base = this.dest(ctx!, 'effects');
+    if (!ctx || !base) return;
+    const d = this.withPan(ctx, pan, base); const now = ctx.currentTime;
+    const o = ctx.createOscillator(); const og = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 400;
+    og.gain.setValueAtTime(0.30, now); og.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+    o.connect(og).connect(d); o.start(now); o.stop(now + 0.045);
+    const src = this.noise(ctx, 0.015); const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 1200; bp.Q.value = 0.8;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.07, now); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
+    src.connect(bp).connect(g).connect(d); src.start(now); src.stop(now + 0.02);
+  }
+
+  raisePan(pan = 0): void {
+    const ctx = this.ac(); const base = this.dest(ctx!, 'effects');
+    if (!ctx || !base) return;
+    const d = this.withPan(ctx, pan, base);
+    const bodies = [280, 320, 370];
+    for (let i = 0; i < 3; i++) {
+      const t = ctx.currentTime + i * 0.04; const freq = bodies[i];
+      const o1 = ctx.createOscillator(); const g1 = ctx.createGain();
+      o1.type = 'sine'; o1.frequency.value = 1000 + i * 40;
+      g1.gain.setValueAtTime(0.28 + i * 0.02, t); g1.gain.exponentialRampToValueAtTime(0.0001, t + 0.01);
+      o1.connect(g1).connect(d); o1.start(t); o1.stop(t + 0.012);
+      const o2 = ctx.createOscillator(); const g2 = ctx.createGain();
+      o2.type = 'sine'; o2.frequency.value = freq; o2.frequency.exponentialRampToValueAtTime(freq * 0.6, t + 0.08);
+      g2.gain.setValueAtTime(0.0001, t); g2.gain.linearRampToValueAtTime(0.24 + i * 0.02, t + 0.003);
+      g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+      o2.connect(g2).connect(d); o2.start(t); o2.stop(t + 0.09);
+      const click = this.noise(ctx, 0.008); const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass'; hp.frequency.value = 5000; const cg = ctx.createGain();
+      cg.gain.setValueAtTime(0.22, t); cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.008);
+      click.connect(hp).connect(cg).connect(d); click.start(t); click.stop(t + 0.010);
     }
   }
 }

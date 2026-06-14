@@ -288,15 +288,15 @@ const CardBack = memo(function CardBack({ size = 'md', backStyle }: { size?: 'sm
 });
 
 // Community card slot — 3-D flip animation reusing CardFace / CardBack
-const FlipCard = memo(function FlipCard({ dc, size, glowWinner, dealAnim, faceStyle, backStyle }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg'; glowWinner?: boolean; dealAnim?: boolean; faceStyle?: CardFaceStyle; backStyle?: CardBackStyle }) {
+const FlipCard = memo(function FlipCard({ dc, size, glowWinner, isLoser, dealAnim, faceStyle, backStyle }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg'; glowWinner?: boolean; isLoser?: boolean; dealAnim?: boolean; faceStyle?: CardFaceStyle; backStyle?: CardBackStyle }) {
   const cfg = size === 'sm' ? { w: 40, h: 56 } : size === 'md' ? { w: 58, h: 82 } : { w: 68, h: 96 };
   return (
-    <div style={{ width: cfg.w, height: cfg.h, perspective: 800, flexShrink: 0 }} className={`relative select-none ${dealAnim ? 'deal-card-in' : ''}`}>
+    <div style={{ width: cfg.w, height: cfg.h, perspective: 800, flexShrink: 0 }} className={`relative select-none ${dealAnim ? 'deal-card-in' : ''} ${isLoser ? 'loser-card-dim' : ''} ${glowWinner && dc.flipped ? 'winner-card-pulse' : ''}`}>
       <div
         style={{
           position: 'absolute', inset: 0,
           transformStyle: 'preserve-3d',
-          transition: 'transform 420ms ease-in-out',
+          transition: 'transform 360ms cubic-bezier(0.34,1.56,0.64,1)',
           transform: dc.flipped ? 'rotateY(180deg)' : 'rotateY(0deg)',
         }}
       >
@@ -550,8 +550,9 @@ const PlayerSeat = memo(function PlayerSeat({
           {holeCardFlipCount !== undefined
             ? Array.from({ length: nCards }, (_, i) => {
                 const card = holeCards?.[i];
+                const isLoserCard = !isMe && !isWinner && (holeCardFlipCount ?? 0) > 0;
                 return card != null
-                  ? <FlipCard key={i} dc={{ card, flipped: i < holeCardFlipCount }} size={cardSize} glowWinner={isWinner} faceStyle={cardFaceStyle} backStyle={cardBackStyle} />
+                  ? <FlipCard key={i} dc={{ card, flipped: i < holeCardFlipCount }} size={cardSize} glowWinner={isWinner} isLoser={isLoserCard} faceStyle={cardFaceStyle} backStyle={cardBackStyle} />
                   : <CardBack key={i} size={cardSize} backStyle={cardBackStyle} />;
               })
             : holeCards?.length
@@ -562,7 +563,7 @@ const PlayerSeat = memo(function PlayerSeat({
               ))
             : revealedCards
             ? revealedCards.map((c, i) => (
-                <div key={`${c.rank}${c.suit}`} className="deal-card-in" style={{ animationDelay: `${i * 0.06}s`, flexShrink: 0 }}>
+                <div key={`${c.rank}${c.suit}`} className={`deal-card-in${!isWinner ? ' loser-card-dim' : ''}`} style={{ animationDelay: `${i * 0.06}s`, flexShrink: 0 }}>
                   <CardFace card={c} size="sm" glowWinner={isWinner} faceStyle={cardFaceStyle} />
                 </div>
               ))
@@ -838,6 +839,14 @@ function GamePageInner() {
   const [dealerBtnPos, setDealerBtnPos] = useState<{ left: string; top: string } | null>(null);
   const [blindFlashIds, setBlindFlashIds] = useState<Set<string>>(new Set());
   const prevDealerIndexRef = useRef<number>(-1);
+
+  // Premium animation state
+  interface DealFlyItem { id: string; startLeft: number; startTop: number; dx: number; dy: number; rotation: number; delay: number; }
+  interface WinParticleItem { id: string; left: number; top: number; wx: number; wy: number; color: string; size: number; delay: number; }
+  const [dealFlies, setDealFlies] = useState<DealFlyItem[]>([]);
+  const [winParticles, setWinParticles] = useState<WinParticleItem[]>([]);
+  const [checkRipples, setCheckRipples] = useState<Array<{ id: number; left: number; top: number }>>([]);
+  const [ambientOn, setAmbientOn] = useState(false);
   const [handHistoryOpen, setHandHistoryOpen] = useState(false);
   const [handHistory,     setHandHistory]     = useState<HandHistoryEntry[]>([]);
   const [playerHud,       setPlayerHud]       = useState<Record<string, PlayerHudStats>>({});
@@ -1075,19 +1084,39 @@ function GamePageInner() {
               const chipCount = bbs < 5 ? 1 : bbs < 15 ? 2 : bbs < 40 ? 3 : bbs < 80 ? 4 : 5;
               const flightCount = Math.max(1, Math.min(5, chipCount));
               // slight delay so the seat map is updated from this render first
+              const spatPan = pos[0] < 35 ? -0.6 : pos[0] > 65 ? 0.6 : 0;
               setTimeout(() => {
                 addChipFlights(pos, [50, 50], flightCount);
                 setPotPulseKey(k => k + 1);
-                if (action === 'allin') sounds.allIn();
-                else if (action === 'raise') sounds.raise();
-                else if (action === 'call') sounds.call();
-                else sounds.chipBet(chipCount);
+                if (action === 'allin') {
+                  sounds.allIn();
+                  // If this allin results in all active players being allin, play buildup
+                  const activePlayers = state.players.filter(p => !p.isFolded);
+                  if (activePlayers.length > 1 && activePlayers.every(p => p.isAllIn || p.userId === userId)) {
+                    setTimeout(() => sounds.allInBuildup(), 300);
+                  }
+                } else if (action === 'raise') sounds.raisePan(spatPan);
+                else if (action === 'call') sounds.callPan(spatPan);
+                else sounds.chipBetPan(chipCount, spatPan);
               }, 60);
             }
           } else if (action === 'check') {
-            sounds.check();
+            const checkPos = seatPosMapRef.current.get(state.lastAction!.userId);
+            const checkPan = checkPos ? (checkPos[0] < 35 ? -0.6 : checkPos[0] > 65 ? 0.6 : 0) : 0;
+            sounds.checkPan(checkPan);
+            // Check ripple at player seat
+            if (checkPos) {
+              const rect = tableRef.current?.getBoundingClientRect();
+              if (rect) {
+                const ripple = { id: Date.now(), left: (checkPos[0]/100)*rect.width, top: (checkPos[1]/100)*rect.height };
+                setCheckRipples(prev => [...prev, ripple]);
+                setTimeout(() => setCheckRipples(prev => prev.filter(r => r.id !== ripple.id)), 750);
+              }
+            }
           } else if (action === 'fold') {
-            sounds.fold();
+            const foldPos = seatPosMapRef.current.get(state.lastAction!.userId);
+            const foldPan = foldPos ? (foldPos[0] < 35 ? -0.6 : foldPos[0] > 65 ? 0.6 : 0) : 0;
+            sounds.foldPan(foldPan);
           }
         }
       }
@@ -1153,6 +1182,30 @@ function GamePageInner() {
         sounds.newHandShuffle();
         setShowShuffleDeck(true);
         setTimeout(() => setShowShuffleDeck(false), 700);
+
+        // Deal fly animation — cards fly from deck (top-center) to each seat
+        setTimeout(() => {
+          const rect = tableRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          const deckLeft = rect.width * 0.50;
+          const deckTop  = rect.height * 0.08;
+          const numC = isOmaha ? 4 : 2;
+          const flies: DealFlyItem[] = [];
+          let delay = 0;
+          for (let round = 0; round < numC; round++) {
+            seatPosMapRef.current.forEach((pos, _uid) => {
+              const endLeft = (pos[0] / 100) * rect.width;
+              const endTop  = (pos[1] / 100) * rect.height;
+              const rot = pos[0] < 35 ? -8 : pos[0] > 65 ? 8 : 0;
+              flies.push({ id: `df-${Date.now()}-${round}-${delay}`, startLeft: deckLeft, startTop: deckTop, dx: endLeft - deckLeft, dy: endTop - deckTop, rotation: rot, delay });
+              delay += 70;
+            });
+            delay += 80;
+          }
+          setDealFlies(flies);
+          setTimeout(() => setDealFlies([]), delay + 550);
+        }, 0);
+
         // Hole-card flip sequence — 2 cards for Hold'em, 4 for Omaha
         const isOmaha = state.gameType === 'omaha';
         setHoleFlipCount(0);
@@ -1223,6 +1276,10 @@ function GamePageInner() {
       setRitOffer(null);
       if (ritTimerRef.current) clearInterval(ritTimerRef.current);
 
+      // Big pot tension sound (>50BB)
+      const totalBB = data.winners.reduce((s, w) => s + w.amount, 0) / (gameState?.bigBlind ?? 10);
+      if (totalBB > 50) setTimeout(() => sounds.bigPotTension(), 50);
+
       // Fire chips from center pot → winner seat(s) after a short pause
       showdownTimers.current.push(
         setTimeout(() => {
@@ -1230,10 +1287,42 @@ function GamePageInner() {
             const pos = seatPosMapRef.current.get(winner.userId);
             if (pos) addChipFlights([50, 50], pos, 4);
           });
-          // Play winner fanfare for local player, chip win for others
+          // Winner sound selection: local winner gets fanfare, others get chip sound
           const isLocalWinner = data.winners.some(w => w.userId === (user?.id ?? ''));
-          if (isLocalWinner) sounds.winner(); else sounds.chipWin();
+          const allInAtShowdown = data.players.some(p => p.isAllIn);
+          if (isLocalWinner && allInAtShowdown) sounds.suckOutWin();
+          else if (isLocalWinner) sounds.winner();
+          else if (!isLocalWinner && allInAtShowdown && data.players.find(p => p.userId === user?.id)?.isAllIn) sounds.badBeat();
+          else sounds.chipWin();
         }, 350),
+      );
+
+      // Gold winner particles from winner seat(s)
+      showdownTimers.current.push(
+        setTimeout(() => {
+          const rect = tableRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          data.winners.forEach(winner => {
+            const pos = seatPosMapRef.current.get(winner.userId);
+            if (!pos) return;
+            const cx = (pos[0] / 100) * rect.width;
+            const cy = (pos[1] / 100) * rect.height;
+            const particles: WinParticleItem[] = Array.from({ length: 22 }, (_, i) => {
+              const angle = (i / 22) * Math.PI * 2;
+              const r = 55 + Math.random() * 75;
+              return {
+                id: `wp-${Date.now()}-${winner.userId}-${i}`,
+                left: cx, top: cy,
+                wx: Math.cos(angle) * r, wy: Math.sin(angle) * r,
+                color: i % 3 === 0 ? '#fbbf24' : i % 3 === 1 ? '#fde68a' : '#f59e0b',
+                size: 6 + Math.random() * 8,
+                delay: i * 28,
+              };
+            });
+            setWinParticles(prev => [...prev, ...particles]);
+            setTimeout(() => setWinParticles(prev => prev.filter(p => !particles.some(n => n.id === p.id))), 1200);
+          });
+        }, 800),
       );
 
       // Flash chip counts when chips arrive (~800ms)
@@ -1585,7 +1674,9 @@ function GamePageInner() {
       ...newCards.map(card => ({ card, flipped: false })),
     ]);
 
-    // Flip each card: 1 s pause, then 600 ms stagger (400 ms flip + 200 ms gap)
+    // Flip each card: 1s pause, then 300ms stagger for flop, 400ms for turn/river
+    const isFlop = newCards.length === 3;
+    const flipStagger = isFlop ? 300 : 400;
     cardFlipTimers.current.forEach(clearTimeout);
     cardFlipTimers.current = newCards.map((_, i) =>
       setTimeout(() => {
@@ -1594,8 +1685,12 @@ function GamePageInner() {
             idx === prevCount + i ? { ...dc, flipped: true } : dc
           )
         );
-        sounds.flipCard();
-      }, 1000 + i * 600)
+        // River card: play dramatic sound if all-in situation
+        const isRiver = gameState?.phase === 'RIVER';
+        const hasAllIn = gameState?.players.some(p => p.isAllIn && !p.isFolded);
+        if (isRiver && hasAllIn && i === 0) sounds.riverDramatic();
+        else sounds.flipCard();
+      }, 1000 + i * flipStagger)
     );
   }, [gameState?.communityCards.length, gameState?.handNumber]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -2608,6 +2703,7 @@ function GamePageInner() {
                         ['🎮 Oyun Sesleri', gameSoundsOn, () => { const v = sounds.toggleGameSounds(); setGameSoundsOn(v); setMuted(!v); }],
                         ['🗣 Ses Uyarıları', voiceCuesOn, () => { const v = sounds.toggleVoiceCues(); setVoiceCuesOn(v); }],
                         ['🎵 Müzik', musicOn, () => { const v = sounds.toggleMusic(); setMusicOn(v); }],
+                        ['🎰 Ortam Sesi', ambientOn, () => { const v = sounds.toggleAmbient(); setAmbientOn(v); }],
                       ] as [string, boolean, () => void][]).map(([label, on, toggle]) => (
                         <button key={label} onClick={toggle}
                           className="flex items-center justify-between w-full text-[10px] text-slate-400 hover:text-slate-200 transition-colors"
@@ -2981,10 +3077,24 @@ function GamePageInner() {
           />
           {/* Felt grain animation */}
           <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] felt-grain" />
-          {/* Spotlight — lighter center, darker edges */}
-          <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] felt-spotlight" />
+          {/* Subtle felt shimmer (depth effect) */}
+          <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] felt-shimmer pointer-events-none" />
+          {/* Spotlight — intensifies with big pots */}
+          <div
+            className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] felt-spotlight"
+            style={{ opacity: Math.min(1, 1 + Math.max(0, (gameState.pot / (gameState.bigBlind * 100)) - 1) * 0.5) }}
+          />
           {/* Table edge ambient glow overlay */}
-          <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] table-edge-glow" />
+          <div className="absolute left-[6%] right-[6%] top-[5%] bottom-[5%] rounded-[50%] table-edge-glow edge-breathe" />
+          {/* Active player directional glow */}
+          {(() => {
+            const ap = gameState.players[gameState.currentPlayerIndex];
+            if (!ap || gameState.phase === 'SHOWDOWN') return null;
+            const pos = seatPosMapRef.current.get(ap.userId);
+            if (!pos) return null;
+            const glowClass = pos[1] < 35 ? 'active-glow-top' : pos[1] > 65 ? 'active-glow-bottom' : pos[0] < 40 ? 'active-glow-left' : 'active-glow-right';
+            return <div className={`absolute inset-0 rounded-[50%] pointer-events-none player-glow-overlay ${glowClass}`} style={{ opacity: 0.7 }} />;
+          })()}
 
           {/* Floating dealer button — slides between seat positions via CSS transition */}
           {dealerBtnPos && (
@@ -3235,6 +3345,29 @@ function GamePageInner() {
 
           {/* Chip flight animations */}
           {chipFlights.map(flight => <ChipFlightEl key={flight.id} flight={flight} />)}
+
+          {/* Deal fly animations */}
+          {dealFlies.map(f => (
+            <div key={f.id} className="deal-fly"
+              style={{ left: f.startLeft, top: f.startTop, animationDelay: `${f.delay}ms`,
+                '--deal-dx': `${f.dx}px`, '--deal-dy': `${f.dy}px`, '--deal-rot': `${f.rotation}deg`
+              } as React.CSSProperties}>
+              <div style={{ width: 22, height: 32, borderRadius: 3, background: 'linear-gradient(145deg,#0f172a,#1e293b)', border: '1.5px solid rgba(180,140,20,0.6)', boxShadow: '0 2px 6px rgba(0,0,0,0.7)' }} />
+            </div>
+          ))}
+
+          {/* Winner gold particles */}
+          {winParticles.map(p => (
+            <div key={p.id} className="win-particle"
+              style={{ left: p.left, top: p.top, width: p.size, height: p.size, background: p.color,
+                animationDelay: `${p.delay}ms`, '--wp-x': `${p.wx}px`, '--wp-y': `${p.wy}px`
+              } as React.CSSProperties} />
+          ))}
+
+          {/* Check ripples */}
+          {checkRipples.map(r => (
+            <div key={r.id} className="check-ripple" style={{ left: r.left, top: r.top, width: 50, height: 50 }} />
+          ))}
 
           {/* Floating emoji reactions */}
           {floatingReactions.map(r => {

@@ -64,7 +64,7 @@ export interface PublicGameState {
 
 export interface ShowdownData {
   winners: WinnerInfo[];
-  players: Array<{ userId: string; username: string; holeCards: Card[] }>;
+  players: Array<{ userId: string; username: string; holeCards: Card[]; isAllIn?: boolean }>;
   runItTwice?: boolean;
   board1?: Card[];
   board2?: Card[];
