@@ -251,6 +251,7 @@ export default function LobbyPage() {
 
   const [roomFilters, setRoomFilters] = useState<RoomFilters>(DEFAULT_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   const [pendingAvatar, setPendingAvatar] = useState('');
   const [savingAvatar, setSavingAvatar] = useState(false);
@@ -662,10 +663,10 @@ export default function LobbyPage() {
   const canBuyChips = (stats?.chipBalance ?? user.chipBalance) < 500;
 
   return (
-    <div className="min-h-screen bg-[#060d08] flex flex-col">
+    <div className="min-h-screen bg-[#0d1117] flex flex-col" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px)', backgroundSize: '40px 40px' }}>
 
       {/* Header */}
-      <header className="bg-[#0d1a10] border-b border-[#1a3320] px-4 sm:px-6 py-3 flex items-center justify-between">
+      <header className="bg-[#090d14]/95 border-b border-[#21262d] px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-30 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
             <Image src="/logo-transparent.png" alt="91 Poker" width={40} height={40} />
@@ -678,7 +679,7 @@ export default function LobbyPage() {
           )}
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 bg-[#101e13] border border-[#1a3320] rounded-lg px-3 py-1.5">
+          <div className="flex items-center gap-1.5 bg-[#1c2333] border border-[#d4a01730] rounded-lg px-3 py-1.5 shadow-[0_0_12px_rgba(212,160,23,0.1)]">
             <span className="text-yellow-500 text-sm">🪙</span>
             <span className="text-yellow-400 font-semibold text-sm">
               {(stats?.chipBalance ?? user.chipBalance).toLocaleString()}
@@ -817,7 +818,7 @@ export default function LobbyPage() {
       </header>
 
       {/* Quick seat bar — all users */}
-      <div className="bg-[#0a150c] border-b border-[#1a3320] px-4 sm:px-6 py-2.5 flex items-center gap-3">
+      <div className="bg-[#0d1117] border-b border-[#21262d] px-4 sm:px-6 py-2.5 flex items-center gap-3">
         <button
           onClick={handleQuickSeat}
           disabled={quickSeating}
@@ -830,7 +831,7 @@ export default function LobbyPage() {
 
       {/* Action bar — admin only */}
       {isAdmin && (
-        <div className="bg-[#0a150c] border-b border-[#1a3320] px-4 sm:px-6 py-3 flex gap-3">
+        <div className="bg-[#0d1117] border-b border-[#21262d] px-4 sm:px-6 py-3 flex gap-3">
           <button
             onClick={() => setModal('create')}
             className="flex items-center gap-2 bg-green-700 hover:bg-green-600 active:bg-green-800 text-white font-semibold px-4 py-2 rounded-lg transition-colors text-sm"
@@ -853,7 +854,7 @@ export default function LobbyPage() {
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {/* Tabs */}
           <div className="overflow-x-auto pb-1 mb-4 -mx-1 px-1">
-            <div className="flex items-center gap-1 bg-[#0a150c] border border-[#1a3320] rounded-xl p-1 w-max min-w-full sm:w-fit">
+            <div className="flex items-center gap-1 bg-[#161b22] border border-[#21262d] rounded-xl p-1 w-max min-w-full sm:w-fit">
             <button
               onClick={() => setActiveTab('holdem')}
               className={[
@@ -1071,21 +1072,61 @@ export default function LobbyPage() {
               const byTab = rooms.filter(r => (r.gameType ?? 'holdem') === activeTab);
               const filtered = applyRoomFilters(byTab, roomFilters);
               const activeFilterCount = countActiveFilters(roomFilters);
+              const featuredRooms = [...byTab].sort((a, b) => b.playerCount - a.playerCount).slice(0, 2).filter(r => r.playerCount > 0);
               return (
-                <div className="space-y-3">
-                  {/* Filter bar */}
+                <div className="space-y-4">
+                  {/* GGPoker-style quick filter pills */}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      onClick={() => setRoomFilters(f => ({ ...f, stake: 'all', players: 'all' }))}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                        roomFilters.stake === 'all' && roomFilters.players === 'all'
+                          ? 'bg-[#1f6feb] border-[#1f6feb] text-white'
+                          : 'bg-[#161b22] border-[#30363d] text-slate-400 hover:border-[#8b949e] hover:text-slate-200'
+                      }`}
+                    >
+                      All
+                    </button>
+                    {(['low', 'medium', 'high'] as const).map(v => (
+                      <button key={v}
+                        onClick={() => setRoomFilters(f => ({ ...f, stake: v }))}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                          roomFilters.stake === v
+                            ? 'bg-[#1f6feb] border-[#1f6feb] text-white'
+                            : 'bg-[#161b22] border-[#30363d] text-slate-400 hover:border-[#8b949e] hover:text-slate-200'
+                        }`}
+                      >
+                        {v === 'low' ? 'Low Stakes' : v === 'medium' ? 'Mid Stakes' : 'High Stakes'}
+                      </button>
+                    ))}
+                    <div className="w-px h-4 bg-[#30363d] mx-0.5" />
+                    {(['full', 'empty'] as const).map(v => (
+                      <button key={v}
+                        onClick={() => setRoomFilters(f => ({ ...f, players: f.players === v ? 'all' : v }))}
+                        className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                          roomFilters.players === v
+                            ? 'bg-[#1f6feb] border-[#1f6feb] text-white'
+                            : 'bg-[#161b22] border-[#30363d] text-slate-400 hover:border-[#8b949e] hover:text-slate-200'
+                        }`}
+                      >
+                        {v === 'full' ? 'Full' : 'Empty'}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Search bar + expand filters + view mode toggle */}
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setShowFilters(f => !f)}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors relative ${
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors relative shrink-0 ${
                         showFilters || activeFilterCount > 0
-                          ? 'bg-green-800/60 border-green-700/60 text-green-300'
-                          : 'bg-[#0a150c] border-[#1a3320] text-slate-400 hover:text-slate-200'
+                          ? 'bg-[#1f6feb]/20 border-[#1f6feb]/60 text-blue-300'
+                          : 'bg-[#161b22] border-[#30363d] text-slate-400 hover:text-slate-200'
                       }`}
                     >
                       ⚙ Filtrele
                       {activeFilterCount > 0 && (
-                        <span className="bg-green-500 text-white text-[9px] font-black rounded-full min-w-[16px] h-4 flex items-center justify-center px-0.5 leading-none">
+                        <span className="bg-[#1f6feb] text-white text-[9px] font-black rounded-full min-w-[16px] h-4 flex items-center justify-center px-0.5 leading-none">
                           {activeFilterCount}
                         </span>
                       )}
@@ -1095,58 +1136,71 @@ export default function LobbyPage() {
                       placeholder="Masa ara…"
                       value={roomFilters.search}
                       onChange={e => setRoomFilters(f => ({ ...f, search: e.target.value }))}
-                      className="flex-1 bg-[#0a150c] border border-[#1a3320] rounded-lg px-3 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-green-700 transition-colors"
+                      className="flex-1 bg-[#161b22] border border-[#30363d] rounded-lg px-3 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-[#1f6feb]/60 transition-colors"
                     />
                     {activeFilterCount > 0 && (
                       <button
                         onClick={() => setRoomFilters(DEFAULT_FILTERS)}
-                        className="text-xs text-slate-500 hover:text-slate-300 transition-colors px-2"
+                        className="text-xs text-slate-500 hover:text-slate-300 transition-colors px-2 shrink-0"
                       >
                         Sıfırla
                       </button>
                     )}
+                    {/* Grid / List view toggle */}
+                    <div className="flex items-center gap-0.5 bg-[#161b22] border border-[#30363d] rounded-lg p-0.5 shrink-0">
+                      <button
+                        onClick={() => setViewMode('grid')}
+                        title="Grid görünüm"
+                        className={`px-2 py-1 rounded text-xs transition-colors leading-none ${viewMode === 'grid' ? 'bg-[#30363d] text-white' : 'text-slate-500 hover:text-slate-300'}`}
+                      >
+                        ⊞
+                      </button>
+                      <button
+                        onClick={() => setViewMode('list')}
+                        title="Liste görünüm"
+                        className={`px-2 py-1 rounded text-xs transition-colors leading-none ${viewMode === 'list' ? 'bg-[#30363d] text-white' : 'text-slate-500 hover:text-slate-300'}`}
+                      >
+                        ☰
+                      </button>
+                    </div>
                   </div>
 
                   {/* Expanded filter panel */}
                   {showFilters && (
-                    <div className="bg-[#0a150c] border border-[#1a3320] rounded-xl p-3 space-y-3">
-                      {/* Stake */}
+                    <div className="bg-[#161b22] border border-[#30363d] rounded-xl p-3 space-y-3">
                       <div>
                         <p className="text-[10px] text-slate-500 font-semibold mb-1.5 uppercase tracking-wide">Limit</p>
                         <div className="flex gap-1.5 flex-wrap">
                           {(['all', 'low', 'medium', 'high'] as const).map(v => (
                             <button key={v} onClick={() => setRoomFilters(f => ({ ...f, stake: v }))}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${roomFilters.stake === v ? 'bg-green-700 text-white' : 'bg-[#101e13] border border-[#1a3320] text-slate-400 hover:text-slate-200'}`}>
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${roomFilters.stake === v ? 'bg-[#1f6feb] text-white' : 'bg-[#0d1117] border border-[#30363d] text-slate-400 hover:text-slate-200'}`}>
                               {v === 'all' ? 'Tümü' : v === 'low' ? 'Düşük (≤20)' : v === 'medium' ? 'Orta (21-100)' : 'Yüksek (>100)'}
                             </button>
                           ))}
                         </div>
                       </div>
-                      {/* Players */}
                       <div>
                         <p className="text-[10px] text-slate-500 font-semibold mb-1.5 uppercase tracking-wide">Doluluk</p>
                         <div className="flex gap-1.5 flex-wrap">
                           {(['all', 'empty', 'partial', 'full'] as const).map(v => (
                             <button key={v} onClick={() => setRoomFilters(f => ({ ...f, players: v }))}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${roomFilters.players === v ? 'bg-green-700 text-white' : 'bg-[#101e13] border border-[#1a3320] text-slate-400 hover:text-slate-200'}`}>
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${roomFilters.players === v ? 'bg-[#1f6feb] text-white' : 'bg-[#0d1117] border border-[#30363d] text-slate-400 hover:text-slate-200'}`}>
                               {v === 'all' ? 'Tümü' : v === 'empty' ? 'Boş' : v === 'partial' ? 'Kısmen' : 'Dolu'}
                             </button>
                           ))}
                         </div>
                       </div>
-                      {/* Speed */}
                       <div>
                         <p className="text-[10px] text-slate-500 font-semibold mb-1.5 uppercase tracking-wide">Hız</p>
                         <div className="flex gap-1.5 flex-wrap">
                           {(['all', 'normal', 'fast', 'turbo'] as const).map(v => (
                             <button key={v} onClick={() => setRoomFilters(f => ({ ...f, speed: v }))}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${roomFilters.speed === v ? 'bg-green-700 text-white' : 'bg-[#101e13] border border-[#1a3320] text-slate-400 hover:text-slate-200'}`}>
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${roomFilters.speed === v ? 'bg-[#1f6feb] text-white' : 'bg-[#0d1117] border border-[#30363d] text-slate-400 hover:text-slate-200'}`}>
                               {v === 'all' ? 'Tümü' : v === 'normal' ? 'Normal' : v === 'fast' ? '⚡ Fast' : '⚡ Turbo'}
                             </button>
                           ))}
                         </div>
                       </div>
-                      {/* Sort */}
                       <div>
                         <p className="text-[10px] text-slate-500 font-semibold mb-1.5 uppercase tracking-wide">Sırala</p>
                         <div className="flex gap-1.5 flex-wrap">
@@ -1157,7 +1211,7 @@ export default function LobbyPage() {
                             ['lowest-stakes', 'En Düşük Blind'],
                           ] as const).map(([v, label]) => (
                             <button key={v} onClick={() => setRoomFilters(f => ({ ...f, sort: v }))}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${roomFilters.sort === v ? 'bg-green-700 text-white' : 'bg-[#101e13] border border-[#1a3320] text-slate-400 hover:text-slate-200'}`}>
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${roomFilters.sort === v ? 'bg-[#1f6feb] text-white' : 'bg-[#0d1117] border border-[#30363d] text-slate-400 hover:text-slate-200'}`}>
                               {label}
                             </button>
                           ))}
@@ -1166,6 +1220,40 @@ export default function LobbyPage() {
                     </div>
                   )}
 
+                  {/* Featured tables */}
+                  {!showFilters && featuredRooms.length > 0 && (
+                    <div>
+                      <div className="flex items-center gap-2 mb-2">
+                        <span className="text-amber-400 text-xs">★</span>
+                        <span className="text-slate-400 text-xs font-semibold uppercase tracking-wider">Öne Çıkan Masalar</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {featuredRooms.map(room => (
+                          <div
+                            key={room.id}
+                            onClick={() => router.push(`/room/${room.code}/game`)}
+                            className="relative bg-gradient-to-br from-[#1a1f2e] to-[#0d1117] border border-amber-600/30 rounded-xl p-3 cursor-pointer hover:border-amber-500/60 transition-all"
+                          >
+                            <div className="absolute top-0 left-0 right-0 h-0.5 rounded-t-xl bg-gradient-to-r from-transparent via-amber-500/60 to-transparent" />
+                            <div className="flex items-start justify-between gap-2 mb-2">
+                              <div className="min-w-0">
+                                <p className="text-white font-semibold text-sm truncate">{room.name}</p>
+                                <p className="text-slate-500 text-xs">{room.smallBlind}/{room.bigBlind} · {room.playerCount}/{room.maxPlayers} oyuncu</p>
+                              </div>
+                              <span className="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-900/40 border border-amber-700/40 text-amber-300">★ Featured</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              {Array.from({ length: room.maxPlayers }, (_, i) => (
+                                <div key={i} className={`flex-1 h-1.5 rounded-full ${i < room.playerCount ? 'bg-green-500' : 'bg-[#30363d]'}`} />
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Room list */}
                   {roomsLoading && rooms.length === 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                       {Array.from({ length: 6 }, (_, i) => <RoomCardSkeleton key={i} />)}
@@ -1177,6 +1265,26 @@ export default function LobbyPage() {
                         {activeFilterCount > 0 ? 'Filtreyle eşleşen masa yok.' : 'Şu an aktif masa yok.'}
                       </p>
                       {isAdmin && !activeFilterCount && <p className="text-slate-600 text-xs mt-1">Yukarıdan bir tane oluşturun!</p>}
+                    </div>
+                  ) : viewMode === 'list' ? (
+                    <div className="bg-[#161b22] border border-[#30363d] rounded-xl overflow-hidden">
+                      <div className="grid items-center px-4 py-2 border-b border-[#30363d] text-slate-500 text-[10px] font-semibold uppercase tracking-wide" style={{ gridTemplateColumns: '1fr 80px 80px 110px auto' }}>
+                        <span>Masa</span>
+                        <span className="text-center">Oyuncular</span>
+                        <span className="text-center">Blind</span>
+                        <span className="text-center">Buy-in</span>
+                        <span></span>
+                      </div>
+                      {filtered.map(room => (
+                        <ListRoomRow
+                          key={room.id}
+                          room={room}
+                          isAdmin={isAdmin}
+                          deleting={deletingCode === room.code}
+                          onView={() => router.push(`/room/${room.code}/game`)}
+                          onDelete={() => handleDelete(room.code)}
+                        />
+                      ))}
                     </div>
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -1199,10 +1307,10 @@ export default function LobbyPage() {
         </div>
 
         {/* Stats sidebar */}
-        <aside className="hidden lg:flex flex-col w-64 shrink-0 border-l border-[#1a3320] bg-[#0a150c] p-4 gap-4">
+        <aside className="hidden lg:flex flex-col w-64 shrink-0 border-l border-[#21262d] bg-[#090d14] p-4 gap-4">
           <h2 className="text-white font-bold text-base">İstatistiklerim</h2>
 
-          <div className="bg-[#101e13] border border-[#1a3320] rounded-xl p-4 flex flex-col gap-3">
+          <div className="bg-[#161b22] border border-[#21262d] rounded-xl p-4 flex flex-col gap-3">
             <div className="flex items-center gap-3">
               <button
                 onClick={openAvatarModal}
@@ -1284,7 +1392,7 @@ export default function LobbyPage() {
               'w-full py-2.5 rounded-lg font-semibold text-sm transition-colors',
               canBuyChips
                 ? 'bg-yellow-700 hover:bg-yellow-600 active:bg-yellow-800 text-white'
-                : 'bg-[#101e13] border border-[#1a3320] text-slate-600 cursor-not-allowed',
+                : 'bg-[#161b22] border border-[#21262d] text-slate-600 cursor-not-allowed',
             ].join(' ')}
           >
             {buyingChips ? 'Çip ekleniyor…' : canBuyChips ? '+ 1.000 Ücretsiz Çip Al' : 'Bakiye Yeterli'}
@@ -1294,7 +1402,7 @@ export default function LobbyPage() {
           )}
 
           {/* ── Friends Panel ─────────────────────────────── */}
-          <div className="border-t border-[#1a3320] pt-4 flex flex-col gap-2">
+          <div className="border-t border-[#21262d] pt-4 flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <h3 className="text-slate-200 font-semibold text-sm">
                 👥 Arkadaşlar
@@ -1854,22 +1962,23 @@ export default function LobbyPage() {
 
 function RoomCardSkeleton() {
   return (
-    <div className="bg-[#0d1a10] border border-[#1a3320] rounded-xl p-4 flex flex-col gap-3 animate-pulse">
+    <div className="bg-[#161b22] border border-[#21262d] rounded-xl p-4 flex flex-col gap-3 animate-pulse">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <div className="h-4 bg-slate-700/50 rounded w-3/4 mb-1.5" />
-          <div className="h-3 bg-slate-800/50 rounded w-1/3" />
+          <div className="h-4 bg-slate-700/40 rounded w-3/4 mb-1.5" />
+          <div className="h-3 bg-slate-800/40 rounded w-1/3" />
         </div>
-        <div className="h-5 bg-slate-700/50 rounded-full w-16 shrink-0" />
+        <div className="h-5 bg-slate-700/40 rounded-full w-16 shrink-0" />
       </div>
       <div className="grid grid-cols-3 gap-2">
         {[0, 1, 2].map(i => (
-          <div key={i} className="flex flex-col items-center gap-1">
-            <div className="h-3 bg-slate-800/50 rounded w-full" />
-            <div className="h-4 bg-slate-700/50 rounded w-2/3" />
+          <div key={i} className="bg-[#0d1117] rounded-lg px-2 py-1.5 flex flex-col items-center gap-1">
+            <div className="h-3 bg-slate-800/40 rounded w-full" />
+            <div className="h-4 bg-slate-700/40 rounded w-2/3" />
           </div>
         ))}
       </div>
+      <div className="h-1 bg-slate-700/30 rounded-full" />
       <div className="h-9 bg-slate-700/30 rounded-lg" />
     </div>
   );
@@ -1883,60 +1992,155 @@ function RoomCard({ room, isAdmin, deleting, onView, onDelete }: {
   onDelete: () => void;
 }) {
   const isFull = room.playerCount >= room.maxPlayers;
+  const fillPct = room.playerCount / room.maxPlayers;
 
   return (
-    <div className="bg-[#0d1a10] border border-[#1a3320] rounded-xl p-4 flex flex-col gap-3 hover:border-green-900/60 transition-colors">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-white font-semibold text-sm truncate">{room.name}</p>
-          <p className="text-slate-500 text-xs font-mono mt-0.5">{room.code}</p>
-        </div>
-        <div className="flex gap-1.5 items-center shrink-0">
-          {room.speed && room.speed !== 'normal' && (
+    <div
+      className="relative bg-[#0d1117] border border-[#21262d] rounded-xl flex flex-col overflow-hidden transition-all duration-200 hover:border-amber-600/50 hover:shadow-[0_0_20px_rgba(212,160,23,0.08)] group cursor-pointer"
+      onClick={onView}
+    >
+      {/* Gold accent line on hover */}
+      <div className="h-0.5 w-full bg-gradient-to-r from-transparent via-amber-500/0 to-transparent group-hover:via-amber-500/70 transition-all duration-300" />
+
+      <div className="p-4 flex flex-col gap-3">
+        {/* Header */}
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-white font-semibold text-sm truncate group-hover:text-amber-100 transition-colors">{room.name}</p>
+            <p className="text-slate-600 text-xs font-mono mt-0.5">{room.code}</p>
+          </div>
+          <div className="flex gap-1.5 items-center shrink-0">
+            {room.speed && room.speed !== 'normal' && (
+              <span className={[
+                'text-[10px] font-bold px-2 py-0.5 rounded-full border',
+                room.speed === 'turbo'
+                  ? 'bg-red-900/40 border-red-700/40 text-red-300'
+                  : 'bg-yellow-900/40 border-yellow-700/40 text-yellow-300',
+              ].join(' ')}>
+                {room.speed === 'turbo' ? '⚡ Turbo' : '⚡ Fast'}
+              </span>
+            )}
             <span className={[
-              'text-[10px] font-bold px-2 py-0.5 rounded-full border',
-              room.speed === 'turbo'
-                ? 'bg-red-900/40 border-red-700/40 text-red-300'
-                : 'bg-yellow-900/40 border-yellow-700/40 text-yellow-300',
+              'text-[10px] font-semibold px-2 py-0.5 rounded-full border',
+              room.gameType === 'omaha'
+                ? 'bg-purple-900/40 border-purple-700/40 text-purple-300'
+                : 'bg-blue-900/30 border-blue-700/30 text-blue-400',
             ].join(' ')}>
-              {room.speed === 'turbo' ? '⚡ Turbo' : '⚡ Fast'}
+              {room.gameType === 'omaha' ? 'Omaha' : "Hold'em"}
             </span>
+          </div>
+        </div>
+
+        {/* Seat preview — visible on hover */}
+        <div className="hidden group-hover:flex items-center gap-1 h-5 transition-all">
+          {Array.from({ length: room.maxPlayers }, (_, i) => (
+            <div key={i} className={`flex-1 h-2 rounded-full ${i < room.playerCount ? 'bg-green-500' : 'bg-[#30363d]'}`} />
+          ))}
+          <span className="text-slate-500 text-[10px] ml-1.5 shrink-0">{room.playerCount}/{room.maxPlayers}</span>
+        </div>
+
+        {/* Stats */}
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {[
+            { label: 'Blind', value: `${room.smallBlind}/${room.bigBlind}` },
+            { label: 'Oyuncular', value: `${room.playerCount}/${room.maxPlayers}` },
+            { label: 'Buy-in', value: `${room.bigBlind * 20}–${room.bigBlind * 100}` },
+          ].map(({ label, value }) => (
+            <div key={label} className="bg-[#161b22] rounded-lg px-2 py-1.5">
+              <p className="text-slate-600 text-[10px] mb-0.5">{label}</p>
+              <p className="text-slate-300 text-xs font-medium">{value}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Fill bar */}
+        <div className="h-1 rounded-full bg-[#21262d] overflow-hidden">
+          <div
+            className="h-full rounded-full transition-all duration-300"
+            style={{
+              width: `${fillPct * 100}%`,
+              background: isFull ? '#ef4444' : fillPct > 0.5 ? '#f59e0b' : fillPct > 0 ? '#22c55e' : 'transparent',
+            }}
+          />
+        </div>
+
+        {/* Buttons */}
+        <div className="flex gap-2" onClick={e => e.stopPropagation()}>
+          <button
+            onClick={onView}
+            className={[
+              'flex-1 py-2 rounded-lg text-sm font-semibold transition-colors',
+              room.isSeatedHere
+                ? 'bg-amber-700 hover:bg-amber-600 active:bg-amber-800 text-white'
+                : 'bg-[#1f6feb] hover:bg-[#388bfd] active:bg-[#1f6feb]/80 text-white',
+            ].join(' ')}
+          >
+            {room.isSeatedHere ? '↩ Masaya Dön' : 'Masayı Aç'}
+          </button>
+          {isAdmin && (
+            <button
+              onClick={e => { e.stopPropagation(); onDelete(); }}
+              disabled={deleting}
+              title="Masayı sil"
+              className="px-3 py-2 rounded-lg text-sm text-red-500 hover:text-red-400 bg-red-950/30 hover:bg-red-950/60 border border-red-900/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {deleting ? '…' : '🗑'}
+            </button>
           )}
-          <span className={[
-            'text-[10px] font-semibold px-2 py-0.5 rounded-full border',
-            room.gameType === 'omaha'
-              ? 'bg-purple-900/40 border-purple-700/40 text-purple-300'
-              : 'bg-green-900/30 border-green-700/30 text-green-400',
-          ].join(' ')}>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ListRoomRow({ room, isAdmin, deleting, onView, onDelete }: {
+  room: RoomListing;
+  isAdmin: boolean;
+  deleting: boolean;
+  onView: () => void;
+  onDelete: () => void;
+}) {
+  const isFull = room.playerCount >= room.maxPlayers;
+  return (
+    <div
+      className="grid items-center px-4 py-3 border-b border-[#21262d] last:border-b-0 hover:bg-[#161b22]/60 transition-colors cursor-pointer group"
+      style={{ gridTemplateColumns: '1fr 80px 80px 110px auto' }}
+      onClick={onView}
+    >
+      <div className="min-w-0 pr-3">
+        <p className="text-white text-sm font-medium truncate group-hover:text-amber-300 transition-colors">{room.name}</p>
+        <div className="flex items-center gap-2 mt-0.5">
+          <p className="text-slate-600 text-xs font-mono">{room.code}</p>
+          {room.speed && room.speed !== 'normal' && (
+            <span className="text-[9px] font-bold text-yellow-400">⚡{room.speed.toUpperCase()}</span>
+          )}
+          <span className={`text-[9px] font-semibold ${room.gameType === 'omaha' ? 'text-purple-400' : 'text-blue-400'}`}>
             {room.gameType === 'omaha' ? 'Omaha' : "Hold'em"}
           </span>
         </div>
       </div>
-
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <Stat label="Blind" value={`${room.smallBlind}/${room.bigBlind}`} />
-        <Stat label="Oyuncular" value={`${room.playerCount}/${room.maxPlayers}`} />
-        <Stat label="Buy-in" value={`${room.bigBlind * 20}–${room.bigBlind * 100}`} />
+      <div className="text-center">
+        <p className="text-slate-300 text-xs font-medium">{room.playerCount}/{room.maxPlayers}</p>
+        <div className="flex gap-0.5 justify-center mt-1">
+          {Array.from({ length: Math.min(room.maxPlayers, 9) }, (_, i) => (
+            <div key={i} className={`w-1.5 h-1.5 rounded-full ${i < room.playerCount ? (isFull ? 'bg-red-400' : 'bg-green-400') : 'bg-[#30363d]'}`} />
+          ))}
+        </div>
       </div>
-
-      <div className="flex gap-2">
+      <div className="text-center text-slate-400 text-xs font-mono">{room.smallBlind}/{room.bigBlind}</div>
+      <div className="text-center text-slate-500 text-xs">{(room.bigBlind * 20).toLocaleString()}–{(room.bigBlind * 100).toLocaleString()}</div>
+      <div className="flex items-center gap-1.5 pl-2" onClick={e => e.stopPropagation()}>
         <button
           onClick={onView}
-          className={[
-            'flex-1 py-2 rounded-lg text-sm font-semibold transition-colors',
-            room.isSeatedHere
-              ? 'bg-yellow-700 hover:bg-yellow-600 active:bg-yellow-800 text-white'
-              : 'bg-green-800 hover:bg-green-700 active:bg-green-900 text-white',
-          ].join(' ')}
+          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${room.isSeatedHere ? 'bg-amber-700 hover:bg-amber-600 text-white' : 'bg-[#1f6feb] hover:bg-[#388bfd] text-white'}`}
         >
-          {room.isSeatedHere ? '↩ Masaya Dön' : 'Masayı Aç'}
+          {room.isSeatedHere ? '↩ Dön' : 'Gir'}
         </button>
         {isAdmin && (
           <button
-            onClick={onDelete}
+            onClick={e => { e.stopPropagation(); onDelete(); }}
             disabled={deleting}
-            title="Masayı sil"
-            className="px-3 py-2 rounded-lg text-sm text-red-500 hover:text-red-400 bg-red-950/30 hover:bg-red-950/60 border border-red-900/40 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-2 py-1.5 rounded-lg text-xs text-red-500 hover:text-red-400 bg-red-950/30 hover:bg-red-950/60 border border-red-900/40 transition-colors disabled:opacity-50"
           >
             {deleting ? '…' : '🗑'}
           </button>
