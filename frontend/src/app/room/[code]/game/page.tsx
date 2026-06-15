@@ -545,7 +545,8 @@ const PlayerSeat = memo(function PlayerSeat({
       </div>
 
       {/* Hole cards — shown directly below avatar, fanned */}
-      {!isFolded && (
+      {/* Sitting-out players not in the hand skip cards entirely */}
+      {!isFolded && !isSittingOut && (
         <div className="flex mt-1" style={{ gap: heroCards ? -8 : -6 }}>
           {holeCardFlipCount !== undefined
             ? Array.from({ length: nCards }, (_, i) => {
@@ -570,6 +571,10 @@ const PlayerSeat = memo(function PlayerSeat({
             : Array.from({ length: nCards }, (_, i) => <CardBack key={i} size={cardSize} backStyle={cardBackStyle} />)
           }
         </div>
+      )}
+      {/* Sitting-out / waiting-for-BB label shown below avatar instead of cards */}
+      {isSittingOut && !isFolded && (
+        <p className="text-amber-500/75 text-[9px] font-medium mt-1">Bekliyor…</p>
       )}
 
       {/* Thinking dots */}
@@ -2434,8 +2439,8 @@ function GamePageInner() {
   // First winner for the announcement text in the table center
   const firstWinner = showdown?.winners[0];
 
-  const showActionPanel = isMyTurn && !!myPlayer && !myPlayer.isFolded && !myPlayer.isAllIn && !isShowdownActive && !isDealing && !isAnimating;
-  const showPreActionPanel = !isMyTurn && !!myPlayer && !myPlayer.isFolded && !myPlayer.isAllIn && !isShowdownActive;
+  const showActionPanel = isMyTurn && !!myPlayer && !myPlayer.isFolded && !myPlayer.isAllIn && !isShowdownActive && !isDealing && !isAnimating && !isSittingOut;
+  const showPreActionPanel = !isMyTurn && !!myPlayer && !myPlayer.isFolded && !myPlayer.isAllIn && !isShowdownActive && !isSittingOut;
   const preActionHasBet = showPreActionPanel && gameState.currentBet > (myPlayer?.currentBet ?? 0);
 
   // Pot odds calculation (shown when there's a bet to call)
@@ -3415,9 +3420,15 @@ function GamePageInner() {
         </div>
 
         {/* Waiting indicator */}
-        {!isMyTurn && !isShowdownActive && gameState.phase !== 'SHOWDOWN' && myPlayer && !myPlayer.isFolded && (
+        {!isMyTurn && !isShowdownActive && gameState.phase !== 'SHOWDOWN' && myPlayer && !myPlayer.isFolded && !isSittingOut && (
           <p className="absolute bottom-4 left-1/2 -translate-x-1/2 text-slate-600 text-sm whitespace-nowrap">
             {gameState.players[gameState.currentPlayerIndex]?.username ?? '…'} bekleniyor…
+          </p>
+        )}
+        {/* BB wait indicator — player chose to wait for their BB before joining */}
+        {isSittingOut && myPlayer && (
+          <p className="absolute bottom-4 left-1/2 -translate-x-1/2 text-amber-500/80 text-sm whitespace-nowrap font-medium">
+            Büyük Blind bekleniyor…
           </p>
         )}
 
@@ -3441,7 +3452,7 @@ function GamePageInner() {
       </div>
 
       {/* ── Action timer bar ─────────────────────────────────────────────────── */}
-      {isMyTurn && !isShowdownActive && (
+      {isMyTurn && !isShowdownActive && !isSittingOut && (
         <div className="fixed bottom-0 left-0 right-0 z-30 h-1 bg-white/10">
           <div
             className="h-full transition-none"

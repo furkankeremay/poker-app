@@ -1032,9 +1032,19 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       hasActed: false,
     };
 
+    const sortedPlayers = [...state.players, newPlayer].sort((a, b) => a.seatNumber - b.seatNumber);
+    // After re-sorting, dealerIndex may point to the wrong player if the new
+    // player's seat falls before the current dealer in seat order. Resolve by
+    // finding the dealer by userId in the new sorted array.
+    const dealerUserId = state.players[state.dealerIndex]?.userId;
+    const fixedDealerIndex = dealerUserId
+      ? sortedPlayers.findIndex(p => p.userId === dealerUserId)
+      : state.dealerIndex;
+
     const updated: GameState = {
       ...state,
-      players: [...state.players, newPlayer].sort((a, b) => a.seatNumber - b.seatNumber),
+      players: sortedPlayers,
+      dealerIndex: fixedDealerIndex >= 0 ? fixedDealerIndex : state.dealerIndex,
     };
 
     // Persist as a GamePlayer DB record so syncChipBalances works at game end
