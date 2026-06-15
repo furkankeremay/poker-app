@@ -195,15 +195,59 @@ interface ChatMessage {
 const CardFace = memo(function CardFace({ card, size = 'md', glowWinner, faceStyle }: { card: Card; size?: 'sm' | 'md' | 'lg'; glowWinner?: boolean; faceStyle?: CardFaceStyle }) {
   const rank = RANK_DISPLAY[card.rank] ?? card.rank;
   const suit = SUIT_CHAR[card.suit];
+
+  // GGPoker mode: colored background with white text
+  const isGGStyle = !faceStyle || faceStyle.id === 'classic' || faceStyle.id === 'fourcolor';
+  const GG_BG: Record<string, string> = { S: '#1a1a2e', H: '#7f1d1d', D: '#1e3a5f', C: '#14532d' };
+  const GG_ACCENT: Record<string, string> = { S: '#4a4a6e', H: '#ef4444', D: '#3b82f6', C: '#22c55e' };
+
   const suitColors = faceStyle?.suitColors ?? SUIT_COLOR;
-  const color = suitColors[card.suit] ?? '#1f2937';
   const isMinimal = faceStyle?.minimal ?? false;
   const isLarge = faceStyle?.largePip ?? false;
+
   const cfg = {
-    sm: { w: 40, h: 56,  fontSize: isLarge ? 14 : 11, suitSize: isLarge ? 14 : 18, pad: 3, r: 5 },
-    md: { w: 58, h: 82,  fontSize: isLarge ? 22 : 15, suitSize: isLarge ? 16 : 28, pad: 4, r: 7 },
-    lg: { w: 68, h: 96,  fontSize: isLarge ? 26 : 18, suitSize: isLarge ? 18 : 34, pad: 4, r: 8 },
+    sm: { w: 44, h: 62,  fontSize: isLarge ? 15 : 13, suitSize: isLarge ? 16 : 20, pad: 3, r: 5 },
+    md: { w: 68, h: 96,  fontSize: isLarge ? 24 : 18, suitSize: isLarge ? 20 : 32, pad: 5, r: 7 },
+    lg: { w: 80, h: 112, fontSize: isLarge ? 28 : 22, suitSize: isLarge ? 24 : 40, pad: 5, r: 8 },
   }[size];
+
+  if (isGGStyle && !isMinimal) {
+    const bg = GG_BG[card.suit] ?? '#1a1a2e';
+    const accent = GG_ACCENT[card.suit] ?? '#4a4a6e';
+    return (
+      <div
+        style={{
+          width: cfg.w, height: cfg.h, flexShrink: 0,
+          borderRadius: cfg.r,
+          background: `linear-gradient(145deg, ${bg} 0%, color-mix(in srgb, ${bg} 80%, black) 100%)`,
+          border: `1px solid ${accent}`,
+          boxShadow: glowWinner
+            ? `0 0 16px 5px rgba(251,191,36,0.8), 0 3px 12px rgba(0,0,0,0.7)`
+            : `0 2px 8px rgba(0,0,0,0.7), inset 0 1px 0 rgba(255,255,255,0.08)`,
+          overflow: 'hidden', position: 'relative',
+        }}
+        className="select-none"
+      >
+        {/* Top-left: rank */}
+        <div style={{ position: 'absolute', top: cfg.pad, left: cfg.pad + 1, display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1 }}>
+          <span style={{ fontSize: cfg.fontSize, fontWeight: 900, lineHeight: 1, color: '#ffffff' }}>{rank}</span>
+          <span style={{ fontSize: cfg.fontSize * 0.7, lineHeight: 1, color: accent }}>{suit}</span>
+        </div>
+        {/* Center suit */}
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+          <span style={{ fontSize: cfg.suitSize, lineHeight: 1, color: accent, opacity: 0.9 }}>{suit}</span>
+        </div>
+        {/* Bottom-right: rotated */}
+        <div style={{ position: 'absolute', bottom: cfg.pad, right: cfg.pad + 1, display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1, transform: 'rotate(180deg)' }}>
+          <span style={{ fontSize: cfg.fontSize, fontWeight: 900, lineHeight: 1, color: '#ffffff' }}>{rank}</span>
+          <span style={{ fontSize: cfg.fontSize * 0.7, lineHeight: 1, color: accent }}>{suit}</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Non-GG styles (4-color explicit, minimal, large pip) — original white-bg rendering
+  const color = suitColors[card.suit] ?? '#1f2937';
   return (
     <div
       style={{
@@ -221,23 +265,19 @@ const CardFace = memo(function CardFace({ card, size = 'md', glowWinner, faceSty
       className="select-none"
     >
       {isMinimal ? (
-        /* Minimalist: rank + suit centered, no pip */
         <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1, color }}>
           <span style={{ fontSize: cfg.fontSize, fontWeight: 900, lineHeight: 1 }}>{rank}</span>
           <span style={{ fontSize: cfg.fontSize - 2, lineHeight: 1 }}>{suit}</span>
         </div>
       ) : (
         <>
-          {/* Top-left corner */}
           <div style={{ position: 'absolute', top: cfg.pad, left: cfg.pad + 1, display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1, color }}>
             <span style={{ fontSize: cfg.fontSize, fontWeight: 900, lineHeight: 1 }}>{rank}</span>
             {!isLarge && <span style={{ fontSize: cfg.fontSize - 2, lineHeight: 1 }}>{suit}</span>}
           </div>
-          {/* Center suit */}
           <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
             <span style={{ fontSize: cfg.suitSize, lineHeight: 1, color, opacity: isLarge ? 0.6 : 0.85 }}>{suit}</span>
           </div>
-          {/* Bottom-right corner rotated 180° */}
           <div style={{ position: 'absolute', bottom: cfg.pad, right: cfg.pad + 1, display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1, color, transform: 'rotate(180deg)' }}>
             <span style={{ fontSize: cfg.fontSize, fontWeight: 900, lineHeight: 1 }}>{rank}</span>
             {!isLarge && <span style={{ fontSize: cfg.fontSize - 2, lineHeight: 1 }}>{suit}</span>}
@@ -250,9 +290,9 @@ const CardFace = memo(function CardFace({ card, size = 'md', glowWinner, faceSty
 
 const CardBack = memo(function CardBack({ size = 'md', backStyle }: { size?: 'sm' | 'md' | 'lg'; backStyle?: CardBackStyle }) {
   const cfg = {
-    sm: { w: 40, h: 56, r: 5, inset: 3 },
-    md: { w: 58, h: 82, r: 7, inset: 4 },
-    lg: { w: 68, h: 96, r: 8, inset: 5 },
+    sm: { w: 44, h: 62, r: 5, inset: 3 },
+    md: { w: 68, h: 96, r: 7, inset: 4 },
+    lg: { w: 80, h: 112, r: 8, inset: 5 },
   }[size];
   const bs = backStyle ?? CARD_BACK_STYLES[0];
   return (
@@ -289,7 +329,7 @@ const CardBack = memo(function CardBack({ size = 'md', backStyle }: { size?: 'sm
 
 // Community card slot — 3-D flip animation reusing CardFace / CardBack
 const FlipCard = memo(function FlipCard({ dc, size, glowWinner, isLoser, dealAnim, faceStyle, backStyle }: { dc: DisplayCard; size: 'sm' | 'md' | 'lg'; glowWinner?: boolean; isLoser?: boolean; dealAnim?: boolean; faceStyle?: CardFaceStyle; backStyle?: CardBackStyle }) {
-  const cfg = size === 'sm' ? { w: 40, h: 56 } : size === 'md' ? { w: 58, h: 82 } : { w: 68, h: 96 };
+  const cfg = size === 'sm' ? { w: 44, h: 62 } : size === 'md' ? { w: 68, h: 96 } : { w: 80, h: 112 };
   return (
     <div style={{ width: cfg.w, height: cfg.h, perspective: 800, flexShrink: 0 }} className={`relative select-none ${dealAnim ? 'deal-card-in' : ''} ${isLoser ? 'loser-card-dim' : ''} ${glowWinner && dc.flipped ? 'winner-card-pulse' : ''}`}>
       <div
@@ -314,7 +354,7 @@ const FlipCard = memo(function FlipCard({ dc, size, glowWinner, isLoser, dealAni
 });
 
 const PlayerSeat = memo(function PlayerSeat({
-  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, onAvatarClick, bigBlind, isSB, isBB, timerPct, timebankCountdown, timebankTotalSecs, bountyValue, positionName, mRatio, cardFaceStyle, cardBackStyle,
+  player, isMe, isActive, isDealer, isWinner, showCrown, holeCards, holeCardFlipCount, revealedCards, flashChips, isThinking, actionBadge, isSittingOut, heroCards, isBot, onKickBot, numCards, hudStats, isStraddle, hasNote, onNoteClick, onAvatarClick, bigBlind, isSB, isBB, timerPct, timebankCountdown, timebankTotalSecs, bountyValue, positionName, mRatio, cardFaceStyle, cardBackStyle, showChips, onToggleChipDisplay,
 }: {
   player: PublicPlayer;
   isMe: boolean;
@@ -332,6 +372,8 @@ const PlayerSeat = memo(function PlayerSeat({
   heroCards?: boolean;
   isBot?: boolean;
   onKickBot?: () => void;
+  showChips?: boolean;
+  onToggleChipDisplay?: () => void;
   numCards?: number;
   hudStats?: PlayerHudStats;
   isStraddle?: boolean;
@@ -557,18 +599,36 @@ const PlayerSeat = memo(function PlayerSeat({
                   : <CardBack key={i} size={cardSize} backStyle={cardBackStyle} />;
               })
             : holeCards?.length
-            ? holeCards.map((c, i) => (
-                <div key={`${c.rank}${c.suit}`} className="deal-card-in" style={{ animationDelay: `${i * 0.1}s`, flexShrink: 0 }}>
-                  <CardFace card={c} size={cardSize} glowWinner={isWinner} faceStyle={cardFaceStyle} />
-                </div>
-              ))
+            ? holeCards.map((c, i) => {
+                const nCards2 = holeCards.length;
+                const fanAngle = heroCards ? (i - (nCards2 - 1) / 2) * 5 : 0;
+                const fanY = heroCards ? Math.abs(fanAngle) * 0.5 : 0;
+                return (
+                  <div key={`${c.rank}${c.suit}`} className="deal-card-in" style={{
+                    animationDelay: `${i * 0.1}s`, flexShrink: 0,
+                    transform: `rotate(${fanAngle}deg) translateY(${fanY}px)`,
+                    transformOrigin: 'bottom center',
+                    zIndex: i,
+                  }}>
+                    <CardFace card={c} size={cardSize} glowWinner={isWinner} faceStyle={cardFaceStyle} />
+                  </div>
+                );
+              })
             : revealedCards
             ? revealedCards.map((c, i) => (
                 <div key={`${c.rank}${c.suit}`} className={`deal-card-in${!isWinner ? ' loser-card-dim' : ''}`} style={{ animationDelay: `${i * 0.06}s`, flexShrink: 0 }}>
                   <CardFace card={c} size="sm" glowWinner={isWinner} faceStyle={cardFaceStyle} />
                 </div>
               ))
-            : Array.from({ length: nCards }, (_, i) => <CardBack key={i} size={cardSize} backStyle={cardBackStyle} />)
+            : Array.from({ length: nCards }, (_, i) => {
+                const fanAngle = (i - (nCards - 1) / 2) * 4;
+                const fanY = Math.abs(fanAngle) * 0.3;
+                return (
+                  <div key={i} style={{ flexShrink: 0, transform: `rotate(${fanAngle}deg) translateY(${fanY}px)`, transformOrigin: 'bottom center', zIndex: i }}>
+                    <CardBack size={cardSize} backStyle={cardBackStyle} />
+                  </div>
+                );
+              })
           }
         </div>
       )}
@@ -617,10 +677,12 @@ const PlayerSeat = memo(function PlayerSeat({
         </div>
       )}
 
-      {/* Chip count — GGPoker style: chips + BB */}
+      {/* Chip count — GGPoker style: chips + BB, click to toggle */}
       <div
         key={flashChips ? `f-${player.chips}` : 'n'}
-        className={`flex items-center justify-center gap-1 mt-0.5 ${flashChips ? 'chip-count-up' : ''}`}
+        className={`flex items-center justify-center gap-1 mt-0.5 ${isMe ? 'cursor-pointer select-none' : ''} ${flashChips ? 'chip-count-up' : ''}`}
+        onClick={isMe ? onToggleChipDisplay : undefined}
+        title={isMe ? 'Tıkla: BB/Chip görünümü' : undefined}
       >
         {/* Chip stack visual */}
         {(() => {
@@ -635,8 +697,11 @@ const PlayerSeat = memo(function PlayerSeat({
             </div>
           );
         })()}
-        <span className={`font-bold tabular-nums ${isMe ? 'text-[11px]' : 'text-[10px]'} ${isWinner ? 'text-yellow-200' : 'text-yellow-400'}`}>
-          {formatBB(player.chips, bb)} BB
+        <span
+          className={`font-bold tabular-nums ${isMe ? 'text-[11px]' : 'text-[10px]'}`}
+          style={{ color: showChips ? '#FFD700' : (isWinner ? '#fef08a' : '#facc15') }}
+        >
+          {showChips ? `${player.chips}` : `${formatBB(player.chips, bb)} BB`}
         </span>
       </div>
 
@@ -848,6 +913,10 @@ function GamePageInner() {
   const [showShuffleDeck, setShowShuffleDeck] = useState(false);
   const [dealerBtnPos, setDealerBtnPos] = useState<{ left: string; top: string } | null>(null);
   const [blindFlashIds, setBlindFlashIds] = useState<Set<string>>(new Set());
+  const [showChips, setShowChips] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem('poker:show-chips') === 'true';
+  });
   const prevDealerIndexRef = useRef<number>(-1);
 
   // Premium animation state
@@ -3075,12 +3144,12 @@ function GamePageInner() {
 
         {/* Table — centered with responsive aspect ratio */}
         <div
-          className="absolute inset-0 flex items-center justify-center p-2"
+          className="absolute inset-0 flex items-center justify-center pt-1 pb-2 px-1"
         >
           <div
             ref={tableRef}
-            className="relative w-full max-w-240"
-            style={{ aspectRatio: '7/4', maxHeight: '100%' }}
+            className="relative w-full"
+            style={{ aspectRatio: '7/4', maxHeight: '100%', maxWidth: '95vw', transform: 'perspective(1200px) rotateX(7deg)', transformOrigin: 'center top' }}
           >
           {/* Table outer shadow */}
           <div
@@ -3183,7 +3252,7 @@ function GamePageInner() {
                   : <div key={`gm${i}`} className="opacity-20" style={{ width: 58, height: 82, borderRadius: 7, border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.04)' }} />
               )}
             </div>
-            <div className="card-area-indent px-4 py-2 hidden sm:flex gap-2 items-center">
+            <div className="card-area-indent px-4 py-2 hidden sm:flex gap-1 -ml-1 items-center">
               {isShowdownActive && showdown.runItTwice && (
                 <span className="text-emerald-400 text-[9px] font-bold mr-1">Board 1</span>
               )}
@@ -3370,6 +3439,14 @@ function GamePageInner() {
                     bountyValue={gameState.tournamentBounties?.[player.userId]}
                     positionName={isLocalPlayer ? heroPositionName : undefined}
                     mRatio={isLocalPlayer ? heroMRatio : undefined}
+                    showChips={showChips}
+                    onToggleChipDisplay={isLocalPlayer ? () => {
+                      setShowChips(prev => {
+                        const next = !prev;
+                        try { localStorage.setItem('poker:show-chips', String(next)); } catch {}
+                        return next;
+                      });
+                    } : undefined}
                   />
                 </div>
               </div>
@@ -3500,18 +3577,19 @@ function GamePageInner() {
 
         return (
           <div
-            className="fixed z-40 bottom-0 left-0 right-0 sm:bottom-4 sm:left-1/2 sm:-translate-x-1/2 sm:w-[500px] action-panel-enter"
+            className="fixed z-40 bottom-0 left-0 right-0 action-panel-enter"
             style={{ maxWidth: '100vw' }}
           >
             <div
-              className="mx-2 sm:mx-0 sm:mb-0 overflow-hidden shadow-2xl action-panel-mobile"
+              className="overflow-hidden shadow-2xl"
               style={{
-                background: 'rgba(0,0,0,0.75)',
-                backdropFilter: 'blur(10px)',
-                borderRadius: 12,
-                border: timebankActive?.userId === user?.id ? '1px solid rgba(234,179,8,0.45)' : '1px solid rgba(255,255,255,0.06)',
+                background: 'rgba(8,8,16,0.96)',
+                backdropFilter: 'blur(12px)',
+                borderRadius: '12px 12px 0 0',
+                border: timebankActive?.userId === user?.id ? '1px solid rgba(234,179,8,0.45)' : '1px solid rgba(255,255,255,0.08)',
+                borderBottom: 'none',
                 transition: 'border-color 0.3s ease',
-                padding: 12,
+                padding: '10px 16px 16px',
               }}
             >
               {/* Timebank gold bar */}
@@ -3613,20 +3691,21 @@ function GamePageInner() {
               )}
 
               {/* Main action buttons */}
-              <div className="flex gap-2">
-                {/* Fold — flat dark navy */}
+              <div className="flex gap-3">
+                {/* Fold — dark red GGPoker style */}
                 <button
                   onClick={() => sendAction('fold')}
                   className="flex items-center justify-center rounded-lg font-semibold text-[15px] transition-colors active:scale-95 select-none touch-target game-action-btn"
                   style={{
-                    flex: '0 0 150px',
-                    height: 52,
-                    background: '#1a1a2e',
-                    border: '1px solid #333355',
+                    flex: '0 0 160px',
+                    height: 68,
+                    background: 'linear-gradient(180deg, #6B1A1A 0%, #4A0E0E 100%)',
+                    border: '1px solid #8B2222',
                     color: '#ffffff',
+                    borderRadius: 8,
                   }}
-                  onMouseEnter={e => (e.currentTarget.style.background = '#252540')}
-                  onMouseLeave={e => (e.currentTarget.style.background = '#1a1a2e')}
+                  onMouseEnter={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #7d2020 0%, #5a1212 100%)')}
+                  onMouseLeave={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #6B1A1A 0%, #4A0E0E 100%)')}
                 >
                   {t('fold')}
                 </button>
@@ -3638,11 +3717,12 @@ function GamePageInner() {
                     title="Timebank kullan"
                     className="flex flex-col items-center justify-center rounded-lg font-bold text-xs transition-all active:scale-95 select-none touch-target flex-none"
                     style={{
-                      width: 44,
-                      height: 52,
+                      width: 52,
+                      height: 68,
                       background: 'rgba(120,80,0,0.7)',
                       border: '1px solid rgba(234,179,8,0.5)',
                       color: '#fde047',
+                      borderRadius: 8,
                     }}
                   >
                     <span style={{ fontSize: 16, lineHeight: 1 }}>⏱</span>
@@ -3650,20 +3730,20 @@ function GamePageInner() {
                   </button>
                 )}
 
-                {/* Check or Call — deep blue gradient */}
+                {/* Check or Call — dark red GGPoker style */}
                 {canCheck ? (
                   <button
                     onClick={() => sendAction('check')}
                     className="flex-1 flex items-center justify-center rounded-lg font-bold text-[15px] transition-all active:scale-95 select-none touch-target game-action-btn"
                     style={{
-                      height: 52,
-                      background: 'linear-gradient(180deg, #1565C0 0%, #0D47A1 100%)',
-                      border: 'none',
-                      boxShadow: '0 2px 8px rgba(21,101,192,0.4)',
+                      height: 68,
+                      background: 'linear-gradient(180deg, #6B1A1A 0%, #4A0E0E 100%)',
+                      border: '1px solid #8B2222',
                       color: '#ffffff',
+                      borderRadius: 8,
                     }}
-                    onMouseEnter={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #1976D2 0%, #1565C0 100%)')}
-                    onMouseLeave={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #1565C0 0%, #0D47A1 100%)')}
+                    onMouseEnter={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #7d2020 0%, #5a1212 100%)')}
+                    onMouseLeave={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #6B1A1A 0%, #4A0E0E 100%)')}
                   >
                     {t('check')}
                   </button>
@@ -3672,34 +3752,34 @@ function GamePageInner() {
                     onClick={() => sendAction('call')}
                     className="flex-1 flex flex-col items-center justify-center rounded-lg font-bold transition-all active:scale-95 select-none touch-target game-action-btn"
                     style={{
-                      height: 52,
-                      background: 'linear-gradient(180deg, #1565C0 0%, #0D47A1 100%)',
-                      border: 'none',
-                      boxShadow: '0 2px 8px rgba(21,101,192,0.4)',
+                      height: 68,
+                      background: 'linear-gradient(180deg, #6B1A1A 0%, #4A0E0E 100%)',
+                      border: '1px solid #8B2222',
                       color: '#ffffff',
+                      borderRadius: 8,
                     }}
-                    onMouseEnter={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #1976D2 0%, #1565C0 100%)')}
-                    onMouseLeave={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #1565C0 0%, #0D47A1 100%)')}
+                    onMouseEnter={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #7d2020 0%, #5a1212 100%)')}
+                    onMouseLeave={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #6B1A1A 0%, #4A0E0E 100%)')}
                   >
                     <span style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.1 }}>{t('call')} {formatBB(callAmount, gameState.bigBlind)} BB</span>
                     <span style={{ fontSize: 11, fontWeight: 400, opacity: 0.75 }}>{callAmount} chips</span>
                   </button>
                 )}
 
-                {/* Raise or Bet — deep orange gradient */}
+                {/* Raise or Bet — slightly brighter red to distinguish */}
                 {canRaise && (
                   <button
                     onClick={() => sendAction('raise', clampedRaise)}
                     className="flex-1 flex flex-col items-center justify-center rounded-lg font-bold transition-all active:scale-95 select-none touch-target game-action-btn"
                     style={{
-                      height: 52,
-                      background: 'linear-gradient(180deg, #E65100 0%, #BF360C 100%)',
-                      border: 'none',
-                      boxShadow: '0 2px 8px rgba(230,81,0,0.4)',
+                      height: 68,
+                      background: 'linear-gradient(180deg, #8B1A1A 0%, #6B0E0E 100%)',
+                      border: '1px solid #BB2222',
                       color: '#ffffff',
+                      borderRadius: 8,
                     }}
-                    onMouseEnter={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #F4511E 0%, #E65100 100%)')}
-                    onMouseLeave={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #E65100 0%, #BF360C 100%)')}
+                    onMouseEnter={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #a02020 0%, #7d1010 100%)')}
+                    onMouseLeave={e => (e.currentTarget.style.background = 'linear-gradient(180deg, #8B1A1A 0%, #6B0E0E 100%)')}
                   >
                     <span style={{ fontSize: 15, fontWeight: 700, lineHeight: 1.1 }}>
                       {gameState.currentBet > 0 ? 'Raise' : 'Bet'} {formatBB(clampedRaise, gameState.bigBlind)} BB
