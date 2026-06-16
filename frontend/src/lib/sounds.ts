@@ -23,6 +23,24 @@ class SoundManager {
   private _voiceCuesOn: boolean;
   private _musicOn: boolean;
 
+  // ── HTML5 Audio file layer ────────────────────────────────────────────────
+  private audioPools = new Map<string, HTMLAudioElement[]>();
+  private audioFailed = new Set<string>();
+
+  private static readonly FILE_MAP: Record<string, string> = {
+    'card-deal':    '/sounds/card-deal.mp3',
+    'card-flip':    '/sounds/card-flip.mp3',
+    'chip-bet':     '/sounds/chip-bet.mp3',
+    'chip-raise':   '/sounds/chip-raise.mp3',
+    'chip-allin':   '/sounds/chip-allin.mp3',
+    'chip-collect': '/sounds/chip-collect.mp3',
+    'fold':         '/sounds/fold.mp3',
+    'check':        '/sounds/check.mp3',
+    'win':          '/sounds/win.mp3',
+    'your-turn':    '/sounds/your-turn.mp3',
+    'timer-tick':   '/sounds/timer-tick.mp3',
+  };
+
   constructor() {
     if (typeof window === 'undefined') {
       this._volume = 0.7;
@@ -161,8 +179,68 @@ class SoundManager {
     o.start(now); o.stop(now + dur + 0.01);
   }
 
+  // ── File preloading ───────────────────────────────────────────────────────
+  preload(): void {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+    for (const [name, src] of Object.entries(SoundManager.FILE_MAP)) {
+      if (this.audioPools.has(name)) continue;
+      const pool: HTMLAudioElement[] = [];
+      for (let i = 0; i < 3; i++) {
+        try {
+          const audio = new Audio(src);
+          audio.preload = 'auto';
+          audio.onerror = () => this.audioFailed.add(name);
+          pool.push(audio);
+        } catch { /* ignore */ }
+      }
+      if (pool.length > 0) this.audioPools.set(name, pool);
+    }
+  }
+
+  private hasFile(name: string): boolean {
+    return this.audioPools.has(name) && !this.audioFailed.has(name);
+  }
+
+  private playFile(name: string, volScale = 1.0, pan = 0): boolean {
+    if (!this._gameSoundsOn) return true;
+    if (typeof Audio === 'undefined') return false;
+    if (this.audioFailed.has(name)) return false;
+    const pool = this.audioPools.get(name);
+    if (!pool || pool.length === 0) return false;
+    const effectiveVol = Math.min(1, Math.max(0, this._volume * this._effectsVolume * volScale));
+    try {
+      if (Math.abs(pan) > 0.05) {
+        const ctx = this.ac();
+        if (ctx) {
+          const audio = new Audio(pool[0].src);
+          const mediaSource = ctx.createMediaElementSource(audio);
+          const panner = ctx.createStereoPanner();
+          panner.pan.value = Math.max(-1, Math.min(1, pan));
+          const gainNode = ctx.createGain();
+          gainNode.gain.value = effectiveVol;
+          mediaSource.connect(panner).connect(gainNode).connect(ctx.destination);
+          void audio.play().catch(() => {});
+          return true;
+        }
+      }
+      let el = pool.find(a => a.paused || a.ended);
+      if (!el) {
+        if (pool.length < 6) { el = new Audio(pool[0].src); pool.push(el); }
+        else el = pool[0];
+      }
+      el.volume = effectiveVol;
+      el.currentTime = 0;
+      void el.play().catch(() => {});
+      return true;
+    } catch {
+      this.audioFailed.add(name);
+      return false;
+    }
+  }
+
   // ── Card deal: very short 0.08s, 1200→400hz sweep + noise per card ───────
   dealCard(): void {
+    if (this.playFile('card-deal')) return;
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
@@ -199,6 +277,7 @@ class SoundManager {
 
   // ── Card flip/reveal: tick (800hz 0.03s) + thud (200hz 0.05s) ────────────
   flipCard(): void {
+    if (this.playFile('card-flip')) return;
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
@@ -231,10 +310,14 @@ class SoundManager {
 
   // ── Chip bet: ceramic/clay — attack 0.01s@1000hz + body 0.08s@300hz ──────
   chipBet(chipCount = 1): void {
+    const count = Math.max(1, Math.min(5, Math.round(chipCount)));
+    if (this.hasFile('chip-bet')) {
+      for (let i = 0; i < count; i++) setTimeout(() => this.playFile('chip-bet'), i * 40);
+      return;
+    }
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
-    const count = Math.max(1, Math.min(5, Math.round(chipCount)));
     for (let i = 0; i < count; i++) {
       const t = ctx.currentTime + i * 0.04;
       // Attack: 1000hz click, 0.01s
@@ -267,6 +350,7 @@ class SoundManager {
 
   // ── Chip call: same as bet but 0.8 gain ───────────────────────────────────
   call(): void {
+    if (this.playFile('chip-bet', 0.8)) return;
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
@@ -301,6 +385,10 @@ class SoundManager {
 
   // ── Chip raise: 3 chips 40ms apart, slightly rising pitch each ───────────
   raise(): void {
+    if (this.hasFile('chip-raise')) {
+      for (let i = 0; i < 3; i++) setTimeout(() => this.playFile('chip-raise'), i * 40);
+      return;
+    }
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
@@ -338,6 +426,7 @@ class SoundManager {
 
   // ── Chip all-in: 10 chips 25ms apart, crescendo effect + drama ───────────
   allIn(): void {
+    if (this.playFile('chip-allin')) return;
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
@@ -403,6 +492,7 @@ class SoundManager {
 
   // ── Check: single soft tap — 400hz, 0.04s, very low gain 0.3 ─────────────
   check(): void {
+    if (this.playFile('check')) return;
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
@@ -426,6 +516,7 @@ class SoundManager {
 
   // ── Fold: soft whoosh 300→100hz (0.12s) + soft thud ──────────────────────
   fold(): void {
+    if (this.playFile('fold')) return;
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
@@ -454,6 +545,7 @@ class SoundManager {
 
   // ── Your turn chime: E5 (659hz) then G5 (784hz), each 0.15s, gentle sine ─
   yourTurn(): void {
+    if (this.playFile('your-turn')) return;
     const ctx = this.ac();
     if (!ctx) return;
     const d = this.dest(ctx, 'ui');
@@ -473,6 +565,7 @@ class SoundManager {
 
   // ── Timer tick: 600hz 0.03s click — call once per second ──────────────────
   timerWarning(): void {
+    if (this.playFile('timer-tick', 0.7)) return;
     const ctx = this.ac();
     const d = this.dest(ctx!, 'ui');
     if (!ctx || !d) return;
@@ -496,6 +589,7 @@ class SoundManager {
 
   // ── Timer critical: 900hz, slightly louder — last 2 seconds ──────────────
   timerCritical(): void {
+    if (this.playFile('timer-tick', 1.0)) return;
     const ctx = this.ac();
     const d = this.dest(ctx!, 'ui');
     if (!ctx || !d) return;
@@ -519,6 +613,7 @@ class SoundManager {
 
   // ── Pot win: C5 E5 G5 C6 arpeggio each 0.1s + brief noise burst ──────────
   winner(): void {
+    if (this.playFile('win')) return;
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
@@ -558,6 +653,7 @@ class SoundManager {
 
   // ── Chip win (pot chips flying to winner) ─────────────────────────────────
   chipWin(): void {
+    if (this.playFile('chip-collect')) return;
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
@@ -592,6 +688,10 @@ class SoundManager {
 
   // ── Card shuffle (new hand): 12 rapid cards 25ms each, ±100hz variation ──
   newHandShuffle(): void {
+    if (this.hasFile('card-deal')) {
+      for (let i = 0; i < 6; i++) setTimeout(() => this.playFile('card-deal', 0.6), i * 60);
+      return;
+    }
     const ctx = this.ac();
     const d = this.dest(ctx!, 'effects');
     if (!ctx || !d) return;
@@ -942,11 +1042,15 @@ class SoundManager {
 
   // ── Chip bet with spatial panning ─────────────────────────────────────────
   chipBetPan(chipCount = 1, pan = 0): void {
+    const count = Math.max(1, Math.min(5, Math.round(chipCount)));
+    if (this.hasFile('chip-bet')) {
+      for (let i = 0; i < count; i++) setTimeout(() => this.playFile('chip-bet', 1.0, pan), i * 40);
+      return;
+    }
     const ctx = this.ac();
     const base = this.dest(ctx!, 'effects');
     if (!ctx || !base) return;
     const d = this.withPan(ctx, pan, base);
-    const count = Math.max(1, Math.min(5, Math.round(chipCount)));
     for (let i = 0; i < count; i++) {
       const t = ctx.currentTime + i * 0.04;
       const o1 = ctx.createOscillator(); const g1 = ctx.createGain();
@@ -967,6 +1071,7 @@ class SoundManager {
   }
 
   callPan(pan = 0): void {
+    if (this.playFile('chip-bet', 0.8, pan)) return;
     const ctx = this.ac(); const base = this.dest(ctx!, 'effects');
     if (!ctx || !base) return;
     const d = this.withPan(ctx, pan, base); const t = ctx.currentTime; const gain = 0.8;
@@ -987,6 +1092,7 @@ class SoundManager {
   }
 
   foldPan(pan = 0): void {
+    if (this.playFile('fold', 1.0, pan)) return;
     const ctx = this.ac(); const base = this.dest(ctx!, 'effects');
     if (!ctx || !base) return;
     const d = this.withPan(ctx, pan, base); const now = ctx.currentTime;
@@ -1003,6 +1109,7 @@ class SoundManager {
   }
 
   checkPan(pan = 0): void {
+    if (this.playFile('check', 1.0, pan)) return;
     const ctx = this.ac(); const base = this.dest(ctx!, 'effects');
     if (!ctx || !base) return;
     const d = this.withPan(ctx, pan, base); const now = ctx.currentTime;
@@ -1017,6 +1124,10 @@ class SoundManager {
   }
 
   raisePan(pan = 0): void {
+    if (this.hasFile('chip-raise')) {
+      for (let i = 0; i < 3; i++) setTimeout(() => this.playFile('chip-raise', 1.0, pan), i * 40);
+      return;
+    }
     const ctx = this.ac(); const base = this.dest(ctx!, 'effects');
     if (!ctx || !base) return;
     const d = this.withPan(ctx, pan, base);

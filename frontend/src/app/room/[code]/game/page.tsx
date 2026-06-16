@@ -1115,6 +1115,9 @@ function GamePageInner() {
     }, 950);
   }, []);
 
+  // ── preload sound files on mount ──────────────────────────────────────────
+  useEffect(() => { sounds.preload(); }, []);
+
   // ── socket setup ───────────────────────────────────────────────────────────
   useEffect(() => {
     if (!token || !code) return;
